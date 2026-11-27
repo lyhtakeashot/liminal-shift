@@ -546,7 +546,51 @@ def build(cid, fid):
                     max(1, int(round(im.height * k)))), Image.NEAREST)
     out = Image.new("RGBA", (32, OUT), (0, 0, 0, 0))
     out.alpha_composite(im, ((32 - im.width) // 2, OUT - im.height))
+    deskin(out)                                   # 脸框外的肤色斑点 → 同行衣料色
     return out
+
+
+SKIN_ALL = set(SKIN) | set(SKIN_HI_RAMP)
+
+
+def deskin(im, y0=15, y1=25, xmax=13):
+    """脸框（y0..y1 且 x<=xmax）之外的皮肤色像素，一律换成同行最近的衣料色。
+
+    这些点不是皮肤：原画用肤色系的 (158,112,99)/(170,102,93)/(238,193,156)
+    做衣料抖动，缩到 64 高之后在裆部/靴子上变成一坨粉红，1x 下也看得见。
+    脸部那 6x6 必须保住（那是唯一的五官）。
+    """
+    p = im.load()
+    W, H = im.size
+    src = [[p[x, y] for x in range(W)] for y in range(H)]
+    n = 0
+    for y in range(H):
+        for x in range(W):
+            r, g, b, a = src[y][x]
+            if a == 0 or (r, g, b) not in SKIN_ALL:
+                continue
+            if y0 <= y <= y1 and x <= xmax:       # 脸：不许动
+                continue
+            rep = None
+            for dx in (1, -1, 2, -2, 3, -3, 4, -4, 6, -6, 8, -8):
+                nx = x + dx
+                if 0 <= nx < W:
+                    q = src[y][nx]
+                    if q[3] > 0 and q[:3] not in SKIN_ALL:
+                        rep = q
+                        break
+            if rep is None:
+                for dy in (-1, 1, -2, 2, -3, 3):
+                    ny = y + dy
+                    if 0 <= ny < H:
+                        q = src[ny][x]
+                        if q[3] > 0 and q[:3] not in SKIN_ALL:
+                            rep = q
+                            break
+            if rep is not None:
+                p[x, y] = (rep[0], rep[1], rep[2], a)
+                n += 1
+    return n
 
 
 def sheet(tiles):
