@@ -27,6 +27,8 @@
 
    控制台里搜不到某个名字就用当前能开的那个，**把实际用的模型名记下来告诉我**。
 
+   > **2026-11-27 实测**：这次控制台默认给的是 `qwen-image-3.0-distill`（蒸馏版）。它**内容理解没问题**（人设全对），但**比例和像素风格不听话**——详见 §2.6。如果下拉里能选到不带 `distill` 的 `qwen-image-3.0`，那张更值得试一次。
+
 3. **看一眼剩余额度**。控制台会显示免费额度/计费方式，先确认够跑 6~10 次（第一张可能要试 2~3 次）。
 
 ---
@@ -93,46 +95,72 @@
 
 唯一可能需要传图的场景：六张出完、发现有人的**轮廓**崩了，拿一张已成功的 NPC 去做图生图微调。那是补救手段，不是常规流程。
 
----
+## 2.6 判定标准：**别在 2048 上评，在 32×32 上评**
 
-## 3. 六段提示词（每段整段粘，不用自己拼）
+第一版出图（`qwen-image-3.0-distill`，纯文生图）的实测结论，写在这里免得再走一遍：
+
+**内容全部正确**——灰头巾、蓝棉袄、补丁、布鞋、手交叠、白头发的瘦老太太，一个不差。说明模型读得懂英文提示词，**语言不是问题**。
+
+**但比例是错的**：它出的是写实七头身，我们游戏是**三头身的 chibi**（主角就是大脑袋小身子）。把两张图都缩到最终尺寸 32×32 一比，差距是致命的：
+
+| 图 | 缩到 32×32 后 |
+|---|---|
+| 主角（我们的基准） | 大头、脸、深色外套、腿，一眼认得出 |
+| AI 第一版（蹲着那张） | 一团，认不出是什么 |
+| AI 第一版（站着那张） | 「一个穿深蓝衣服的瘦子」，没有年龄没有身份 |
+
+结论：**像素风没写对不是主因，比例没写对才是。** 写实比例的东西缩到 32px 必然变成牙签——1/7 的头在 32px 里只有 4~5 个像素，五官全没了。
+
+所以六段提示词的前缀已经在 2026-11-27 15:2x 改过，加了硬约束：
+
+```
+SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height,
+three heads tall, short stubby limbs, flat cel-shaded color blocks with at most
+3 tones per material ... no soft shading, no gradient
+```
+
+`chibi` / `super-deformed` 是模型认得的通用词，配上「头占身高三分之一」「三头身」这种可量化的描述，比单说 `pixel art` 有效得多。
+
+**验收流程（我这边）**：你给 2048 大图 → 我裁白底、等比缩成 32×32、量化到 16 色 → 贴进游戏和主角并排看。**我只看 32×32 那一版**，大图好不好看我不评。
+
+---
 
 一段就是一个完整提示词，复制、粘贴、出图。**六段之间只改「—」后面的人设部分，前面那串一个字都不要动。**
 
 ### 3.1 W1 · 农妇甲（1926 / 1951 / 1976 三帧，同一人变老，共用这一张）
 
 ```
-pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese peasant woman in her fifties, dark blue cotton jacket with faded patches, grey cloth headscarf tied at the back, wide cloth trousers, cloth shoes, hands clasped in front of her waist, slightly hunched back, weathered calm face, thin lips
+chibi pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height, three heads tall, short stubby limbs, flat cel-shaded color blocks with at most 3 tones per material, hard pixel edges, no anti-aliasing, no dithering gradients, no soft shading, no gradient, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese peasant woman in her fifties, dark blue cotton jacket with faded patches, grey cloth headscarf tied at the back, wide cloth trousers, cloth shoes, hands clasped in front of her waist, slightly hunched back, weathered calm face, thin lips
 ```
 
 ### 3.2 W2 · 农妇乙（1926 / 1951 / 1976 三帧）
 
 ```
-pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a middle-aged chinese peasant woman in her forties, indigo blue jacket, sleeves rolled up, hair in a low bun with a wooden hairpin, apron tied at the waist, cloth shoes, one hand resting on her hip, upright posture, sun-darkened face, plain expression
+chibi pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height, three heads tall, short stubby limbs, flat cel-shaded color blocks with at most 3 tones per material, hard pixel edges, no anti-aliasing, no dithering gradients, no soft shading, no gradient, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a middle-aged chinese peasant woman in her forties, indigo blue jacket, sleeves rolled up, hair in a low bun with a wooden hairpin, apron tied at the waist, cloth shoes, one hand resting on her hip, upright posture, sun-darkened face, plain expression
 ```
 
 ### 3.3 M1 · 男声甲（1951 田边 / 2001 两帧）
 
 ```
-pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese farmer in his sixties, dark grey padded cotton jacket, cloth belt at waist, short cropped grey hair, deep wrinkles, holding a bamboo pipe in one hand, slightly bowed shoulders, worn cloth shoes, calm tired face
+chibi pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height, three heads tall, short stubby limbs, flat cel-shaded color blocks with at most 3 tones per material, hard pixel edges, no anti-aliasing, no dithering gradients, no soft shading, no gradient, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese farmer in his sixties, dark grey padded cotton jacket, cloth belt at waist, short cropped grey hair, deep wrinkles, holding a bamboo pipe in one hand, slightly bowed shoulders, worn cloth shoes, calm tired face
 ```
 
 ### 3.4 M2 · 男声乙（1951 田边 / 2001 两帧）
 
 ```
-pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a middle-aged chinese farmer in his forties, faded blue work jacket, cotton trousers rolled to ankle, straw hat pushed back on his head, bare forearms, straw sandals, standing straight with arms at sides, sunburnt square face, blunt expression
+chibi pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height, three heads tall, short stubby limbs, flat cel-shaded color blocks with at most 3 tones per material, hard pixel edges, no anti-aliasing, no dithering gradients, no soft shading, no gradient, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a middle-aged chinese farmer in his forties, faded blue work jacket, cotton trousers rolled to ankle, straw hat pushed back on his head, bare forearms, straw sandals, standing straight with arms at sides, sunburnt square face, blunt expression
 ```
 
 ### 3.5 W3 · 2026 老太太
 
 ```
-pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese woman in her seventies in 2026, plain modern dark grey cardigan over a cotton shirt, short permed grey hair, reading glasses on a cord around her neck, dark trousers, soft walking shoes, both hands on a simple wooden walking stick, upright but frail posture, gentle lined face
+chibi pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height, three heads tall, short stubby limbs, flat cel-shaded color blocks with at most 3 tones per material, hard pixel edges, no anti-aliasing, no dithering gradients, no soft shading, no gradient, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese woman in her seventies in 2026, plain modern dark grey cardigan over a cotton shirt, short permed grey hair, reading glasses on a cord around her neck, dark trousers, soft walking shoes, both hands on a simple wooden walking stick, upright but frail posture, gentle lined face
 ```
 
 ### 3.6 M3 · 2026 年轻居民
 
 ```
-pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a young man in his late twenties in 2026, dark navy casual jacket over a light t-shirt, straight-leg dark jeans, white sneakers, short modern haircut, thin black-framed glasses, phone in one hand at his side, relaxed stance, neutral calm face
+chibi pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height, three heads tall, short stubby limbs, flat cel-shaded color blocks with at most 3 tones per material, hard pixel edges, no anti-aliasing, no dithering gradients, no soft shading, no gradient, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a young man in his late twenties in 2026, dark navy casual jacket over a light t-shirt, straight-leg dark jeans, white sneakers, short modern haircut, thin black-framed glasses, phone in one hand at his side, relaxed stance, neutral calm face
 ```
 
 > **v1 → v3 改过的一处事实错误**：旧卡把 M1/M2 写成「1926/1951/1976」，错了。按 `docs/配音台词卡-豆包.md:163,205,247`，M1/M2 说话的场景是 `a2_field`（1951 田边）、`a4_site`、`a4_field`（2001）。人设句本身不用改（六十岁农民在 1951 和 2001 都成立），只是帧归属要对。
@@ -195,8 +223,9 @@ shift/assets/npc_raw/
 | 人太小、四周大片白 | 构图问题 | 前缀补 `the figure fills most of the frame vertically` |
 | 出现两个人 | 模型脑补 | 负面词 `multiple people, crowd`，重跑 |
 | 脚被裁 | 构图太满 | 前缀补 `full figure with margin above head and below feet` |
-| **六张像六个人画的** | 前缀被改了 / 换了模型 / seed 变了 / **参考图没固定** | 前缀逐字比对、模型固定在同一个、seed 固定、参考图 6 张都用同一张 |
-| **六张像同一个人换衣服** | 参考图强度太高 | 调低参考强度；人设句里的辨识特征（头巾/草帽/拐杖/眼镜）加重 |
+| **六张像六个人画的** | 前缀被改了 / 换了模型 / seed 变了 | 前缀逐字比对、模型固定在同一个、seed 固定 |
+| **六张比例不一致**（有的三头身有的七头身） | 模型没吃到 chibi 那句 | 前缀里 `SUPER-DEFORMED CHIBI PROPORTIONS` 一个字都别删；重跑 |
+| **人是写实比例/大长腿** | 模型按通用插画先验走 | 前缀里的「head about one third of total body height, three heads tall」是硬约束，别删；负面词加 `realistic proportions, tall slender figure, seven heads tall` |
 | 出图带平台水印 | 平台默认 | 控制台找「去水印/专业版」选项。百炼直出一般无水印，有就是入口选错了 |
 
 ---
