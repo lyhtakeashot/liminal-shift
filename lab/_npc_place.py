@@ -1,22 +1,32 @@
 # -*- coding: utf-8 -*-
 """N2 · NPC 站位求解器（确定性，无随机）。
 
-依据 docs/PROMPT-npc-exec.md §4.4：
-  1. 候选点 = 每栋 type=="house" 的 pos 南侧：
-     (hx + k*32, hy + 房屋高 + 32)，k ∈ {-3..3}
-     —— 「房屋高」取 lot 的格高（lot=[x0,y0,x1,y1] 含两端）：
-        (y1 - y0 + 1) * 32。因此候选行 = lot 南边界再往南 1 格。
-  2. 与任意 solid:true 的 rect / polygon / circle 相交（半径 14 的圆）→ 丢；
+v2（2026-11-27，按 lead 验收意见重做锚点）：
+  站位不再只按「房前」排，先按**台词场景对应的地点**找位置，找不到才退回房前规则。
+
+依据 docs/PROMPT-npc-exec.md §4.4 的过滤口径（一处都不放宽）：
+  1. 与任意 solid:true 的 rect / polygon / circle 相交（半径 14 的圆）→ 丢；
      polygon 与 frame_data.gd 同口径：16px 扫描线切成矩形再判。
-  3. 落在 road:true 的 rect 内 → 丢；（不挡主路）
-  4. 与任意 hotspot（与 FrameData.hotspots 同口径：frames.json 手写 + 房屋 clue 家具）距离 < 64 → 丢；
-  5. 与已选点距离 < 96 → 丢；
-  6. 按 (房屋 id 字典序, k) 取前 N 条（N = 该帧人物数；a2_1951 是 4 个，其余 2 个）。
-     凑不够 N 点时**不放宽任何过滤**，把「凑到几个」写进 PROBLEM 行。
+  2. 落在 road:true 的 rect 内、或落在 label 含「路」的 polygon 内 → 丢；（不挡主路）
+     —— polygon 用 even-odd 点在多边形内判定（A4/A5 的环道是「路」多边形，可能是annulus）。
+  3. 与任意 hotspot（与 FrameData.hotspots 同口径：frames.json 手写 + 房屋 clue 家具）距离 < 64 → 丢；
+  4. 与已选点距离 < 96 → 丢；
+
+v2 的候选生成（字典序确定）：
+  A. 锚点规则：以锚点格为中心，按 SCAN_RADII 由小到大、同一环按 (|dx|+|dy|, dy, dx) 排序扫格；
+     第一个过全部过滤的给甲，同环下一个（与甲 ≥96）给乙。
+     锚点来自 data/frames.json 自己的地标，不手拍坐标：
+       ("hotspot", 关键词) —— 该帧 hotspots 里 label 含关键词那条的 pos；
+       ("road_cross",)     —— 该帧全部 label 含「路」的多边形 bbox 的交集中心（十字路口）。
+  B. 房前兜底（= v1 规则）：锚点 6..10 格内一个合法位都没有时，退回
+     (hx + k*32, hy + 房屋高 + 32)，k ∈ {-3..3}，按 (房屋 id 字典序, k) 取。
+     「房屋高」取 lot 的格高（lot=[x0,y0,x1,y1] 含两端）：(y1-y0+1)*32。
 
 用法：
   python lab/_npc_place.py            # 只打印求解过程与站位表（不写盘）
   python lab/_npc_place.py --write    # 写 data/npc.json
+  python lab/_npc_place.py --check    # 重算并与盘上的 data/npc.json 逐字节比；不一致 exit 1
+  python lab/_npc_place.py --json     # 只打印结果 JSON（调试用）
 
 本脚本不写 frames.json / houses_data.json，只读。
 """
@@ -36,6 +46,7 @@ CHAR_RADIUS = 14.0      # §4.4 第 2 步
 HOTSPOT_CLEAR = 64.0    # §4.4 第 4 步
 NPC_GAP = 96.0          # §4.4 第 5 步
 K_VALUES = [-3, -2, -1, 0, 1, 2, 3]
+SCAN_RADII = [2, 3, 4, 5, 6, 8, 10]   # 锚点扫描半径（格）；>6 的环只在近处全被挡时才会用到
 
 # 帧 ↔ 人物（§4.1 + 2026-11-27 总策划更正：按 docs/配音台词卡-豆包.md 场景表回推）
 #   场景 1 a1_bang / 2 a2_well / 3 a3_field → W1 W2；场景 4 a2_field → M1 M2
@@ -48,6 +59,16 @@ FRAME_NPCS = {
     "a5_2026": ["w3", "m3"],
 }
 LEGAL_IDS = {"w1", "w2", "m1", "m2", "w3", "m3"}
+
+# 台词场景锚点（docs/配音台词卡-豆包.md 的场景地点 → frames.json 里对应的地标）
+# 键 = 帧 id，值 = [(人物组, 锚点描述)]，人物组按 FRAME_NPCS 的顺序切分。
+ANCHOR_PLAN = {
+    "a1_1926": [(("w1", "w2"), ("hotspot", "坝"))],
+    "a2_1951": [(("w1", "w2"), ("hotspot", "井")), (("m1", "m2"), ("hotspot", "田"))],
+    "a3_1976": [(("w1", "w2"), ("hotspot", "田"))],
+    "a4_2001": [(("m1", "m2"), ("hotspot", "超市"))],
+    "a5_2026": [(("w3", "m3"), ("road_cross",))],
+}
 
 
 # ---------- 与 house_shape.gd 同口径：grid / 墙格 ----------
@@ -143,6 +164,22 @@ def polygon_scanlines(points, step=16.0):
     return out
 
 
+def point_in_polygon(px, py, points):
+    """even-odd 射线法：同一 polygon 里的外环 + 内环（annulus）也能正确判。"""
+    inside = False
+    n = len(points)
+    j = n - 1
+    for i in range(n):
+        xi, yi = float(points[i][0]), float(points[i][1])
+        xj, yj = float(points[j][0]), float(points[j][1])
+        if (yi > py) != (yj > py):
+            xint = (xj - xi) * (py - yi) / (yj - yi) + xi
+            if px < xint:
+                inside = not inside
+        j = i
+    return inside
+
+
 def frame_solids(frame, houses):
     """与 FrameData.solid_rects 同口径的全部阻挡矩形。"""
     rects = []
@@ -170,6 +207,21 @@ def frame_solids(frame, houses):
             if len(pts) >= 3:
                 rects.extend(polygon_scanlines(pts))
     return rects
+
+
+def frame_roads(frame):
+    """(road_rects, road_polys)：road:true 的 rect + label 含「路」的 polygon。"""
+    rects = []
+    polys = []
+    for s in frame.get("shapes", []):
+        if s.get("type") == "rect" and bool(s.get("road", False)):
+            r = s.get("rect", [0, 0, 0, 0])
+            rects.append((float(r[0]), float(r[1]), float(r[2]), float(r[3])))
+        elif s.get("type") == "polygon" and "路" in str(s.get("label", "")):
+            pts = s.get("points", [])
+            if len(pts) >= 3:
+                polys.append([(float(p[0]), float(p[1])) for p in pts])
+    return rects, polys
 
 
 def frame_hotspots(frame, houses, year):
@@ -221,15 +273,82 @@ def house_height(h):
     return (int(lot[3]) - int(lot[1]) + 1) * TILE
 
 
-def solve_frame(frame, houses, need=2):
-    solids = frame_solids(frame, houses)
-    roads = []
-    for s in frame.get("shapes", []):
-        if s.get("type") == "rect" and bool(s.get("road", False)):
-            r = s.get("rect", [0, 0, 0, 0])
-            roads.append((float(r[0]), float(r[1]), float(r[2]), float(r[3])))
-    hots = frame_hotspots(frame, houses, int(frame.get("year", 0)))
+# ---------- 锚点解析（全部来自 data/frames.json，不手拍坐标） ----------
 
+def anchor_hotspot(frame, keyword):
+    for hd in frame.get("hotspots", []):
+        if keyword in str(hd.get("title", "")):
+            p = hd.get("pos", [0, 0])
+            return (float(p[0]), float(p[1])), "hotspot:%s" % keyword
+    return None, None
+
+
+def anchor_road_cross(frame):
+    """路口锚点：优先用 label 含「岛」的多边形中心（环道中央的行人岛 = 十字路口正身），
+    没有岛时退回全部「路」多边形 bbox 的交集中心。两者都取自 frames.json 自己的几何。"""
+    for s in frame.get("shapes", []):
+        if s.get("type") == "polygon" and "岛" in str(s.get("label", "")):
+            pts = [(float(p[0]), float(p[1])) for p in s.get("points", [])]
+            if len(pts) >= 3:
+                x0 = min(p[0] for p in pts)
+                x1 = max(p[0] for p in pts)
+                y0 = min(p[1] for p in pts)
+                y1 = max(p[1] for p in pts)
+                return ((x0 + x1) * 0.5, (y0 + y1) * 0.5), "island"
+    _, polys = frame_roads(frame)
+    if not polys:
+        return None, None
+    x0 = max(min(p[0] for p in poly) for poly in polys)
+    x1 = min(max(p[0] for p in poly) for poly in polys)
+    y0 = max(min(p[1] for p in poly) for poly in polys)
+    y1 = min(max(p[1] for p in poly) for poly in polys)
+    if x1 <= x0 or y1 <= y0:
+        return None, None
+    return ((x0 + x1) * 0.5, (y0 + y1) * 0.5), "road_cross"
+
+
+def resolve_anchor(frame, spec):
+    kind = spec[0]
+    if kind == "hotspot":
+        return anchor_hotspot(frame, spec[1])
+    if kind == "road_cross":
+        return anchor_road_cross(frame)
+    raise ValueError("unknown anchor spec: %r" % (spec,))
+
+
+def ring_offsets(r):
+    out = []
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if max(abs(dx), abs(dy)) != r:
+                continue
+            out.append((dx, dy))
+    out.sort(key=lambda d: (abs(d[0]) + abs(d[1]), d[1], d[0]))
+    return out
+
+
+# ---------- 求解 ----------
+
+def reject_reason(x, y, solids, road_rects, road_polys, hots, keep):
+    for r in solids:
+        if circle_hits_rect(x, y, r):
+            return "solid"
+    for r in road_rects:
+        if in_rect(x, y, r):
+            return "road"
+    for poly in road_polys:
+        if point_in_polygon(x, y, poly):
+            return "road"
+    for hx, hy in hots:
+        if (x - hx) ** 2 + (y - hy) ** 2 < HOTSPOT_CLEAR ** 2:
+            return "hotspot"
+    for p in keep:
+        if (x - p["x"]) ** 2 + (y - p["y"]) ** 2 < NPC_GAP ** 2:
+            return "near_npc"
+    return ""
+
+
+def house_front_candidates(frame, houses):
     cands = []
     for s in frame.get("shapes", []):
         if s.get("type", "") != "house":
@@ -242,42 +361,56 @@ def solve_frame(frame, houses, need=2):
         hx, hy = float(p[0]), float(p[1])
         base_y = hy + house_height(h) + TILE
         for k in K_VALUES:
-            cands.append({
-                "house": sid,
-                "k": k,
-                "x": hx + k * TILE,
-                "y": base_y,
-            })
+            cands.append({"house": sid, "k": k, "x": hx + k * TILE, "y": base_y, "how": "house"})
     cands.sort(key=lambda c: (c["house"], c["k"]))
+    return cands
+
+
+def solve_group(frame, houses, spec, need, keep):
+    """先锚点扫环，不足再退回房前规则；keep 是整帧共享的已选点（跨组也保持 ≥96）。"""
+    solids = frame_solids(frame, houses)
+    road_rects, road_polys = frame_roads(frame)
+    hots = frame_hotspots(frame, houses, int(frame.get("year", 0)))
 
     detail = []
-    keep = []
-    for c in cands:
-        cx, cy = c["x"], c["y"]
-        reason = ""
-        hit = [r for r in solids if circle_hits_rect(cx, cy, r)]
-        if hit:
-            reason = "solid"
-        elif any(in_rect(cx, cy, r) for r in roads):
-            reason = "road"
-        elif any((cx - hx) ** 2 + (cy - hy) ** 2 < HOTSPOT_CLEAR ** 2 for hx, hy in hots):
-            reason = "hotspot"
-        elif any((cx - p["x"]) ** 2 + (cy - p["y"]) ** 2 < NPC_GAP ** 2 for p in keep):
-            reason = "near_npc"
-        detail.append((c, reason))
-        if not reason:
-            keep.append(c)
-            if len(keep) >= need:
+    picked = []
+    anchor_px, anchor_src = resolve_anchor(frame, spec)
+
+    if anchor_px is not None:
+        acx = round(anchor_px[0] / TILE) * TILE
+        acy = round(anchor_px[1] / TILE) * TILE
+        for r in SCAN_RADII:
+            for dx, dy in ring_offsets(r):
+                if len(picked) >= need:
+                    break
+                x, y = acx + dx * TILE, acy + dy * TILE
+                reason = reject_reason(x, y, solids, road_rects, road_polys, hots, keep + picked)
+                detail.append(({"house": "anchor:%s" % anchor_src, "k": 0, "x": x, "y": y,
+                                "how": "anchor", "r": r}, reason))
+                if not reason:
+                    picked.append({"house": "anchor:%s" % anchor_src, "k": 0, "x": x, "y": y,
+                                   "how": "anchor", "r": r})
+            if len(picked) >= need:
                 break
 
-    return keep, detail
+    # 不足 → 房前兜底（不放宽任何过滤）
+    fallback = 0
+    if len(picked) < need:
+        for c in house_front_candidates(frame, houses):
+            if len(picked) >= need:
+                break
+            reason = reject_reason(c["x"], c["y"], solids, road_rects, road_polys, hots, keep + picked)
+            detail.append((c, reason))
+            if not reason:
+                picked.append({"house": c["house"], "k": c["k"], "x": c["x"], "y": c["y"],
+                               "how": "house"})
+                fallback += 1
+
+    return picked, detail, anchor_px, anchor_src, fallback
 
 
 def facings_of(pts):
-    """两人一组相对而立：甲朝向指向乙的水平方向；同 x 取 left（确定性兜底），乙取反。
-
-    单数尾（理论上不会出现）→ 落单那个朝 left。
-    """
+    """两人一组相对而立：甲朝向指向乙的水平方向；同 x 取 left（确定性兜底），乙取反。"""
     out = []
     i = 0
     while i < len(pts):
@@ -298,7 +431,7 @@ def facings_of(pts):
     return out
 
 
-def main(argv):
+def build(argv):
     with open(FRAMES_PATH, encoding="utf-8") as f:
         frames_doc = json.load(f)
     with open(HOUSES_PATH, encoding="utf-8") as f:
@@ -308,72 +441,124 @@ def main(argv):
     npcs = []
     table = []
     problems = []
+    details = {}
 
     for fid, ids in FRAME_NPCS.items():
         frame = frames[fid]
-        keep, detail = solve_frame(frame, houses, need=len(ids))
-        if len(keep) < len(ids):
-            # 不放宽过滤：凑不够就报数（缺几个、当前能凑到几个），由总策划裁定
-            problems.append("%s 需要 %d 个点，只解出 %d 个" % (fid, len(ids), len(keep)))
-        if not keep:
-            continue
-        fcg_list = facings_of(keep)
-        for i, nid in enumerate(ids[:len(keep)]):
-            c, fcg = keep[i], fcg_list[i]
-            pos = [int(c["x"]), int(c["y"])]
-            assert pos[0] % 32 == 0 and pos[1] % 32 == 0, "坐标不是 32 的倍数：%s" % pos
-            npcs.append({
-                "frame": fid,
-                "id": nid,
-                "pos": pos,
-                "facing": fcg,
-            })
-            table.append({
-                "frame": fid, "id": nid, "pos": pos, "facing": fcg,
-                "house": c["house"], "k": c["k"],
-                "grid": [pos[0] // 32, pos[1] // 32],
-            })
+        plan = ANCHOR_PLAN.get(fid, [])
+        keep = []
+        all_detail = []
+        fb_total = 0
+        for group, spec in plan:
+            picked, detail, anchor_px, anchor_src, fb = solve_group(
+                frame, houses, spec, len(group), keep)
+            all_detail.extend(detail)
+            keep.extend(picked)
+            fb_total += fb
+            fcg_list = facings_of(picked)
+            for i, nid in enumerate(group[:len(picked)]):
+                c = picked[i]
+                pos = [int(c["x"]), int(c["y"])]
+                assert pos[0] % 32 == 0 and pos[1] % 32 == 0, "坐标不是 32 的倍数：%s" % pos
+                dist = None
+                if anchor_px is not None:
+                    dist = round(math.hypot(pos[0] - anchor_px[0], pos[1] - anchor_px[1]) / TILE, 2)
+                npcs.append({"frame": fid, "id": nid, "pos": pos, "facing": fcg_list[i]})
+                table.append({
+                    "frame": fid, "id": nid, "pos": pos, "facing": fcg_list[i],
+                    "grid": [pos[0] // 32, pos[1] // 32],
+                    "anchor": anchor_src, "anchor_px": anchor_px,
+                    "dist": dist, "how": c["how"], "house": c["house"], "k": c["k"],
+                })
+            if len(picked) < len(group):
+                problems.append("%s 组 %s 需要 %d 个点，只解出 %d 个"
+                                % (fid, "+".join(group), len(group), len(picked)))
+        details[fid] = all_detail
 
-    print("NPC_PLACE frames=%d npcs=%d problems=%d" % (len(FRAME_NPCS), len(npcs), len(problems)))
+    doc = {
+        "_note": "NPC 站位表。frame 用 frames.json 的 frame id；pos 是脚底中心像素坐标"
+                 "（与 player_pos 同口径）；facing 取 left/right。"
+                 "坐标由 lab/_npc_place.py 按 PROMPT-npc-exec.md §4.4 确定性生成，勿手改。",
+        "npcs": npcs,
+    }
+    return doc, table, problems, details, houses, frames
+
+
+def render_json(doc):
+    lines = ["{", '  "_note": %s,' % json.dumps(doc["_note"], ensure_ascii=False), '  "npcs": [']
+    for i, n in enumerate(doc["npcs"]):
+        comma = "," if i + 1 < len(doc["npcs"]) else ""
+        lines.append("    " + json.dumps(n, ensure_ascii=False) + comma)
+    lines.append("  ]")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv):
+    doc, table, problems, details, houses, frames = build(argv)
+    text = render_json(doc)
+    out = []
+
+    out.append("NPC_PLACE frames=%d npcs=%d problems=%d" % (len(FRAME_NPCS), len(doc["npcs"]), len(problems)))
     for p in problems:
-        print("PROBLEM %s" % p)
-    print("")
-    print("%-9s %-3s %-14s %-11s %-6s %-3s %s" % ("frame", "id", "pos(px)", "pos(格)", "facing", "k", "house"))
+        out.append("PROBLEM %s" % p)
+    out.append("")
+    out.append("%-9s %-3s %-13s %-10s %-6s %-5s %s" %
+               ("frame", "id", "pos(px)", "pos(格)", "facing", "dist", "anchor / how"))
     for r in table:
-        print("%-9s %-3s %-14s %-11s %-6s %-3d %s" % (
-            r["frame"], r["id"], str(tuple(r["pos"])),
-            str(tuple(r["grid"])), r["facing"], r["k"], r["house"]))
-
-    print("")
-    print("-- 候选淘汰明细（每帧前 12 条，solid/road/hotspot/near_npc = 丢弃原因）--")
+        a = r["anchor"] or "-"
+        ap = ("(%d,%d)" % (int(r["anchor_px"][0]), int(r["anchor_px"][1]))) if r["anchor_px"] else "-"
+        out.append("%-9s %-3s %-13s %-10s %-6s %-5s %s %s %s" % (
+            r["frame"], r["id"], str(tuple(r["pos"])), str(tuple(r["grid"])), r["facing"],
+            ("%.2f" % r["dist"]) if r["dist"] is not None else "-",
+            a, ap, r["how"] if r["how"] == "house" else ""))
+    out.append("")
+    out.append("-- 锚点环扫描明细（每帧前 16 条；DROP 原因 solid/road/hotspot/near_npc）--")
     for fid in FRAME_NPCS:
-        keep, detail = solve_frame(frames[fid], houses, need=len(FRAME_NPCS[fid]))
-        for c, reason in detail[:12]:
-            print("  %s %-9s k=%+d pos=(%d,%d) %s" % (
-                fid, c["house"], c["k"], int(c["x"]), int(c["y"]),
-                ("KEEP" if not reason else "DROP:" + reason)))
+        for c, reason in details[fid][:16]:
+            out.append("  %s %-18s r=%-2s pos=(%d,%d) %s" % (
+                fid, c["house"], str(c.get("r", "-")), int(c["x"]), int(c["y"]),
+                "KEEP" if not reason else "DROP:" + reason))
+
+    # GBK 控制台：中文经 PowerShell 会乱码，统一写 UTF-8 文件再读
+    with open(os.path.join(ROOT, "lab", "_out_npc_place.txt"), "w",
+              encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+
+    if "--json" in argv:
+        sys.stdout.write(text)
+        return 0
+
+    if "--check" in argv:
+        try:
+            with open(OUT_PATH, encoding="utf-8") as f:
+                cur = f.read()
+        except OSError:
+            print("NPC_PLACE_CHECK changed (missing %s)" % OUT_PATH)
+            return 1
+        if cur == text:
+            print("NPC_PLACE_CHECK ok")
+            return 0
+        print("NPC_PLACE_CHECK changed")
+        a = cur.splitlines()
+        b = text.splitlines()
+        shown = 0
+        for i in range(max(len(a), len(b))):
+            la = a[i] if i < len(a) else "<missing>"
+            lb = b[i] if i < len(b) else "<missing>"
+            if la != lb:
+                print("  line %d\n    disk: %s\n    calc: %s" % (i + 1, la, lb))
+                shown += 1
+                if shown >= 5:
+                    break
+        return 1
 
     if "--write" in argv:
-        doc = {
-            "_note": "NPC 站位表。frame 用 frames.json 的 frame id；pos 是脚底中心像素坐标"
-                     "（与 player_pos 同口径）；facing 取 left/right。"
-                     "坐标由 lab/_npc_place.py 按 PROMPT-npc-exec.md §4.4 确定性生成，勿手改。",
-            "npcs": npcs,
-        }
-        # 手排格式：一条 NPC 一行，pos 保持 [x, y] 紧凑写法（与任务书 §4.1 样例同形）
-        lines = ["{", '  "_note": %s,' % json.dumps(doc["_note"], ensure_ascii=False), '  "npcs": [']
-        for i, n in enumerate(doc["npcs"]):
-            comma = "," if i + 1 < len(doc["npcs"]) else ""
-            lines.append("    " + json.dumps(n, ensure_ascii=False) + comma)
-        lines.append("  ]")
-        lines.append("}")
         with open(OUT_PATH, "w", encoding="utf-8", newline="\n") as f:
-            f.write("\n".join(lines) + "\n")
-        print("")
+            f.write(text)
         print("WROTE %s (%d bytes)" % (OUT_PATH, os.path.getsize(OUT_PATH)))
     else:
-        print("")
-        print("DRY_RUN (加 --write 才写 data/npc.json)")
+        print("DRY_RUN (加 --write 才写 data/npc.json；明细见 lab/_out_npc_place.txt)")
 
     return 0 if not problems else 1
 

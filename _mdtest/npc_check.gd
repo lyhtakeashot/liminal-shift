@@ -152,14 +152,16 @@ func _run() -> void:
 		_ok(npc_ents.size() == need,
 			"G2 %s npc entries in front layer == %d (got %d)" % [key, need, npc_ents.size()])
 
-		# sort_y 口径与玩家完全一致：pos.y + RADIUS * 0.7
+		# sort_y 口径：与玩家同一条脚线表达。玩家 pos 是身体中心（脚底 = pos.y + 14），
+		# NPC pos 本身就是脚底 ⇒ 键 = pos.y + RADIUS * 0.7 - RADIUS（v1 少了这个 -RADIUS）。
 		var key_ok := true
 		for e in npc_ents:
 			var np2: Dictionary = (e as Dictionary)["npc"]
 			var p3: Vector2 = np2["pos"]
-			if not is_equal_approx(float((e as Dictionary)["sort_y"]), p3.y + RADIUS * 0.7):
+			if not is_equal_approx(float((e as Dictionary)["sort_y"]),
+					p3.y + RADIUS * 0.7 - RADIUS):
 				key_ok = false
-		_ok(key_ok, "G2 %s npc sort_y == pos.y + 14*0.7" % key)
+		_ok(key_ok, "G2 %s npc sort_y == pos.y + RADIUS*0.7 - RADIUS (player foot line)" % key)
 
 		var occl := 0
 		for e in npc_ents:
@@ -182,8 +184,8 @@ func _run() -> void:
 	_ok(g2_frames == EXPECT.size(), "G2 all %d frames have an occludable npc (got %d)" % [EXPECT.size(), g2_frames])
 
 	# ---------------- G2b：玩家与 NPC 的先后（双向，证明真的在同一条排序链里）----------------
-	# NPC 是 w1 @ a1_1926 (2208,1216)。玩家站它北边 20px → NPC 后画（挡住玩家）；
-	# 站它南边 20px → 玩家后画（挡住 NPC）。两个方向都成立才算「接进了 y-sort」。
+	# 取 a1_1926 的第一个 NPC：玩家站它北边 20px → 玩家先画、NPC 后画（NPC 盖玩家）；
+	# 站它南边 20px → 玩家后画（玩家盖 NPC）。两个方向都成立才算「接进了 y-sort」。
 	print("-- G2b player vs npc depth --")
 	var a1fid := "a1_1926"
 	if by_frame.has(a1fid) and frames_by_id.has(a1fid):
@@ -213,6 +215,25 @@ func _run() -> void:
 				_ok(i_npc > i_ply, "G2b player %s of npc -> npc drawn after player (npc=%d player=%d)" % [cname, i_npc, i_ply])
 			else:
 				_ok(i_ply > i_npc, "G2b player %s of npc -> player drawn after npc (npc=%d player=%d)" % [cname, i_npc, i_ply])
+
+		# ---------------- G2c：跨类同脚线（v1 差 14px 的回归门）----------------
+		# 玩家的 pos 是身体中心、脚底 = pos.y + 14；把玩家 pos 放到 npc_pos.y - 14，
+		# 两者脚底就重合 ⇒ 排序键必须**相等**。v1 里 NPC 的键恒比玩家大 14px，这条必红。
+		print("-- G2c same foot line: player key == npc key --")
+		wv.set_player_state(np0_pos - Vector2(0.0, RADIUS), Vector2.UP, false, 0.0, false, false)
+		var e3: Array = wv._collect_front()
+		var k_npc := NAN
+		var k_ply := NAN
+		for i in range(e3.size()):
+			var ed2: Dictionary = e3[i]
+			var k2 := String(ed2["kind"])
+			if k2 == "npc" and is_nan(k_npc):
+				k_npc = float(ed2["sort_y"])
+			elif k2 == "player":
+				k_ply = float(ed2["sort_y"])
+		_ok(not is_nan(k_npc) and not is_nan(k_ply) and is_equal_approx(k_npc, k_ply),
+			"G2c same foot line -> npc key == player key (npc=%.2f player=%.2f)" % [k_npc, k_ply])
+
 		wv.set_player_ref(null)
 		pl.queue_free()
 

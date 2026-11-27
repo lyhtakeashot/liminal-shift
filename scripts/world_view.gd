@@ -548,15 +548,17 @@ func _collect_front() -> Array:
 			"sort_y": player_pos.y + 14.0 * 0.7, "seq": ents.size(),
 		})
 
-	# NPC 进同一条排序链（N2 §4.3-③）：sort_y = 脚底中心 y + RADIUS * 0.7 —— 与玩家**完全同口径**，
-	# 这样人挡人、墙挡人的规则一致；房子那边的键仍是「墙行南沿 / 屋顶 wings 南沿」，两边都不改。
+	# NPC 进同一条排序链（N2 §4.3-③），键和玩家**同一个表达**：
+	# 玩家的 pos 是身体中心（身体框 :389 = Rect2(pos.x-16, pos.y-18, 32, 32)），脚底 = pos.y + 14，
+	# 所以玩家的键在脚线上方 4.2px；NPC 的 pos 本身就是脚底 ⇒ 要减掉那 14px 才和玩家同口径，
+	# 否则 NPC 会在同一条脚线上恒定压住玩家（v1 的 bug，差 14px = 0.44 格）。
 	# ⚠ 不许多加偏移：:451 的红线就是「所有条目共用一个脚线口径」。
 	if frame != null:
 		for np in _npcs_by_frame.get(frame.id, []):
 			var np_p: Vector2 = np["pos"]
 			ents.append({
 				"kind": "npc", "npc": np,
-				"sort_y": np_p.y + 14.0 * 0.7, "seq": ents.size(),
+				"sort_y": np_p.y + 14.0 * 0.7 - 14.0, "seq": ents.size(),
 			})
 
 	ents.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
