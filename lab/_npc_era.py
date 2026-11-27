@@ -602,6 +602,46 @@ def short_hair(im, mask, cloth_rp, cut_y=13):
     return n
 
 
+def dehorn(im, band=30):
+    """剪掉脑袋上凸出来的"犄角"。
+
+    原画的脸部高光色 (213,200,170) 有几颗漏到了头壳最左缘（后脑/鬓角），
+    readback() 把它压成 (166,156,132) 这种暖褐色，缩到 32 宽后就是一根
+    2×4 的小突起，1× 下像牛角/犄角（用户 2026-11-27 指出）。
+
+    deskin() 治它治不干净：那块正好落在 deskin 的"脸框"保护区内，
+    不能整块刷掉（会连脸一起没）。这里只处理**每行最左边一两列**，
+    并且只认那几种暖褐色 —— 脸内部的明暗阶一律不动。
+    """
+    p = im.load()
+    W, H = im.size
+    tan = ((166, 156, 132), (188, 177, 156), (184, 184, 177))
+    def is_tan(c):
+        return min((c[0] - t[0]) ** 2 + (c[1] - t[1]) ** 2 + (c[2] - t[2]) ** 2 for t in tan) <= 26 * 26
+    n = 0
+    for y in range(min(band, H)):
+        xs = [x for x in range(W) if p[x, y][3] > 0]
+        if not xs:
+            continue
+        x0 = xs[0]
+        for k in (0, 1):
+            x = x0 + k
+            if x >= W or p[x, y][3] == 0:
+                break
+            if not is_tan(p[x, y][:3]):
+                break
+            rep = None
+            for dx in (2, 3, 4):
+                nx = x + dx
+                if nx < W and p[nx, y][3] > 0 and not is_tan(p[nx, y][:3]):
+                    rep = p[nx, y]
+                    break
+            if rep is not None:
+                p[x, y] = (rep[0], rep[1], rep[2], p[x, y][3])
+                n += 1
+    return n
+
+
 def build(cid, fid):
     s = SHAPE[cid]
     d = LOOKS[(cid, fid)]
@@ -672,10 +712,22 @@ def build(cid, fid):
     n4 = N4.get((cid, fid)) or {}
     low_collar(out, n4, cloth, d)
     redress(out, n4, cloth)
+    dehorn(out)
     return out
 
 
 SKIN_ALL = set(SKIN) | set(SKIN_HI_RAMP)
+
+# 原画里被当"脸部高光"用的三色（(213,200,170) 等）也来自肤色族，
+# 但 readback() 的 ×0.78/×0.58 会把它们压成 SKIN_ALL 里没有的暖褐色
+# ——(213,200,170)×0.78=(166,156,132)，正是后脑勺那块"犄角"的颜色。
+# 只加原始色不够，必须把压暗后的成品色一并纳入判定族。
+FACE_HI = ((213, 200, 170), (236, 236, 227), (242, 227, 201))
+SKIN_FAMILY = set(SKIN_ALL)
+for _c in FACE_HI:
+    SKIN_FAMILY.add(_c)
+    for _k in (0.78, 0.58):
+        SKIN_FAMILY.add(tuple(int(v * _k) for v in _c))
 
 
 def deskin(im, y0=15, y1=25, xmax=13):
@@ -692,7 +744,14 @@ def deskin(im, y0=15, y1=25, xmax=13):
     for y in range(H):
         for x in range(W):
             r, g, b, a = src[y][x]
-            if a == 0 or (r, g, b) not in SKIN_ALL:
+            if a == 0:
+                continue
+            # 用「离肤色族最近距离」判定，不用集合精确匹配：
+            # readback() 的 ×0.58/×0.78 会把肤色压成 SKIN_ALL 里没有的颜色，
+            # 精确匹配就漏过去了 —— 后脑勺那块就是这样留下一个 2×4 的浅肉色补丁，
+            # 1× 下看着像犄角/秃斑（用户 2026-11-27 指出）。
+            if (r, g, b) not in SKIN_FAMILY and min(
+                    (r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2 for c in SKIN_FAMILY) > 34 * 34:
                 continue
             if y0 <= y <= y1 and x <= xmax:       # 脸：不许动
                 continue
@@ -701,7 +760,7 @@ def deskin(im, y0=15, y1=25, xmax=13):
                 nx = x + dx
                 if 0 <= nx < W:
                     q = src[y][nx]
-                    if q[3] > 0 and q[:3] not in SKIN_ALL:
+                    if q[3] > 0 and q[:3] not in SKIN_FAMILY:
                         rep = q
                         break
             if rep is None:
@@ -709,7 +768,7 @@ def deskin(im, y0=15, y1=25, xmax=13):
                     ny = y + dy
                     if 0 <= ny < H:
                         q = src[ny][x]
-                        if q[3] > 0 and q[:3] not in SKIN_ALL:
+                        if q[3] > 0 and q[:3] not in SKIN_FAMILY:
                             rep = q
                             break
             if rep is not None:
