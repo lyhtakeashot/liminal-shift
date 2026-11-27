@@ -48,6 +48,7 @@ func _run() -> void:
 	_check_scene_textures()
 	_check_a4a5_wiring()
 	_check_hero_sheet()
+	_check_f3_remain()
 	_check_no_collision_change()
 	_check_sort_invariant()
 	print("ASSET_DRAW_CHECK_DONE fails=%d" % fails)
@@ -292,6 +293,84 @@ func _check_no_collision_change() -> void:
 		var hp := Vector2(2304, 768)
 		_ok(HouseShape.solid_rects(d, hp).size() > 0, "lu_house 阻挡矩形非空")
 		break
+
+
+## ---------- 6b. F3 剩余资产分类清单的自检（docs/ART-MAPPING-remain.md）----------
+## F3 的结论是「美术资产\ 一张都不接」，这里把那个结论钉成可执行的断言，防止
+## 以后有人顺手把蓝绿图集塞进 SCENE_FILES / TILE_FILES（那会让整屏花）：
+##   1. 目录里 PNG 张数 == 清单覆盖的 75 张
+##   2. 一档 25 张（主角 2 + 家具单件 23）全部真实存在且 32 整除
+##   3. 三张绘制表里没有任何「美术资产」路径
+##   4. 老槐五帧都有皮；A4/A5 的井仍然没有皮（与 tree_prop_check.gd 同口径）
+const REMAIN_DIR := "res://美术资产"
+const F3_TREE_FRAMES := ["a1_1926", "a2_1951", "a3_1976", "a4_2001", "a5_2026"]
+const F3_SINGLE_DIRS := ["床", "柜子", "柴缸灶", "桌子", "椅子", "箱子"]
+
+
+func _png_files(path: String) -> Array:
+	var out: Array = []
+	var d := DirAccess.open(path)
+	if d == null:
+		return out
+	for f in d.get_files():
+		if f.to_lower().ends_with(".png"):
+			out.append(path.path_join(f))
+	for sub in d.get_directories():
+		out.append_array(_png_files(path.path_join(sub)))
+	return out
+
+
+func _table_has_remain(v) -> bool:
+	if typeof(v) == TYPE_DICTIONARY:
+		for k in v:
+			if _table_has_remain(v[k]):
+				return true
+		return false
+	if typeof(v) == TYPE_ARRAY:
+		for k in v:
+			if _table_has_remain(k):
+				return true
+		return false
+	return String(v).find("美术资产") >= 0
+
+
+func _check_f3_remain() -> void:
+	var pngs := _png_files(REMAIN_DIR)
+	_ok(pngs.size() == 75, "美术资产\\ 下 PNG == 75 张（实际 %d）" % pngs.size())
+
+	# 一档：主角 2 + 家具单件 23
+	var hero := 0
+	for p in _png_files(REMAIN_DIR.path_join("主角")):
+		hero += 1
+	var singles: Array = []
+	for sub in F3_SINGLE_DIRS:
+		singles.append_array(_png_files(REMAIN_DIR.path_join("家具").path_join(sub)))
+	_ok(hero == 2 and singles.size() == 23,
+		"一档 25 == 主角 %d + 家具单件 %d" % [hero, singles.size()])
+	var bad_size := 0
+	for p in singles:
+		var img := Image.load_from_file(ProjectSettings.globalize_path(p))
+		if img == null or img.get_width() % 32 != 0 or img.get_height() % 32 != 0:
+			bad_size += 1
+	_ok(bad_size == 0, "一档单件全部 32 整除（不合 %d 张）" % bad_size)
+
+	# 图集禁令：三张绘制表里不许出现美术资产的路径
+	var dirty := _table_has_remain(AssetDraw.SCENE_FILES) \
+		or _table_has_remain(AssetDraw.SHARED_SCENE) \
+		or _table_has_remain(AssetDraw.TILE_FILES)
+	_ok(not dirty, "SCENE_FILES/SHARED_SCENE/TILE_FILES 不含美术资产路径（图集禁令）")
+
+	# 老槐五帧都有皮
+	var tree0 := 0
+	for fid in F3_TREE_FRAMES:
+		if AssetDraw.scene_tex(fid, "tree") != null:
+			tree0 += 1
+	_ok(tree0 == 5, "老槐 A1–A5 五帧都有 scene 贴图（%d/5）" % tree0)
+
+	# A4/A5 的井仍然无皮（本批没偷偷补，tree_prop_check.gd:184 同口径）
+	_ok(AssetDraw.scene_tex("a4_2001", "well") == null
+		and AssetDraw.scene_tex("a5_2026", "well") == null,
+		"A4/A5 的井仍无贴图（未偷偷补皮）")
 
 
 ## ---------- 7. 排序不变式 ----------
