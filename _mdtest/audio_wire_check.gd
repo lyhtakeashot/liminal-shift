@@ -169,15 +169,17 @@ func _who_has(peaks: Dictionary, v: float) -> String:
 
 
 # ---- A1-3 -----------------------------------------------------------------
-# 8 个 SFX key 全部在 Aud._sfx 里。
+# 8 个基础 SFX key 全部在 Aud._sfx 里（F5 之后总数是 11：多三个脚步材质档）。
+# 断言用「>= 8 且 8 个基础 key 一个不少」，不钉死总数，否则每加一个音效就红。
 func _chk_a1_3(aud: Node) -> void:
 	var sfx: Dictionary = aud.get("_sfx")
 	var miss: Array = []
 	for k in SFX_KEYS:
 		if not sfx.has(k):
 			miss.append(k)
-	_ok(miss.is_empty() and sfx.size() == 8,
-		"A1-3 SFX keys present %d/8 missing=%s" % [8 - miss.size(), str(miss)])
+	_ok(miss.is_empty() and sfx.size() >= SFX_KEYS.size(),
+		"A1-3 SFX keys present %d/%d (total=%d) missing=%s"
+		% [SFX_KEYS.size() - miss.size(), SFX_KEYS.size(), sfx.size(), str(miss)])
 
 
 # ---- A1-4 -----------------------------------------------------------------
@@ -308,6 +310,10 @@ func _chk_a1_8() -> void:
 	var missing: Array = []
 	var where: Array = []
 	for k in SFX_KEYS:
+		# F5 之后 step_1/step_2 是遗留 key（表里还在、运行时已不走），脚步由上面
+		# 的 step_grass/step_path/step_field 动态分支覆盖，这里跳过不判字面量。
+		if k == "step_1" or k == "step_2":
+			continue
 		var needle := 'Aud.play("%s")' % k
 		var n := 0
 		var files: Array = []
@@ -324,6 +330,21 @@ func _chk_a1_8() -> void:
 		where.append("%s@%s" % [k, ",".join(PackedStringArray(files))])
 
 	var main_src := String(srcs.get("main.gd", ""))
+	# F5：脚步不再走字面量 `Aud.play("step_1")`，改成 `Aud.play(key, ...)` 动态选材质
+	# （key 由 Aud.footstep_key 按脚下形状算）。所以三个材质 key 用动态口径验：
+	# ①表里真有这三个 key ②main.gd 里确实按变量播放。
+	var step_keys := ["step_grass", "step_path", "step_field"]
+	for k in step_keys:
+		var in_table := false
+		for f in srcs:
+			if String(srcs[f]).find('"%s"' % k) >= 0:
+				in_table = true
+				break
+		if not in_table:
+			missing.append(k)
+		where.append("%s@(动态选材质)" % k)
+	if not main_src.contains("Aud.play(key"):
+		missing.append("Aud.play(key<动态脚步>)")
 	var hooks := {
 		"tl.sfx_fwd = _sfx_shift_fwd": main_src.contains("tl.sfx_fwd = _sfx_shift_fwd"),
 		"tl.sfx_back = _sfx_shift_back": main_src.contains("tl.sfx_back = _sfx_shift_back"),
