@@ -10,11 +10,14 @@ extends Node
 ##     这里只负责「循环起来」，不做任何实时淡入淡出。
 ##   · 路径写错不静默：ready_check()["missing"] 会把加载失败的 key 报出来，_ready 时打一行日志。
 ##
-## 本文件**不接线**（任务书 §2.3 / §9）：主循环里还没有任何一个 Aud.play(...)，那是 L18b。
+## A1（2026-11-27）起本文件**已经接线**：`play()` 由 main.gd 在 8 个动作点调用，
+## 语音走本文件新增的 `play_voice()` / `stop_voice()`（旁听字幕逐行喂进来）。
+## 语音与音效不共用播放器：一句配音 3~6 秒，塞进 8 个 SFX 池会把脚步音挤掉。
 
 const BUS_MASTER := "Master"
 const BUS_AMBIENT := "Ambient"
 const BUS_SFX := "SFX"
+const BUS_VOICE := "Voice"
 
 ## SFX 表（任务书 §3 表 6–13）。key 就是游戏里调用时写的名字。
 const SFX_PATHS := {
@@ -41,6 +44,40 @@ const POOL_SIZE := 8
 const AMBIENT_DB := -6.0    # 底噪压在 SFX 之下（赛前不做音量设置，先给个能听的静态值）
 const SFX_DB := -2.0
 
+## —— A1 · 语音（旁听字幕逐行配音）——
+## 文件名就是场景 id：`assets/audio/voice/<场景>_<行号>.wav`，7 场景 × 4 行 = 28 条。
+const VOICE_ROOT := "res://assets/audio/voice/"
+const VOICE_SCENES := ["a1_bang", "a2_well", "a2_field", "a3_field", "a4_site", "a4_field", "a5_road"]
+const VOICE_LINES := 4
+const VOICE_DB := 0.0
+## 峰值归一化目标（任务书 §2.1）：28 条实测峰值 0.178–1.000，差 15dB；
+## 不归一化的话同一场对话第一句吓人、第四句像蚊子。归一化到 0.85 留 1.5dB 余量给混音。
+const VOICE_TARGET_PEAK := 0.85
+
+## 28 条语音的峰值实测表（改前 dump，**权威值**；单位 = 满刻度 1.0）。
+## 为什么是常量表而不是运行时算：语音的 .import 是 `compress/mode=2`（QOA），
+## `load()` 回来的 AudioStreamWAV 是 format=3，`data` 是**压缩后的字节**，
+## 不是 16bit PCM —— 照任务书写的 `for s in stream.data` 峰值循环会对压缩字节求峰值，
+## 得到的是垃圾值。源 .wav 也不进导出包（只有 .import 产物），不能靠 FileAccess 读源文件。
+## 生成方式见 `lab/_a1_peaks2.py`（直接解 22050Hz/mono/16bit 源 WAV 的 PCM）。
+## 万一以后有人把 .import 改成 compress/mode=0，_voice_peak() 会自动改走 POD 实算。
+const VOICE_PEAKS := {
+	"a1_bang_0": 0.732910, "a1_bang_1": 0.318726,
+	"a1_bang_2": 0.756744, "a1_bang_3": 0.686951,
+	"a2_well_0": 0.177887, "a2_well_1": 0.188354,
+	"a2_well_2": 0.177856, "a2_well_3": 0.634338,
+	"a2_field_0": 0.705688, "a2_field_1": 0.706299,
+	"a2_field_2": 0.591736, "a2_field_3": 0.177856,
+	"a3_field_0": 0.177856, "a3_field_1": 0.177856,
+	"a3_field_2": 0.240936, "a3_field_3": 0.223358,
+	"a4_site_0": 0.177856, "a4_site_1": 0.999969,
+	"a4_site_2": 0.183075, "a4_site_3": 0.735382,
+	"a4_field_0": 0.740326, "a4_field_1": 0.213165,
+	"a4_field_2": 0.444061, "a4_field_3": 0.870178,
+	"a5_road_0": 0.999969, "a5_road_1": 0.302734,
+	"a5_road_2": 0.177856, "a5_road_3": 0.177887,
+}
+
 var _sfx: Dictionary = {}            # name -> AudioStreamWAV
 var _amb: Dictionary = {}            # frame_id -> AudioStreamWAV
 var _missing: Array = []             # 加载失败的 key（ready_check 里报出来）
@@ -49,8 +86,18 @@ var _pool_i := 0
 var _amb_player: AudioStreamPlayer = null
 var _current_ambient := ""
 
+## —— A1 · 语音状态 ——
+var _voices: Dictionary = {}         # "<场景>_<行号>" -> AudioStreamWAV（懒加载，播到才 load）
+var _voice_peaks: Dictionary = {}    # key -> 实测峰值（缓存 _voice_peak() 的结果）
+var _voice_missing: Array = []       # 加载失败的语音 key
+var _voice_player: AudioStreamPlayer = null
+var _voice_key := ""                 # 当前在播的语音 key（"" = 没在播）
+
 
 func _ready() -> void:
+	# 收束黑幕会把整棵树暂停（ending_outro._pause_tree）。音频单例必须照常出声，
+	# 否则「落定出口那一下的收束音」会被自己暂停掉。
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_buses()
 	_sfx = _load_table(SFX_PATHS, false)
 	_amb = _load_table(AMBIENT_PATHS, true)
@@ -109,6 +156,62 @@ func stop_ambient() -> void:
 		_amb_player.stream = null
 
 
+## 播一句旁听配音（scene 就是帧表里 zone 的 `"scene"`，line = 0..3）。
+## 同一时刻只有一路语音：新的直接打断旧的（字幕本来也只会一条一条出）。
+## 音量按 VOICE_TARGET_PEAK 归一化后再上总线 —— 不改 WAV、不动 .import。
+func play_voice(scene: String, line: int) -> void:
+	_ensure_voice()
+	var s := _voice_stream(scene, line)
+	if s == null:
+		return
+	var key := "%s_%d" % [scene, line]
+	_voice_key = key
+	_voice_player.stream = s
+	_voice_player.volume_db = VOICE_DB + linear_to_db(_voice_gain(key, s))
+	_voice_player.play()
+
+
+## 停掉正在播的语音（走出半径 / 切轴 / 世界停三处收场都走这里）。
+func stop_voice() -> void:
+	_voice_key = ""
+	if _voice_player != null:
+		_voice_player.stop()
+		_voice_player.stream = null
+
+
+## 给断言/调试用：语音的加载与归一化情况。
+## {"loaded": 28, "missing": [], "peaks": {key: {peak, gain, norm, db, fmt}}, "db", "target", "bus"}
+func voice_ready_check() -> Dictionary:
+	_ensure_voice()
+	var loaded := 0
+	var peaks := {}
+	for scene in VOICE_SCENES:
+		for line in VOICE_LINES:
+			var key := "%s_%d" % [scene, line]
+			var s := _voice_stream(scene, line)
+			if s == null:
+				continue
+			loaded += 1
+			var peak := _voice_peak(key, s)
+			var gain := VOICE_TARGET_PEAK / maxf(peak, 0.001)
+			peaks[key] = {
+				"peak": peak,
+				"gain": gain,
+				"norm": peak * gain,           # 归一化后的峰值（目标 0.85）
+				"db": linear_to_db(gain),
+				"fmt": int(s.format),          # 1 = 16bit PCM，3 = QOA（本项目 .import 是 3）
+			}
+	return {
+		"loaded": loaded,
+		"missing": _voice_missing.duplicate(),
+		"peaks": peaks,
+		"db": VOICE_DB,
+		"target": VOICE_TARGET_PEAK,
+		"bus": AudioServer.get_bus_index(BUS_VOICE),
+		"playing": _voice_key,
+	}
+
+
 func set_volume_db(bus: String, db: float) -> void:
 	var idx := AudioServer.get_bus_index(bus)
 	if idx == -1:
@@ -118,6 +221,8 @@ func set_volume_db(bus: String, db: float) -> void:
 
 
 ## 给断言/调试用：streams 应该是 13，buses 应该是 [Master, Ambient, SFX]。
+## ⚠️ 第一句语音播过之后会多一条 `Voice`（它按需建，见 _ensure_voice）；
+##    _ready() 这一刻还是 3 条 —— 老门禁 _mdtest/audio_check.gd 断的就是这个数。
 func ready_check() -> Dictionary:
 	var buses: Array = []
 	for i in AudioServer.get_bus_count():
@@ -176,3 +281,74 @@ func _apply_loop(s: AudioStreamWAV) -> void:
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	s.loop_begin = 0
 	s.loop_end = frames
+
+
+# ---- 内部 · 语音 -----------------------------------------------------------
+
+## 语音总线与播放器**懒建**：一场游戏可能一句配音都不播（玩家直奔结局），
+## 28 条 5.4MB 的语音也不该在启动时全塞进内存。
+## 顺带保住一个既有约定：`ready_check()["buses"]` 在没播过语音时仍是 Master/Ambient/SFX 三条。
+func _ensure_voice() -> void:
+	if _voice_player != null:
+		return
+	_bus_or_add(BUS_VOICE)
+	set_volume_db(BUS_VOICE, VOICE_DB)
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.name = "VoicePlayer"
+	_voice_player.bus = BUS_VOICE
+	# 收束期间整棵树暂停，语音/音效要能继续（和上面 _ready 的 process_mode 同一件事）。
+	add_child(_voice_player)
+
+
+func _voice_path(scene: String, line: int) -> String:
+	return "%s%s_%d.wav" % [VOICE_ROOT, scene, line]
+
+
+## 懒加载一条语音（加载失败报一次错 + 记进 _voice_missing，之后不再重试打日志）。
+func _voice_stream(scene: String, line: int) -> AudioStreamWAV:
+	if not VOICE_SCENES.has(scene) or line < 0 or line >= VOICE_LINES:
+		push_warning("Aud.play_voice: 没有这条配音「%s_%d」" % [scene, line])
+		return null
+	var key := "%s_%d" % [scene, line]
+	if _voices.has(key):
+		return _voices[key]
+	var path := _voice_path(scene, line)
+	if not ResourceLoader.exists(path):
+		push_error("Aud: 语音缺失「%s」→ %s" % [key, path])
+		if not _voice_missing.has(key):
+			_voice_missing.append(key)
+		return null
+	var s = load(path)
+	if s == null or not (s is AudioStreamWAV):
+		push_error("Aud: 不是 AudioStreamWAV「%s」→ %s" % [key, path])
+		if not _voice_missing.has(key):
+			_voice_missing.append(key)
+		return null
+	_voices[key] = s
+	return s
+
+
+## 峰值：16bit PCM 就实算（改了 .import 的压缩方式之后仍正确），
+## 否则用 VOICE_PEAKS 的实测表（本项目语音是 QOA，data 不是 PCM，实算没有意义）。
+func _voice_peak(key: String, s: AudioStreamWAV) -> float:
+	if _voice_peaks.has(key):
+		return _voice_peaks[key]
+	var peak := 0.0
+	if int(s.format) == AudioStreamWAV.FORMAT_16_BITS and s.data.size() >= 2:
+		var data: PackedByteArray = s.data
+		var top := 0
+		var n := data.size() / 2
+		for i in n:
+			var a := absi(data.decode_s16(i * 2))
+			if a > top:
+				top = a
+		peak = float(top) / 32768.0
+	else:
+		peak = float(VOICE_PEAKS.get(key, 1.0))
+	_voice_peaks[key] = peak
+	return peak
+
+
+func _voice_gain(key: String, s: AudioStreamWAV) -> float:
+	# 0.001 兜住全零文件（除零会得到 INF，volume_db=+inf 会把总线炸掉）
+	return VOICE_TARGET_PEAK / maxf(_voice_peak(key, s), 0.001)

@@ -21,6 +21,14 @@ const Timeline = preload("res://scripts/timeline.gd")
 
 const FRAMES_PATH := "res://data/frames.json"
 
+## —— A1 · 语音接线（任务书 §2.3）——
+## 每**开始**显示一行就发一次：`line` 是行下标 0..3，和 `assets/audio/voice/<scene>_<line>.wav` 一对一。
+## 本文件不直接调 `Aud`：`-s` 单测（hearsay_check）在 autoload 注册之前就 preload 本文件，
+## 写 autoload 全局名会 `Identifier not found: Aud` 直接编译失败。发声由 main.gd 接信号去做。
+signal line_started(scene: String, line: int)
+## 收场（走出半径 / 切轴 / 世界停 / 换 zone）→ 语音必须跟着停。
+signal voice_stopped()
+
 ## —— 版式（1280×720 口径；宽度按字幕块自己的 size 居中）——
 const BOX_W := 520.0        # 任务书 §4：宽约 520px
 const LINE_H := 28.0
@@ -42,11 +50,13 @@ const COL_EDGE := Color(0.55, 0.48, 0.38, 0.55)
 
 var font: Font = ThemeDB.fallback_font
 
-## frame id -> Array[Dictionary]（who / at:Vector2 / radius:float / lines:Array）
+## frame id -> Array[Dictionary]（who / scene / at:Vector2 / radius:float / lines:Array）
 var _zones: Dictionary = {}
 var _loaded := false
 
 var _lines: Array = []          # 正在播的这一条的台词（String）
+var _scene := ""                # 正在播的这一条的语音场景 id（"" = 没有配音）
+var _voice_on := false          # 当前是否已发过 line_started 且还没停（防重复 voice_stopped）
 var _inside_key := ""           # 当前所在的 zone 标识（"" = 不在任何 zone 里）
 var _line_i := 0                # 已经出完的行数（= 正在逐字的那一行下标）
 var _line_t := 0.0              # 当前这一行已过的时间
@@ -91,6 +101,8 @@ func update(tl) -> void:
 		if _showing:
 			_showing = false
 			_cool = COOLDOWN
+		# A1：走出半径必须掐掉配音（画面淡出，声音不停就串到下一处了）。
+		_stop_voice()
 		_inside_key = ""
 		_tick_visual(_dt())
 		return
@@ -128,9 +140,12 @@ func is_showing() -> bool:
 
 ## 立刻收掉（切轴、切场景、世界停都走这里）：不走淡出，不读冷却。
 func hide_now() -> void:
+	# A1：切轴 / 世界停 / 换帧 这三种收场都得掐掉配音（幂等，没在响不会重复发信号）。
+	_stop_voice()
 	_showing = false
 	_alpha = 0.0
 	_lines = []
+	_scene = ""
 	_line_i = 0
 	_line_t = 0.0
 	_inside_key = ""
@@ -156,13 +171,34 @@ func current_zone() -> Dictionary:
 # ---- 内部 -----------------------------------------------------------------
 
 func _start(z: Dictionary) -> void:
+	# 换 zone（冷却过了从另一头走进来）：先把上一路的配音掐掉，再从头开腔。
+	_stop_voice()
 	_lines = (z["lines"] as Array).duplicate()
+	_scene = String(z.get("scene", ""))
 	_line_i = 0
 	_line_t = 0.0
 	_alpha = 1.0
 	_showing = true
+	_emit_line(0)
 	if is_inside_tree():
 		queue_redraw()
+
+
+## A1：开始出第 i 行 → 发一次 line_started（没有配音的 zone 不发）。
+## `_voice_on` 保证「发过才开始停」，voice_stopped 不会空转也不会重复。
+func _emit_line(i: int) -> void:
+	if _scene == "" or i < 0 or i >= _lines.size():
+		return
+	_voice_on = true
+	line_started.emit(_scene, i)
+
+
+## A1：收场统一入口（幂等）。
+func _stop_voice() -> void:
+	if not _voice_on:
+		return
+	_voice_on = false
+	voice_stopped.emit()
 
 
 ## 每帧推进逐字与淡出。dt 从 tl 取不到就按 60fps 兜底（测试里直接调 update 时会出现）。
@@ -179,8 +215,8 @@ func _tick_visual(dt: float) -> void:
 			if _line_t >= LINE_TIME:
 				_line_t = 0.0
 				_line_i += 1
-		# TODO(audio): A1 交付后 → Aud.play("text_blip")（逐字时每 3 字一次）
-		# TODO(audio): A1 交付后 → 旁听期间环境底噪 -6dB
+				# A1：这一行出完了 → 下一行开始出 → 播下一句配音
+				_emit_line(_line_i)
 	else:
 		# 已离场但还在淡出：把语速也停在原地（不再往下出字）
 		_alpha = move_toward(_alpha, 0.0, dt / FADE_TIME)
@@ -234,6 +270,8 @@ func _ensure_data() -> void:
 				lines.append(String(ln))
 			arr.append({
 				"who": String((z as Dictionary).get("who", "")),
+				# A1：zone 的语音场景 id（"a1_bang" … "a5_road"），缺了就不配音，字幕照常。
+				"scene": String((z as Dictionary).get("scene", "")),
 				"at": Vector2(float(at[0]), float(at[1])),
 				"radius": float((z as Dictionary).get("radius", 72.0)),
 				"lines": lines,

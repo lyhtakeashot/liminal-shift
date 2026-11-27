@@ -37,6 +37,14 @@ var world_size := Vector2(1280, 720)   # 可玩范围，从 frames.json 的 worl
 var phasing := false             # 卡墙虚化中（当前帧把 char_pos 压进实体）
 var phase_origin: Vector2 = Vector2.ZERO   # 进入虚化时的坐标，对外可做落点提示
 
+## —— A1 · 推帧音效的两个回调（由 main.gd 在 _ready 里注入）——
+## 为什么不在这里直接写 `Aud.play("shift_fwd")`：`-s` 单测（greybox_check / phasing_check）
+## 在 autoload 注册**之前**就 preload 本文件并调 step_time()，写 autoload 全局名会
+## `SCRIPT ERROR: Compile Error: Identifier not found: Aud`，整个单测编译失败。
+## 所以分工是：本文件决定「推的是往前还是往后」，谁发声由 main.gd 决定。
+var sfx_fwd: Callable = Callable()
+var sfx_back: Callable = Callable()
+
 
 func load_frames() -> bool:
 	var f := FileAccess.open(FRAMES_PATH, FileAccess.READ)
@@ -114,6 +122,15 @@ func step_time(dir: int) -> bool:
 		return false
 
 	index = target
+	# A1 · 推帧音效：+1 / −1 两个分支（同一个函数内），越界的那条 return 不响。
+	# 本文件里 step_time() 是推帧的唯一入口（键盘 / 滚轮 / UI 之外没有第二条路），
+	# 所以声音只挂这一处就不会漏。
+	if dir > 0:
+		if sfx_fwd.is_valid():
+			sfx_fwd.call()
+	elif dir < 0:
+		if sfx_back.is_valid():
+			sfx_back.call()
 	frame_changed.emit(index, current())
 
 	# 注意这里用 char_pos（空间轴冻结下来的位置），不是时间轴里的任何新坐标。

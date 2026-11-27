@@ -56,6 +56,12 @@ var _body := ""
 ## 树是**本层**暂停的才由本层解除（别人暂停的场景不许我们顺手放开）。
 var _paused_tree := false
 
+## A1 · 收束音效的回调，由 main.gd 注入（`outro.sfx = _sfx_ending`）。
+## 不在这里直接写 `Aud.play("ending")` 的原因：`-s` 单测（ending_outro_check）
+## 在 autoload 注册之前就 preload 本文件，autoload 全局名会编译失败
+## （`Identifier not found: Aud`）。触发点在下面 play() 里，发声在 main.gd。
+var sfx: Callable = Callable()
+
 
 func _ready() -> void:
 	# ⚠️ 必须用 set_anchors_AND_OFFSETS_preset：只 set_anchors_preset 的话，
@@ -90,6 +96,10 @@ func play(choice: String) -> bool:
 	# 1) 表先收 —— commit_exit 自己也会 close_form，这里兜一层：
 	#    不论信号从哪儿发出来，收束开始时表必须是关的（别两样东西叠着）。
 	_close_sibling_form()
+
+	# A1 · 结局收束音：真正开始演的这一刻响（早于下面所有状态变更，失败分支不响）。
+	if sfx.is_valid():
+		sfx.call()
 
 	_choice = c
 	_body = _pick_body(_current_report())

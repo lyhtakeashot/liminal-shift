@@ -13,6 +13,11 @@ const PLAYER_SPEED := 180.0    # L12/M6：120→180（×1.5，世界同步放大
 const STEP_DELAY := 0.30      # 按住后多久开始自动重复
 const STEP_INTERVAL := 0.13   # 自动重复的间隔
 
+## A1 · 脚步音的判据是「位移」，不是「按着键」，也不是帧：
+## 180px/s 的步频 ≈ 3 步/s ⇒ 一步 60px。撞墙（move_space 顶着墙不动）时位移为 0，
+## 因此不会响 —— 这正是「按帧触发会连响 13 次 / 贴着墙也哒哒响」那两个坑的解。
+const STEP_STRIDE := 60.0
+
 const Timeline = preload("res://scripts/timeline.gd")
 const FrameData = preload("res://scripts/frame_data.gd")
 const EvidenceStore = preload("res://scripts/evidence_store.gd")
@@ -57,6 +62,10 @@ var _phase_hold := 0.0
 var _last_hotspot: Dictionary = {}
 var _f11_down := false       # F11 边沿检测（轮询，不用事件）
 
+## A1 · 脚步音状态
+var _step_accum := 0.0       # 自上一次脚步音以来真正走过的像素
+var _step_alt := false       # step_1 / step_2 交替（避免机械感）
+
 
 func _ready() -> void:
 	tl = Timeline.new()
@@ -69,6 +78,10 @@ func _ready() -> void:
 	# house-spec §8.3：推时间不再被拒，改为「时代前进 + 卡墙虚化」。
 	tl.out_of_range.connect(_on_out_of_range)
 	tl.phasing_changed.connect(_on_phasing_changed)
+
+	# A1 · 推帧音效：timeline 只负责在 ±1 分支里回调，发声在这里（原因见 timeline.gd 的注）。
+	tl.sfx_fwd = _sfx_shift_fwd
+	tl.sfx_back = _sfx_shift_back
 
 	player.position = tl.char_pos
 	camera_rig.setup_viewport(tl.world_size)
@@ -126,11 +139,16 @@ func _make_outro() -> void:
 	add_child(outro)
 	# 用 Callable 字符串名调用：outro 的静态类型是 Control，上面没有 play()。
 	ending_form.exit_chosen.connect(Callable(outro, "play"))
+	# A1 · 收束音：触发点在 ending_outro.play() 里，发声由这里注入（见那边的注）。
+	outro.sfx = _sfx_ending
 
 	# H1 · 旁听字幕：建在最后 → 画在最上层。它自己不管暂停，靠 _process 每帧喂 tl。
 	hearsay = Hearsay.new()
 	hearsay.name = "Hearsay"
 	add_child(hearsay)
+	# A1 · 逐行配音：字幕每开始出第 i 行播第 i 句；收场（出半径 / 切轴 / 世界停）停声。
+	hearsay.line_started.connect(_on_hearsay_line)
+	hearsay.voice_stopped.connect(_on_hearsay_stop)
 
 
 ## 脚下那一格如果是一条「书」热点，就翻开它。返回是否翻开了。
@@ -153,6 +171,7 @@ func _try_open_diary() -> bool:
 	diary.collect_copy(f.year)
 	diary.open_view()
 	_set_hud_hidden(true)
+	Aud.play("ui_toggle")
 	return true
 
 
@@ -217,6 +236,7 @@ func _process(delta: float) -> void:
 		archive_now = true
 	if archive_now and not _archive_i_down and archive != null:
 		archive.toggle()
+		Aud.play("ui_toggle")
 	_archive_i_down = archive_now
 
 	# 归档表：G 键开关（边沿检测 + 轮询，和 I / F11 同一套路子）。
@@ -225,6 +245,7 @@ func _process(delta: float) -> void:
 	var ending_now := Input.is_key_pressed(KEY_G) or Input.is_physical_key_pressed(KEY_G)
 	if ending_now and not _ending_g_down and ending_form != null and tl.current() != null:
 		ending_form.toggle(tl.current().year)
+		Aud.play("ui_toggle")
 	_ending_g_down = ending_now
 
 	# 档案 / 书本 / 归档表开着的时候，游戏逻辑全停（不响应行走 / 时间轴推帧 / SHIFT 切时代 / E 检视）。
@@ -244,6 +265,7 @@ func _process(delta: float) -> void:
 	# SHIFT 切时代：档案开着就跳过（档案是跨时代卷宗，翻它不该动世界）。
 	if Input.is_action_just_pressed("shift_axis"):
 		tl.toggle_axis()
+		Aud.play("axis")
 
 	# E：脚下有「书」就翻开（顺手入档一份副本），没有就照旧检视。
 	# 书开着时到不了这里（上面那条 return 挡着）；合书由 DiaryView 自己吃 E，
@@ -290,9 +312,14 @@ func _process_space(delta: float) -> void:
 
 	var moving := dir != Vector2.ZERO
 	if moving:
+		var before := tl.char_pos
 		tl.move_space(dir * PLAYER_SPEED * delta)
 		player.facing = dir
 		player.walk_phase += delta
+		# A1 · 脚步音按「这一步真的挪了多少像素」触发（撞墙没有位移 ⇒ 不响）。
+		_tick_footstep(before.distance_to(tl.char_pos))
+	else:
+		_step_accum = 0.0
 	player.walking = moving
 
 	# 走到别处就收起上一次的检视文字
@@ -354,6 +381,57 @@ func _after_time_step() -> void:
 	_clear_hotspot()
 
 
+# ---- A1 · 音频接线（8 个音效 key 的落点都在这个文件的这一节 + 三处注入）------
+#
+# ⚠️ 为什么发声函数长得像「转发一层」：`timeline.gd` / `ending_outro.gd` 都被 `-s`
+# 单测在 autoload 注册之前 preload，那两个文件里**不能**写 autoload 全局名 `Aud`
+# （实测 `Compile Error: Identifier not found: Aud`，会让 greybox/phasing/
+# ending_outro 三套单测直接编译失败）。所以「什么时候响」留在原文件，
+# 「怎么响」= `Aud.play("<key>")` 的字面量收在这一节里，由 _ready / _make_outro 注入。
+
+## A1 · 脚步音（step_1 / step_2 交替，见 STEP_STRIDE）。
+## `player.walk_phase` 不是「0..1 循环的走路相位」：player.gd 把它当**单调累加的秒数**用
+## （`absf(sin(walk_phase * WALK_FREQ))` 算上下摆动、`int(walk_phase * WALK_FREQ) % 4` 算帧），
+## 所以任务书写的「跨过 0.5 边界」按字面读既和位移无关、也会把一步切成两半。
+## 这里改用位移判据：真正走满 STEP_STRIDE(=60px) 才响一声（≈3 步/秒）。
+func _tick_footstep(moved: float) -> void:
+	_step_accum += moved
+	if _step_accum < STEP_STRIDE:
+		return
+	# 一帧最多补一声（卡顿时别一口气连响两下）
+	_step_accum = fmod(_step_accum, STEP_STRIDE)
+	if _step_alt:
+		Aud.play("step_2")
+	else:
+		Aud.play("step_1")
+	_step_alt = not _step_alt
+
+
+## A1 · 时间轴推帧：timeline.step_time() 读到 +1 分支时回调这里。
+func _sfx_shift_fwd() -> void:
+	Aud.play("shift_fwd")
+
+
+## A1 · 时间轴推帧：timeline.step_time() 读到 −1 分支时回调这里。
+func _sfx_shift_back() -> void:
+	Aud.play("shift_back")
+
+
+## A1 · 落定出口、收束黑幕开始的那一刻（由 ending_outro.play() 回调）。
+func _sfx_ending() -> void:
+	Aud.play("ending")
+
+
+## A1 · 旁听字幕每开始出第 i 行 → 播第 i 句配音。
+func _on_hearsay_line(scene: String, line: int) -> void:
+	Aud.play_voice(scene, line)
+
+
+## A1 · 旁听收场（走出半径 / 切轴 / 世界停 / 换 zone）→ 掐掉配音。
+func _on_hearsay_stop() -> void:
+	Aud.stop_voice()
+
+
 func _do_inspect() -> void:
 	var f := tl.current()
 	var h := f.hotspot_at(tl.char_pos)
@@ -395,6 +473,8 @@ func _collect_evidence(h: Dictionary, f: FrameData) -> void:
 		# 同年代已经记过了 → 什么都不做（去重）。
 		return
 	EvidenceStore.save()
+	# A1：真正写进档案的那一下响（RESULT_DUPLICATE 上面已经 return，重复检视不响）。
+	Aud.play("collect")
 	if archive != null:
 		archive.flash_collected(title, res == EvidenceStore.RESULT_NEW_CARD)
 
