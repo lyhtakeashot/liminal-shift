@@ -1055,7 +1055,11 @@ func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
 			_npc_tex_cache[nid] = tex
 		if tex != null:
 			var tc := _shade(Color.WHITE, tint, alpha_mul, grade)
-			var dst := Rect2(Vector2(p.x - 16.0, p.y - 32.0) + offset, Vector2(32.0, 32.0))
+			# 尺寸跟贴图走，不写死 32×32：主角 32×32→32×64 之后 NPC 也升到 32×64，
+			# 硬编码会把 64 高的图压回 32 高。脚底锚点仍是 p.y（向上长）。
+			var tw := float(tex.get_width())
+			var th := float(tex.get_height())
+			var dst := Rect2(Vector2(p.x - tw * 0.5, p.y - th) + offset, Vector2(tw, th))
 			var src := Rect2(Vector2.ZERO, Vector2(tex.get_width(), tex.get_height()))
 			if String(np.get("facing", "left")) == "right":
 				# 水平翻转：把画布原点搬到 dst 右沿、x 轴取反，再按原点画同一个矩形。
