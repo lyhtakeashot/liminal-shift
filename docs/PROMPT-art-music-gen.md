@@ -65,56 +65,62 @@
 
 ## §2 立绘：6 张（复制整段，一段一张）
 
-### 通用参数
+### 通用参数（6 张全部一样）
 
 ```
-尺寸 768×1024   ｜   背景 纯白 #FFFFFF   ｜   全身、脚不裁   ｜   侧身 3/4 朝左
-不要：文字、边框、地面阴影、第二个人、半身、纹理噪声
+模型   qwen-image-3.0
+尺寸   1024×1024（正方形——成品是「1 格见方」，方图才能整张等比缩，不用裁两侧）
+背景   纯白 #FFFFFF（便于我按阈值抠 alpha）
+姿态   全身、脚不裁、3/4 侧身朝左、居中
+不要   文字 / 边框 / 地面阴影 / 第二个人 / 半身 / 左上角水印
 ```
+
+> **为什么必须正方形**：成品是 1×1 格。如果你给它竖图（768×1024），我后处理要裁掉两侧，构图会变、人物会被切。方图进来、方图缩下去，一步到位。
 
 ### 2.1 W1 · 农妇甲（1926 / 1951 / 1976）
 
 ```
-pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outlines glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe,
+pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
 an elderly chinese peasant woman in her fifties, dark blue cotton jacket with faded patches, grey cloth headscarf tied at the back, wide cloth trousers, cloth shoes, hands clasped in front of her waist, slightly hunched back, weathered calm face, thin lips
 ```
 
 ### 2.2 W2 · 农妇乙（1926 / 1951 / 1976）
 
 ```
-（同上 §2.1 前缀，只换这一段）
+pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
 a middle-aged chinese peasant woman in her forties, indigo blue jacket, sleeves rolled up, hair in a low bun with a wooden hairpin, apron tied at the waist, cloth shoes, one hand resting on her hip, upright posture, sun-darkened face, plain expression
 ```
 
 ### 2.3 M1 · 男声甲（1926 / 1951 / 1976）
 
 ```
-（同上 §2.1 前缀，只换这一段）
+pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
 an elderly chinese farmer in his sixties, dark grey padded cotton jacket, cloth belt at waist, short cropped grey hair, deep wrinkles, holding a bamboo pipe in one hand, slightly bowed shoulders, worn cloth shoes, calm tired face
 ```
 
 ### 2.4 M2 · 男声乙（1926 / 1951 / 1976）
 
 ```
-（同上 §2.1 前缀，只换这一段）
+pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
 a middle-aged chinese farmer in his forties, faded blue work jacket, cotton trousers rolled to ankle, straw hat pushed back on his head, bare forearms, straw sandals, standing straight with arms at sides, sunburnt square face, blunt expression
 ```
 
 ### 2.5 W3 · 2026 老太太
 
 ```
-（同上 §2.1 前缀，只换这一段）
+pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
 an elderly chinese woman in her seventies in 2026, plain modern dark grey cardigan over a cotton shirt, short permed grey hair, reading glasses on a cord around her neck, dark trousers, soft walking shoes, both hands on a simple wooden walking stick, upright but frail posture, gentle lined face
 ```
 
 ### 2.6 M3 · 2026 年轻居民
 
 ```
-（同上 §2.1 前缀，只换这一段）
+pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
 a young chinese man in his late twenties in 2026, dark navy casual jacket over a light t-shirt, straight-leg dark jeans, white sneakers, short modern haircut, thin black-framed glasses, phone in one hand at his side, relaxed stance, neutral calm face
 ```
 
-> 原文出处：`docs/PROMPT-npc-art-gen.md`（那份是权威版本，本卡只是把前缀拼好方便你直接粘）。
+> **6 段唯一的不同是最后那个人设句，前缀字母一字不改。** 前缀一变就是另一个画师，六个人会像从六个游戏里剪出来的。
+> 原文出处：`docs/PROMPT-npc-art-gen.md`（那份是设定权威，本卡是可直接粘的执行版）。
 
 ---
 
