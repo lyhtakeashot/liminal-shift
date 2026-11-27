@@ -12966,5 +12966,161 @@
     ],
     "story": "沈家第四代已经搬走，院子封了门，从 2001 年起再没人住进来。四合院的形制没动：北正房、东西厢房、南倒座，中庭方正——只是门窗都钉死了。",
     "note": "36×36 占地，A5 封门祖宅，无探索点。几何与 shen_a4 完全相同（lot/wings/partitions/rooms/demolished 原样），只把 doors/gate 清空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去，所以不需要引擎 decor 分支。L14（A5 v5 落地）批次新增。"
+  },
+  {
+    "id": "empty_s1",
+    "name": "空房 · 南街西（封门 · 无 interior）",
+    "lot": [
+      0,
+      0,
+      9,
+      4
+    ],
+    "wings": [
+      [
+        0,
+        0,
+        10,
+        5
+      ]
+    ],
+    "partitions": [],
+    "doors": [],
+    "gate": [],
+    "rooms": [],
+    "furniture": [],
+    "clue": [],
+    "story": "一间空房。门窗都钉着，锁是锈的。里头没有家具、没有地铺，也没有人住过的痕迹——或者说，痕迹被人清干净了。",
+    "note": "dress v1 装饰草稿：纯 shell，doors/gate 全空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去；无 furniture、无 interior 场景、无线索格。五帧同址同尺寸（§1 不变量）。"
+  },
+  {
+    "id": "empty_s2",
+    "name": "空房 · 南街中（封门 · 无 interior）",
+    "lot": [
+      0,
+      0,
+      9,
+      4
+    ],
+    "wings": [
+      [
+        0,
+        0,
+        10,
+        5
+      ]
+    ],
+    "partitions": [],
+    "doors": [],
+    "gate": [],
+    "rooms": [],
+    "furniture": [],
+    "clue": [],
+    "story": "一间空房。门窗都钉着，锁是锈的。里头没有家具、没有地铺，也没有人住过的痕迹——或者说，痕迹被人清干净了。",
+    "note": "dress v1 装饰草稿：纯 shell，doors/gate 全空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去；无 furniture、无 interior 场景、无线索格。五帧同址同尺寸（§1 不变量）。"
+  },
+  {
+    "id": "empty_s3",
+    "name": "空房 · 南街东（封门 · 无 interior）",
+    "lot": [
+      0,
+      0,
+      9,
+      4
+    ],
+    "wings": [
+      [
+        0,
+        0,
+        10,
+        5
+      ]
+    ],
+    "partitions": [],
+    "doors": [],
+    "gate": [],
+    "rooms": [],
+    "furniture": [],
+    "clue": [],
+    "story": "一间空房。门窗都钉着，锁是锈的。里头没有家具、没有地铺，也没有人住过的痕迹——或者说，痕迹被人清干净了。",
+    "note": "dress v1 装饰草稿：纯 shell，doors/gate 全空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去；无 furniture、无 interior 场景、无线索格。五帧同址同尺寸（§1 不变量）。"
+  },
+  {
+    "id": "empty_s4",
+    "name": "空房 · 南街尽东（封门 · 无 interior）",
+    "lot": [
+      0,
+      0,
+      9,
+      4
+    ],
+    "wings": [
+      [
+        0,
+        0,
+        10,
+        5
+      ]
+    ],
+    "partitions": [],
+    "doors": [],
+    "gate": [],
+    "rooms": [],
+    "furniture": [],
+    "clue": [],
+    "story": "一间空房。门窗都钉着，锁是锈的。里头没有家具、没有地铺，也没有人住过的痕迹——或者说，痕迹被人清干净了。",
+    "note": "dress v1 装饰草稿：纯 shell，doors/gate 全空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去；无 furniture、无 interior 场景、无线索格。五帧同址同尺寸（§1 不变量）。"
+  },
+  {
+    "id": "empty_n1",
+    "name": "空房 · 北街西（封门 · 无 interior）",
+    "lot": [
+      0,
+      0,
+      10,
+      6
+    ],
+    "wings": [
+      [
+        0,
+        0,
+        11,
+        7
+      ]
+    ],
+    "partitions": [],
+    "doors": [],
+    "gate": [],
+    "rooms": [],
+    "furniture": [],
+    "clue": [],
+    "story": "一间空房。门窗都钉着，锁是锈的。里头没有家具、没有地铺，也没有人住过的痕迹——或者说，痕迹被人清干净了。",
+    "note": "dress v1 装饰草稿：纯 shell，doors/gate 全空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去；无 furniture、无 interior 场景、无线索格。五帧同址同尺寸（§1 不变量）。"
+  },
+  {
+    "id": "empty_n2",
+    "name": "空房 · 北街东（封门 · 无 interior）",
+    "lot": [
+      0,
+      0,
+      10,
+      6
+    ],
+    "wings": [
+      [
+        0,
+        0,
+        11,
+        7
+      ]
+    ],
+    "partitions": [],
+    "doors": [],
+    "gate": [],
+    "rooms": [],
+    "furniture": [],
+    "clue": [],
+    "story": "一间空房。门窗都钉着，锁是锈的。里头没有家具、没有地铺，也没有人住过的痕迹——或者说，痕迹被人清干净了。",
+    "note": "dress v1 装饰草稿：纯 shell，doors/gate 全空 ⇒ 网格 D=0/G=0、外墙闭合，玩家进不去；无 furniture、无 interior 场景、无线索格。五帧同址同尺寸（§1 不变量）。"
   }
 ]
