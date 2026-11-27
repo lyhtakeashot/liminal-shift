@@ -44,6 +44,8 @@ const FONT_SIZE := 9
 const FrameData = preload("res://scripts/frame_data.gd")
 const HouseShape = preload("res://scripts/house_shape.gd")
 const AssetDraw = preload("res://scripts/asset_draw.gd")
+## NPC 站位表（N2）：纯数据，只读 data/npc.json；画法在本文件 _draw_npc()。
+const NpcData = preload("res://scripts/npc.gd")
 
 ## 伪 3D 抬升高度 = 一整格（house-spec §4.8.1 已定）。
 ## 写死在代码里，不进 frames.json、不进 houses_data.json：
@@ -72,6 +74,9 @@ static var _tex_cache := {}
 # polygon → 32px 平铺段缓存：`帧id|shape下标` → Array[Rect2]（世界坐标、格对齐）
 var _poly_cache := {}
 
+# NPC 站位按帧分桶：帧id → Array[Dictionary]（N2）。_ready() 里读一次，之后只读。
+var _npcs_by_frame := {}
+
 var frame: FrameData = null
 var time_mode := false
 var font: Font = ThemeDB.fallback_font
@@ -97,6 +102,13 @@ var _p_time := false
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# NPC 站位按帧分桶（N2 §4.3-②）：读一次就够，换年代不重读文件。
+	_npcs_by_frame = {}
+	for np in NpcData.load_all():
+		var nfid := String(np["frame"])
+		if not _npcs_by_frame.has(nfid):
+			_npcs_by_frame[nfid] = []
+		_npcs_by_frame[nfid].append(np)
 
 
 func show_frame(f: FrameData, is_time: bool) -> void:
@@ -437,6 +449,8 @@ func _draw_entry(e: Dictionary, offset: Vector2, tint: Color,
 			var p := player_ref
 			if p != null and p.has_method("draw_self"):
 				p.call("draw_self", offset)
+		"npc":
+			_draw_npc(e["npc"], offset, tint, alpha_mul, grade)
 
 
 ## 收集前景层条目并排序。
@@ -533,6 +547,17 @@ func _collect_front() -> Array:
 			"kind": "player",
 			"sort_y": player_pos.y + 14.0 * 0.7, "seq": ents.size(),
 		})
+
+	# NPC 进同一条排序链（N2 §4.3-③）：sort_y = 脚底中心 y + RADIUS * 0.7 —— 与玩家**完全同口径**，
+	# 这样人挡人、墙挡人的规则一致；房子那边的键仍是「墙行南沿 / 屋顶 wings 南沿」，两边都不改。
+	# ⚠ 不许多加偏移：:451 的红线就是「所有条目共用一个脚线口径」。
+	if frame != null:
+		for np in _npcs_by_frame.get(frame.id, []):
+			var np_p: Vector2 = np["pos"]
+			ents.append({
+				"kind": "npc", "npc": np,
+				"sort_y": np_p.y + 14.0 * 0.7, "seq": ents.size(),
+			})
 
 	ents.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ay := float(a["sort_y"])
@@ -1007,3 +1032,44 @@ func _draw_vignette() -> void:
 		var col := Color(0, 0, 0, clampf(a, 0.0, 0.5))
 		var r := Rect2(inset, inset, size.x - inset * 2.0, size.y - inset * 2.0)
 		draw_rect(r, col, false, depth / float(steps) + 1.0)
+
+
+## 画一个 NPC（N2 §4.5）：有真图走真图，没图走占位色块。
+## 与玩家同口径：pos 是**脚底中心**，图形向上长；facing == "right" 时水平翻转。
+## 颜色一律过 _shade()（年代染色 / 时间轴斜向通道都靠它）——本函数不许自己乘 tint。
+## 贴图只认 res://assets/npc/<id>.png（美术未到 ⇒ 走占位分支；真图到位不用改代码）。
+func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
+		alpha_mul: float, grade: bool) -> void:
+	var p: Vector2 = np["pos"]
+	var nid := String(np.get("id", ""))
+	var path := "res://assets/npc/%s.png" % nid
+	if ResourceLoader.exists(path):
+		var tex: Texture2D = load(path)
+		if tex != null:
+			var tc := _shade(Color.WHITE, tint, alpha_mul, grade)
+			var dst := Rect2(Vector2(p.x - 16.0, p.y - 32.0) + offset, Vector2(32.0, 32.0))
+			var src := Rect2(Vector2.ZERO, Vector2(tex.get_width(), tex.get_height()))
+			if String(np.get("facing", "left")) == "right":
+				# 水平翻转：把画布原点搬到 dst 右沿、x 轴取反，再按原点画同一个矩形。
+				# 之后立刻复位 —— draw_set_transform 会一直影响后续 draw_* 调用。
+				draw_set_transform(Vector2(dst.position.x + dst.size.x, dst.position.y),
+					0.0, Vector2(-1.0, 1.0))
+				draw_texture_rect_region(tex, Rect2(Vector2.ZERO, dst.size), src, tc)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				draw_texture_rect_region(tex, dst, src, tc)
+			return
+	# ---- 占位色块（美术未到的兜底，§4.5）----
+	var cols := {
+		"w1": Color("#7d6a52"), "w2": Color("#6a5a70"), "m1": Color("#5a6a5a"),
+		"m2": Color("#6a5a46"), "w3": Color("#8a7a6a"), "m3": Color("#4a5a72"),
+	}
+	var base: Color = cols.get(nid, Color("#6a5a52"))
+	var body := _shade(base, tint, alpha_mul, grade)
+	var edge := _shade(base.darkened(0.45), tint, alpha_mul, grade)
+	var body_r := Rect2(Vector2(p.x - 8.0, p.y - 22.0) + offset, Vector2(16.0, 22.0))
+	var head_c := p + Vector2(0.0, -26.0) + offset
+	draw_rect(body_r, body, true)
+	draw_rect(body_r, edge, false, 1.0)
+	draw_circle(head_c, 7.0, body)
+	draw_circle(head_c, 7.0, edge, false, 1.0)
