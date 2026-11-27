@@ -1042,17 +1042,23 @@ func _draw_vignette() -> void:
 ## 画一个 NPC（N2 §4.5）：有真图走真图，没图走占位色块。
 ## 与玩家同口径：pos 是**脚底中心**，图形向上长；facing == "right" 时水平翻转。
 ## 颜色一律过 _shade()（年代染色 / 时间轴斜向通道都靠它）——本函数不许自己乘 tint。
-## 贴图只认 res://assets/npc/<id>.png（美术未到 ⇒ 走占位分支；真图到位不用改代码）。
+## 贴图优先认 res://assets/npc/<id>_<frame>.png（N3 分年代），读不到再退旧 res://assets/npc/<id>.png
+## （美术未到 ⇒ 走占位分支；真图到位不用改代码）。
 func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
 		alpha_mul: float, grade: bool) -> void:
 	var p: Vector2 = np["pos"]
 	var nid := String(np.get("id", ""))
-	var path := "res://assets/npc/%s.png" % nid
+	# 缓存 key 必须带帧名，否则 a1 的 w1 会被 a3 的 w1 顶掉。
+	var fid := String(frame.id) if frame != null else ""
+	var path := "res://assets/npc/%s_%s.png" % [nid, fid]
+	if fid == "" or not ResourceLoader.exists(path):
+		path = "res://assets/npc/%s.png" % nid      # 兜底：旧图
+	var key := nid + "@" + fid
 	if ResourceLoader.exists(path):
-		var tex: Texture2D = _npc_tex_cache.get(nid)
+		var tex: Texture2D = _npc_tex_cache.get(key)
 		if tex == null:
 			tex = load(path)
-			_npc_tex_cache[nid] = tex
+			_npc_tex_cache[key] = tex
 		if tex != null:
 			var tc := _shade(Color.WHITE, tint, alpha_mul, grade)
 			# 尺寸跟贴图走，不写死 32×32：主角 32×32→32×64 之后 NPC 也升到 32×64，
