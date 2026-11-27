@@ -246,7 +246,40 @@ def standalone_report():
             print('  PAIR %s -> %s MISMATCH=%d cells=%s'
                   % (a, b, n, mismatch_cells(analyse(doc, houses, is_dress_shape)[1], a, b)[:12]))
     print('  MISMATCH_DRESS=%d' % total_dr)
-    return total_dr
+    print()
+
+    # ---- 田块重叠（NEW-4）：本次新增装饰的实心格 ∩ 田块格
+    field = set()
+    for f in doc['frames']:
+        for s in f.get('shapes', []):
+            if (s.get('type') == 'rect' and (s.get('label') or '') == ''
+                    and not s.get('road') and s.get('solid') is False):
+                x, y, w, h = s['rect']
+                for gy in range(int(y // TILE), int((y + h - 1) // TILE) + 1):
+                    for gx in range(int(x // TILE), int((x + w - 1) // TILE) + 1):
+                        field.add((gx, gy))
+    dress_cells = set()
+    for f in doc['frames']:
+        for s in f.get('shapes', []):
+            if is_dress_shape(s):
+                for gx, gy in _shape_cells(s, houses):
+                    dress_cells.add((gx, gy))
+    overlap = dress_cells & field
+    print('== 田块重叠（NEW-4）==')
+    print('  OVERLAP_FIELD=%d %s' % (len(overlap), sorted(overlap)[:12]))
+    print('  DRESS_SOLID_CELLS=%d FIELD_CELLS=%d' % (len(dress_cells), len(field)))
+    return total_dr + len(overlap)
+
+
+def _shape_cells(s, houses):
+    """单个 shape 在格心 probe 口径下压住的格。"""
+    rects = solid_rects_of_frame({'shapes': [s]}, houses)
+    out = []
+    for gy in range(GH):
+        for gx in range(GW):
+            if not is_free(rects, gx * TILE + TILE / 2.0, gy * TILE + TILE / 2.0):
+                out.append((gx, gy))
+    return out
 
 
 if __name__ == '__main__':

@@ -61,9 +61,11 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# 1) 村口：A5 西口主路，朝东看（西山·北在左、南街空房在前）
-	await _shot(main, tl, "a5_2026", Vector2(760, 1664), Vector2.RIGHT, "dress_shot_village")
-	# 2) 南半空地：A4 南半（无田瓦的那一帧），朝南看山脚围栏与南屏山
-	await _shot(main, tl, "a4_2001", Vector2(1600, 3100), Vector2.DOWN, "dress_shot_south")
+	# 1) 台地坡道口：A4 东岭台地东侧 4 格缺口外，朝西看崖带与坡道
+	await _shot(main, tl, "a4_2001", Vector2(4420, 960), Vector2.LEFT, "dress_shot_plateau")
+	# 2) 台地顶面：A1 站在台地中心，朝南看崖带 + 南沿岩面
+	await _shot(main, tl, "a1_1926", Vector2(3872, 928), Vector2.DOWN, "dress_shot_plateau_top")
+	# 3) 院子排：A5 主路上朝北看三座院子 + 空房
+	await _shot(main, tl, "a5_2026", Vector2(3600, 1600), Vector2.UP, "dress_shot_yard")
 
 	quit(0)

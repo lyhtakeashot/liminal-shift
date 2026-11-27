@@ -1,123 +1,156 @@
-# FEEDBACK — 装饰草稿 v1（山 / 围栏 / 空房）
+# 装饰草稿 v2（台地 / 院子 / 空房）— 执行反馈
 
-执行会话：`d1-dress`（2026-11-27）。任务书：`docs/PROMPT-dress-v1-exec.md` §2 草稿 + §4 D1–D5。
-一句话结论：**D1 的「新装饰」口径 MISMATCH=0（逐格、五帧互证），D2/D3/D4 全绿，D5 图已出**；`MISMATCH` 全量口径无法归零，原因是**既有的 8 格路标 + 4 格老井**（不是我新增的），已在 §3 列全，需 lead 裁定。
+> 本文件原名 `FEEDBACK-dress-v1.md`，现按 lead 的 v2 规格整体重写（v1 的「实心岩石块」思路已作废，
+> 依据：用户澄清「我说的山是星露谷的山体类型（类似于一个高处的平地）」）。
+> 提交：`feat(map): 装饰草稿 v2（台地/院子/空房）`（v1 在 `84b6df3`，本提交在其之上；未 push）
 
----
+## 0. 一句话结论
 
-## 1. 加了什么
+五帧共用**一套**装饰几何：**1 座台地（可走顶面 + 一圈崖带 + 1 个 4 格坡道 + 南沿岩面 + 落影）**、
+**3 座院子围栏（1 格厚、南边 2 格门）**、**3 间空房（无门无家具无 interior 的纯 shell）**。
+新增实心 **274 格，五帧逐格完全一致**（`MISMATCH_DRESS=0`），**压田 0 格**（`OVERLAP_FIELD=0`），
+引擎侧 `NEW-1/2/3` 全绿（顶面能站、崖带挡人、从主路 BFS 33 格走到顶面中心）。
 
-| 类别 | 数量 | 形状类型 | 新增实心格 | 说明 |
-|---|---|---|---|---|
-| 山 | 11 座（+11 条非实心山脊亮带） | `polygon` / `solid:true` / `label:"山"` / 色 `#4b5340` | 705 | 7 点锯齿轮廓（脊线剖面 `[0.62,0,0.34,0.06,0.46,0.20,0.55]` 按 seed 轮转、8px 对齐），宽 12~14 格、高 5~8.6 格 |
-| 围栏 | 9 段 | `polygon` / `solid:true` / `label:"围栏"` / 色 `#6b5a44` | 100 | 一律 1 格厚（32px），段间留 ≥2 格当门 |
-| 空房 | 6 间（6 个新 shell + 6 条 hotspot） | `house` / `solid:true` | 144（墙格） | `empty_s1..s4` 10×5 @ (960/3584/3968/4384,1728)；`empty_n1/n2` 11×7 @ (3104/3552,1248) |
-| **合计** | 11 山 / 9 围栏 / 6 空房 | | **949** | 每帧新增形状 37 条（11 山 + 11 亮带 + 9 围栏 + 6 屋） |
+## 1. 交付物
 
-每帧形状数：a1 237→**274**、a2 239→**276**、a3 222→**259**、a4 19→**56**、a5 19→**56**（**五帧新增完全同构**，几何逐字节一致；只有 `color`/`note` 允许随年代变，本次连 color 都没变）。
+| 文件 | 说明 |
+| --- | --- |
+| `lab/_dress_v2.py` | 装饰生成器；无参打印计划，`--check` 落点体检，`--selftest` 空装饰写盘字节比对，`--write` 落盘（幂等：先按 note 剥离上批装饰再插，重复跑结果字节一致） |
+| `lab/_dress_verify.py` | D1 门禁 + `OVERLAP_FIELD`（三级口径：全部 / 不含房 / 只含本次装饰） |
+| `lab/_v2_scan.py` | 落点可行性扫描（剥离旧装饰后按 w×h 列零冲突空窗，`python lab/_v2_scan.py 24 14`） |
+| `data/frames.json` | 五帧各 +29 条 shapes（台地 11 + 围栏 15 + 空房 3）、+3 条空房 hotspot；**既有形状一个没动** |
+| `_ref/houses/houses_data.json` | +3 个 shell：`empty_e1/e2/e3`（`doors/gate/partitions/rooms/furniture` 全空、`clue` 空） |
+| `scenes/world/world_a{1..5}_*.tscn` | 重烘（473710 / 482814 / 509410 / 446630 / 493329 字节） |
+| `_mdtest/dress_plateau_check.gd` | NEW-1/2/3 门禁 |
+| `_mdtest/dress_switch_check.gd` | D3 门禁（跨帧切帧不卡墙） |
+| `_mdtest/_dress_shot.gd` + `lab/_dress_shots.py` | D5 截图与顶视图生成 |
+| `lab/_shots/dress_a{1..5}.png`、`dress_shot_plateau.png`、`dress_shot_plateau_top.png`、`dress_shot_yard.png` | 交付图 |
 
-空房 shell：`wings:[[0,0,w,h]]`，`partitions/doors/gate/rooms/furniture/clue` 全空 ⇒ `house_shape.gd` 的 `grid_of()` 出 D=0 / G=0、外墙闭合、四角缺口 28px probe 过不去（与既有 `shen_a5`「封门」同一做法），玩家进不去；`scripts/**` 里没有任何 interior 场景系统，所以无「缺 interior 崩」风险。每间配一条 hotspot（门外一格、`reach:72`、title「空房 · X · 门锁着」、text 讲锈锁/钉窗/空洞回声）。
+## 2. 几何（五帧逐字节相同）
 
-**围栏为什么是 polygon 而不是 rect**（勘错记录）：`scripts/world_view.gd:248` 对 `rect` 有 `elif label != "": pass`，而 `_is_standing_rect` 只认 `w<=32 且 h<=64` 的小件 ⇒ 1 格厚长围栏（384px）会**背景层不画、前景层也不画 = 看不见的墙**。polygon 分支（:269-287）在 `polygon_tex()` 回 null 时兜底 `draw_colored_polygon`，永远画得出来且不画 label 文字。
+**台地「东岭台地」**：`gx110..133 / gy23..36`（24×14 格 = 768×448px，px 3520,736 → 4288,1184），
+全图**唯一**一处能放下 20×30 格级零冲突空窗的位置（`lab/_v2_scan.py` 全表扫出，见 §6）。
 
-## 2. D1 零卡墙（`lab/_dress_verify.py`，三层口径）
+| 部件 | 类型 | solid | 范围 |
+| --- | --- | --- | --- |
+| 落影 | polygon(label 空, `#201c1466`) | false | footprint 东南各外扩 16px（纯视觉，不挡人） |
+| 顶面 | polygon `label:"山"` `#8f8365` | **false**（可站） | gx110..133 / gy23..36 |
+| 崖带北 | polygon `label:"崖"` `#4a443a` | true | gx111..132 / gy24..25 |
+| 崖带南 | 同上 | true | gx111..132 / gy34..35 |
+| 崖带西 | 同上 | true | gx111..112 / gy26..33 |
+| 崖带东·上/下 | 同上 | true | gx131..132 / gy26 与 gy33 |
+| 坡肩 ×2 | polygon `label:"坡肩"` `#9d9276` | true | gx131..132 / gy27 与 gy32 |
+| **坡道缺口** | —（不放崖带） | 空 | gx131..132 / **gy28..31（4 格）**，朝东空地，出口 → 主路 |
+| 南沿岩面 | polygon(label 空, `#5f5648`) | false | gx111..132 / gy34..35（叠在南崖带上，纯视觉） |
+| 南缘亮线 | polygon(label 空, `#c8b98c`) | false | gx110..133 / gy36 |
 
-| 口径 | 值 | 含义 |
-|---|---|---|
-| `MISMATCH` | **6510** | 全部实心（含 house）150×112 栅格；**与改动前基线完全相同**（改前也是 6510）⇒ 新装饰零增量 |
-| `MISMATCH_NO_HOUSE` | **64** | 只有既有债（见 §3），逐格与改前一致 |
-| `MISMATCH_DRESS` | **0** | 本次新装饰五帧逐格一致 ✓ |
+**院子 ×3**（`empty_e1` gx96..107、`empty_e2` gx110..121、`empty_e3` gx124..135，纵向均为 gy39..45）：
+院墙 `label:"围栏"` `#6b5a44`、1 格厚、**南边留 2 格门**居中；院内空房 lot 10×5 落在 `(x0+1, y0+1)`。
 
-每帧 standable（含 house）：a1 14433 / a2 14375 / a3 14295 / a4 14021 / a5 13836。
-脚本退出码：`MISMATCH_DRESS==0 → 0`。跑法 `python lab/_dress_verify.py`。
+**空房**：`type:"house"`, `solid:true`，`wings:[[0,0,10,5]]`、`doors/gate/partitions` 全空
+⇒ 网格 D=0/G=0、外墙闭合、四角靠 28px probe 过不去（`scripts/*.gd` 里没有 interior 场景系统，
+所以「没门」就是「进不去」，不存在缺场景的崩溃面）。每间 1 条 hotspot（`reach:72`，
+title「空房 · … · 门锁着」，文案讲锈锁/钉窗/里头是空的）。
 
-## 3. 既有债（**不是我引入的**，需 lead 裁定）
+## 3. 门禁
 
-口径 B 的 64 个有向格全部来自两条既有形状，改前改后逐格相同：
+### D1 零卡墙（`lab/_dress_verify.py`，退出码 0）
 
-| 来源 | 格 | 方向 | 计数 |
-|---|---|---|---|
-| 4 根 `路标`（16×32 rect，x=800/1600/2600/3400、y=1732，仅 a4/a5 有） | `(25,54)(50,54)(81,54)(106,54)(25,55)(50,55)(81,55)(106,55)` | a1/a2/a3 → a4、a5（6 个方向） | 6×8 = **48** |
-| a1 的 `老井` circle solid r32（a2–a5 同址非实心） | `(63,25)(64,25)(63,26)(64,26)` | a2/a3/a4/a5 → a1（4 个方向） | 4×4 = **16** |
+| 口径 | 数字 | 判读 |
+| --- | --- | --- |
+| `MISMATCH_DRESS` | **0** | 本次装饰五帧逐格一致 ✅ |
+| `OVERLAP_FIELD` | **0** | 压田块 0 格（v1 的 366 格已清零）✅ |
+| `MISMATCH_NO_HOUSE` | 64 | 既有债，未增加（见 §4） |
+| `MISMATCH`（含 house 全量） | 6510 | 与改动前**完全相同**（房屋按年代各自变形，仅信息用） |
 
-任务书只提了「a1→a4=8」，实测反向还有老井 4 格 × 4 方向 = 16 格，同属既有债。
-**D1 全量 MISMATCH 因此无法归零**；我没有去改既有形状（§3 禁止），其余形状按零差额执行（`MISMATCH_DRESS=0`）。**建议门禁口径定为「新增装饰零差额 + 既有债白名单」**，白名单就是上表 64 个有向格。
+### NEW-1/2/3（`_mdtest/dress_plateau_check.gd`，引擎真判定，退出码 0）
 
-## 4. D2 连通性（`_mdtest/greybox_check.gd`）
+| 项 | 结果 |
+| --- | --- |
+| NEW-1 顶面 5 点 `is_walkable()`，5 帧 × 5 点 | **true**（bad=[]） |
+| NEW-3 崖带 5 点 `is_walkable()` | **false**，5 帧全挡（bad=[]） |
+| NEW-2 主路 `(137,46)` → 顶面中心 `(121,29)` BFS（只走五帧都能站的格） | **连通，33 格** |
+| 逐帧可站格 | a1 15108 / a2 15050 / a3 14970 / a4 14696 / a5 14511 |
 
-`REACH_OK=true`、`UNEXPLAINED_BLOCKS=0`、`HOTSPOTS_OK=true`、`WALL_STOP_Y=880`、`WALL_BLOCKED=true`、`TIME_FWD_REACHED=[1,2,3,4]`、`TIME_FWD_PHASING=false`、`A1_WELL_FREE=false`。
+### D2 `_mdtest/greybox_check.gd`
 
-改前 / 改后对照（旧版用 `git show HEAD:data/frames.json` 还原后跑、跑完 sha256 校验还原）：
+`REACH_OK=true`、`UNEXPLAINED_BLOCKS=0`、`HOTSPOTS_OK=true`、主路带 `288/288 = 100%`、比值 90%；
+`standable=14766`、`to_a5=13278`（差 **1488** = 装饰在五帧同样不可站，→ 零新增跨帧卡墙）；
+`blocked_at_step=[145,155,793,395]` 与改动前**逐位相同**；`WALL_STOP_Y=880`、`WALL_BLOCKED=true`。
 
-| 指标 | 改前 | 改后 | 判读 |
-|---|---|---|---|
-| `standable` | 15101 | **14020** | 少 1081 |
-| `to_a5` | 13613 | **12532** | 少 1081（**两处差值完全相同** ⇒ 新装饰在五帧里同样不可站，零新增跨帧卡墙） |
-| `blocked_at_step` | [145,155,793,395] | [145,155,793,395] | 不变 |
-| `band` | 288/288 100% | 288/288 100% | 主路带未被切断 |
-| 每帧 solids | 238/299/379/649/834 | 712/773/853/1123/1308 | Δ474 = 37 个新形状（山/围栏按扫描线出多条 rect） |
+### D3 跨帧切帧（`_mdtest/dress_switch_check.gd`，退出码 0）
 
-连通域（`lab/_dress_conn.py`，BFS 4 邻接）：新增连通域**恰好 6 个/帧**，面积 45=9×5 两个、24=8×3 四个，与 6 间空房的室内面积逐一对上 ⇒ **没有围出任何计划外的死区**；主连通域 a1 14247 / a5 12928 格（全图 16800）。
+`DRESS_SWITCH_NEW_MISMATCH=0`、`WORST_PAIR=0`、`DEBT=52`、`OK=true`；`FULL_MISMATCH=6510`
+（与 Python 口径互证）。DEBT 52 而非 64：路标 8 格里的 `(25,54)(25,55)` 落在 a1–a3 周家 lot 内被
+NOLOT 口径排除 ⇒ 路标 6 方向×6 格=36 + 老井 4 方向×4 格=16。
 
-## 5. D3 切帧卡墙（新用例 `_mdtest/dress_switch_check.gd`）
-
-5 帧 × 150×112 = 84k 次 `tl.is_walkable()`（引擎真判定，含 `in_world`），20 个有序对逐格比 `A 可站 && B 不可站`。
-
-```
-DRESS_SWITCH_HOUSES=25  (lot 展开 1192/1323/1676/3328/4386 格)
-DRESS_SWITCH_STANDABLE  a1 14433 / a2 14375 / a3 14295 / a4 14021 / a5 13836
-DRESS_SWITCH_FULL_MISMATCH=6510      ← 与 Python 口径 D1 的 MISMATCH=6510 完全一致（双实现互证）
-DRESS_SWITCH_DEBT=52                 ← 白名单内的既有债
-DRESS_SWITCH_NEW_MISMATCH=0  WORST_PAIR=0  OK=true   fails=0 checks=20
-```
-
-用 **NOLOT 口径**（剔除 A 或 B 帧房屋 lot 内的格子）：房屋随年代变形是既有设计（同一格 A 帧是院子、B 帧是墙），不能当卡墙算。DEBT=52 而非 64 是因为路标 8 格里的 `(25,54)(25,55)` 落在 a1–a3 周家 lot（pos (576,1568)、lot 11×6 ⇒ gy49..55）内，被 NOLOT 排掉 ⇒ 路标 6 方向×6 格 = 36 + 老井 4 方向×4 格 = 16。
-
-## 6. D4 六套回归（重烘后复跑，全绿）
+### D4 六套回归（重烘后）
 
 | 套件 | 结果 |
-|---|---|
-| `scene_bake_check` | `fails=0` **checks=3355**（改前 3048 —— 重烘后 checks 变多，记新数） |
+| --- | --- |
+| `scene_bake_check` | `fails=0 checks=3255`（改动前 3048，v1 时 3355；checks 随形状数变，记新数） |
 | `phasing_check` | `fails=0 warns=0` |
 | `sort_check` | `fails=0` |
 | `npc_check` | `fails=0` |
-| `hearsay_check` | `fails=0 warns=0`（内嵌 npc/sort/asset_draw/phasing/scene_bake 全 PASS + `greybox REACH_OK=true`） |
+| `hearsay_check` | `fails=0 warns=0`（内嵌 npc/sort/asset_draw/phasing/scene_bake 全 PASS） |
 | `interior_check` | `RESULT: ALL PASS` |
 
-重烘：先 `--import`，再逐帧 `tools/bake_world_scene.gd -- --frame <id>`，五帧全 `BAKE_DONE`。`scenes/world/world_a{1..5}_*.tscn` 445850/454954/481570/420477/465430 → **503954/513043/539649/476916/523576** 字节（约 +58KB/帧）；`tileset_a*.tres` 未变。
+### D5 图
 
-## 7. D5 图
+顶视图 `lab/_shots/dress_a{1..5}.png`（洋红描边 = 本次新增；图内补画 house 墙格与 lot 框，
+否则空房在顶视图上看不出来）；实机 `dress_shot_plateau.png`（坡道口）、`dress_shot_plateau_top.png`
+（人站在顶面）、`dress_shot_yard.png`（主路朝北看三座院子）。
 
-- 顶视图：`lab/_shots/dress_a1.png` … `dress_a5.png`（`lab/_dress_shots.py`，本次新增描洋红边，并**补画 house 墙格与 lot 框**——原 `_map_render2.py` 完全不画 house，空房在图上会消失）。
-- 实机：`lab/_shots/dress_shot_village.png`（a5，村口 (760,1664)：西山·北 锯齿山体 + empty_s1 空房 + 主路）、`lab/_shots/dress_shot_south.png`（a4，南半 (1600,3100)：田埂·南一/南二 两根竖围栏 + 山脚·南二 横围栏 + 南屏·二 山头 + 竖车道）。
+## 4. 既有债（未动，待 lead 裁定）
 
-**按数字说观感（没有视觉模型，不评价"好不好看"）**：
+| 债 | 格 | 来源 | 影响方向 |
+| --- | --- | --- | --- |
+| 路标 | `(25,54)(50,54)(81,54)(106,54)(25,55)(50,55)(81,55)(106,55)` | a4/a5 独有的 4 根 `type:"rect"` 立式「路标」（16×32, y=1732），28px probe 下每根压 2 格 | a1/a2/a3 → a4/a5 |
+| 老井 | `(63,25)(64,25)(63,26)(64,26)` | a1 的「老井」是 `solid:true` circle r=32，a2–a5 同址改成非实心 | a2/a3/a4/a5 → a1 |
 
-- 山是 7 点锯齿轮廓的深绿 `#4b5340` + 顶部浅绿 `#5f6a4d` 亮带，实机看是「深色山体 + 更亮的锯齿山脊」，边缘有 8px 对齐的折线，不是圆弧。
-- **a1–a3 的 6 座南屏山压在田瓦上**（田一直铺到 gy110，绕不开）：新增实心格里有 **366 格落在田块内**（山 322 + 围栏 44）。视觉上是「田里冒出一排绿石头」。这是「五帧 footprint 必须一致」的硬约束下的必然取舍，不是疏漏。
-- 空房在实机里被 house base 整块褐色屋顶盖住，**看起来就是一栋关着门的普通房子**；"里头空的"完全靠 hotspot 文案传达，画面本身不表达。
+lead 已决定白名单放行；本次**一个既有形状都没改**，`MISMATCH_NO_HOUSE` 仍是 64（与改动前逐格相同）。
 
-## 8. 需 lead 裁定的点
+## 5. 丑的地方 / 缺口（老实记）
 
-1. **既有债 8+4 格**（§3）：D1 全量 MISMATCH 归不了零。要么承认白名单、要么另开任务改既有形状（路标加 solid 到 a1–a3？老井五帧统一 solid？）——我没动。
-2. **山/围栏没有地表贴图**：`scripts/asset_draw.gd:100` 的 `POLYGON_TILE_KIND` 只有 河/路/岛，`polygon_tex()` 对「山」「围栏」回 null，走 `draw_colored_polygon` **纯色降级**（该文件 :272 注释已把这条登记为既有缺口）。要真好看需美术补「山」地表瓦片 + 改 `POLYGON_TILE_KIND`（两处都不在我这次的范围）。
-3. **a1–a3 南屏山压田 366 格**（§7）：可接受 / 要腾出田块 / 要把山往南沿挪（会越出 safe_bottom 3552 更多）。
-4. **装饰越界**：东岭·中 越东沿 1 格、西山·北 越西沿 2 格、南屏 6 座压到 y3616（`safe_bottom` 是 3552）。按 lead 的放宽（越界允许、相机 clamp 天然不可见）做的，**没有再写裁剪**；如果后续要有 minimap/全景截图，这几处会露出来。
-5. **空房的"空"不可见**（§7）：要不要给空房一个更破的外壳（`ruin`/`grass` 字段？`lu_a3` 有这个先例），或干脆减到 4 间只放南半沿主路。
-6. 顺带记录：`_draw_prop` 的 `_draw_label` 无 debug 开关，既有的 4 根 `路标` 会把「路标」二字直接画在地图上（既有现象，非本次引入）。
+1. **山和崖是纯色块，没有贴图**。`AssetDraw.POLYGON_TILE_KIND`（`scripts/asset_draw.gd:100`）
+   只认 河/路/岛 ⇒ `label:"山"/"崖"/"坡肩"` 全走 `draw_colored_polygon`。所以台地在实机里是
+   「一大块浅褐平面 + 一圈深褐边 + 南边一条稍亮的岩壁带 + 一圈 16px 落影」，
+   **读起来更像水泥台/围墙院子，不像土层断面**。要好看必须补 `textures/shapes` 或新增地表瓦片
+   （属于美术缺口，不是我能改的渲染代码）。
+2. **台地相对角色很大**（24×14 格 vs 32px 小人），顶面 18×8 格的空地几乎全空，只有崖带一圈有信息量。
+   形状是直角矩形（北沿的锯齿轮廓试过一版，实机里读成「一排三角齿」，已退回直边）。
+3. **空房的「里头是空的」在画面上看不出**：house base 把整个 lot 铺成屋顶，只能靠 hotspot 文案说。
+4. **只做成 1 座台地**（规格要 3 座，东南/西南/东北各一）——南半与西侧在零田块条件下没有空间，见 §6。
+5. **三座院子全挤在东侧一条 5 行横带上**（gy39..45），是「零违禁 + 零田块 + 五帧一致」三者交集里
+   唯一能放 3 间 10×5 空房的地方，排布读起来是「三间一模一样的新房一字排开」，不像自然村落。
+6. 既有现象（非本次引入）：`_draw_prop` 会无条件把 `label` 当文字画在地图上，所以画面里有「路标」二字。
 
----
+## 6. 必须由 lead 裁定的两件事
 
-## 9. 复现 / 校验命令
+1. **3 座台地在现有田块下几何不可能**。`lab/_v2_scan.py` 全图扫零冲突窗口（剥离装饰后）：
+   24×16 只有 `gy22..30 / gx109..126`；20×14 只有 `gy22..32 / gx109..130`；18×12 只有 `gy22..34 / gx109..132`。
+   a1/a2 的田块 rect（`[64,1888,512,1664]`、`[960,1888,768,1664]`、`[576,2080,384,1472]`、
+   `[1792,1888,192,1664]`、`[2176,1888,2624,1664]`）把南半 gy59..110 铺满，南半零田块区只剩
+   gx0..1 / 54..55 / 62..67（竖车道旁 6 格宽）。三选一：
+   (a) 允许台地压田瓦（v1 的 366 格就是这样，视觉上是「田里冒出一块岩台」）；
+   (b) 只保留 1 座（当前交付）；
+   (c) 授权我删/缩 a1/a2 的田块 rect（会动既有形状，我不自己决定）。
+2. **空房/院子的空间同理**：零田块条件下可用的成排空地只有东侧 gy39..45 那 5 行，
+   所以 3 间房一字排开、院子只有 7 格深。若要多排/更自然的布局，同样需要 (a)/(c) 之一。
 
-```powershell
-$G='D:\steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe'
-python lab\_dress_v1.py --check        # 计划 + 压田/违禁盘点（无参只打印，--write 才落盘）
-python lab\_dress_v1.py --selftest     # 空装饰跑一遍写盘器，断言两文件字节不变
-python lab\_dress_verify.py            # D1 三层 MISMATCH
-cmd /c "`"$G`" --headless --path . -s res://_mdtest/dress_switch_check.gd > lab\_out_switch.txt 2>&1"   # D3
-python lab\_dress_conn.py              # 连通域前后对照
-python lab\_dress_shots.py             # D5 顶视图
+## 7. 复现
+
+```bat
+python lab\_dress_v2.py                 :: 打印计划
+python lab\_dress_v2.py --check         :: 落点体检（违禁/压田/门禁点）
+python lab\_dress_v2.py --selftest      :: 空装饰写盘，断言两文件字节不变
+python lab\_dress_v2.py --write         :: 落盘（幂等）
+python lab\_dress_verify.py             :: D1 + OVERLAP_FIELD
+:: 改完 data/** 必须先 --import 再跑 GDScript
+"<GODOT>" --headless --path . --import
+"<GODOT>" --headless --path . -s res://_mdtest/dress_plateau_check.gd
+"<GODOT>" --headless --path . -s res://_mdtest/dress_switch_check.gd
+"<GODOT>" --headless --path . -s res://tools/bake_world_scene.gd -- --frame a5_2026
+python lab\_dress_shots.py
+"<GODOT>" --path . -s res://_mdtest/_dress_shot.gd      :: 窗口模式，--headless 拿不到 framebuffer
 ```
-
-`data/frames.json` 是**文本级外科插入**（该文件是混合格式，任何 `json.dumps` 都无法字节复现）；`git diff --numstat` 显示 3477 deletions 是行对齐假象，用「旧文逐行子序列比对」验证过 12228/12228 行全保留，纯增行。`--selftest` 断言两文件 byte_identical=True。

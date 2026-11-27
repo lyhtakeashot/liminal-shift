@@ -33,6 +33,8 @@ def col(c, default=(120, 120, 120)):
     if not c:
         return default
     c = c.lstrip("#")
+    if len(c) == 8:      # #RRGGBBAA：顶视图不画 alpha，只取 RGB
+        c = c[:6]
     return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
 
 
