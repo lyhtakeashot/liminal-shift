@@ -56,9 +56,6 @@ var hearsay: Control = null          # 旁听字幕（走到某地自动听见�
 var _step_active := false    # 这一轮按住是否已经推过第一帧
 var _repeating := false      # 是否已经进入连发阶段
 var _hold_time := 0.0
-var _phase_active := false   # 虚化位移的按住状态（A/D，边沿 + 连发）
-var _phase_repeating := false
-var _phase_hold := 0.0
 var _last_hotspot: Dictionary = {}
 var _f11_down := false       # F11 边沿检测（轮询，不用事件）
 var _left_down := false      # H3 · 鼠标左键边沿检测（旁听推进用，轮询，不用事件）
@@ -297,9 +294,6 @@ func _process(delta: float) -> void:
 		_step_active = false
 		_repeating = false
 		_hold_time = 0.0
-		_phase_active = false
-		_phase_repeating = false
-		_phase_hold = 0.0
 	elif tl.axis == Timeline.Axis.SPACE:
 		_process_space(delta)
 	else:
@@ -318,10 +312,12 @@ func _process(delta: float) -> void:
 
 
 func _process_space(delta: float) -> void:
-	# 虚化中不走普通行走：is_walkable() 在虚化期间只守边界（恒为真），
-	# 走 move_space 会变成无限穿墙。这里只留 A/D 的「往里 / 往外」（house-spec §8.3）。
+	# R1c（2026-11-27 用户口径）：虚化中不是「A/D 往里往外」，而是**正常速度连续四向移动**
+	# —— 人半透明地穿墙走，走到墙外那一刻自动实体化。
+	# 不走 move_space()：它在虚化期间 is_walkable() 恒真，且**不知道要退出虚化**
+	# （会一直穿下去）；位移统一走 timeline.move_phased()，它负责「出墙即实体」。
 	if tl.phasing:
-		var held := _process_phasing(delta)
+		var held := _process_phasing(delta, true)
 		player.walking = held
 		if held and not _last_hotspot.is_empty():
 			_clear_hotspot()
@@ -363,11 +359,11 @@ func _process_time(delta: float) -> void:
 		player.walk_phase += delta
 		player.facing = Vector2.UP if dir > 0 else Vector2.DOWN
 
-	# 虚化中 W/S 照旧推时间（house-spec §8.3：时间轴手感不变），
-	# A/D 额外提供往里 / 往外 —— 所以这里不 return，两条输入同时有效。
+	# 虚化中 W/S 照旧推时间（house-spec §8.3 / R1c §1.5：时间轴手感不变），
+	# 横移仍可用（four_way=false：W/S 归时间轴，只吃左右）—— 所以这里不 return。
 	var phased := false
 	if tl.phasing:
-		phased = _process_phasing(delta)
+		phased = _process_phasing(delta, false)
 
 	player.walking = dir != 0 or phased
 	if dir == 0:
@@ -553,56 +549,35 @@ func _on_out_of_range(_index: int) -> void:
 func _on_phasing_changed(on: bool) -> void:
 	# 虚化只影响玩家自己的观感（半透明 + 冷色），不闪屏、不震屏。
 	hud.set_phasing(on)
-	if not on:
-		# 走出来时顺手把「往里 / 往外」的按住状态清掉，避免下一步连发
-		_phase_active = false
-		_phase_repeating = false
-		_phase_hold = 0.0
 	player.queue_redraw()
 
 
-## 虚化位移输入（house-spec §8.3 / 方案甲：不改 project.godot，A/D 临时解释成
-## 往里 / 往外）。手感跟推时间一致：按下立刻走一步，长按 STEP_DELAY 后按
-## STEP_INTERVAL 连发。返回这一帧 A/D 是否按着（给 player.walking 用）。
-func _process_phasing(delta: float) -> bool:
-	var inp := 0
-	if Input.is_action_pressed("move_left"):
-		inp = 1      # A = 往里（沿当前朝向深入实体）
-	elif Input.is_action_pressed("move_right"):
-		inp = -1     # D = 往外（退回最近的自由表面）
-	if inp == 0:
-		_phase_active = false
-		_phase_repeating = false
-		_phase_hold = 0.0
+## 虚化位移输入（house-spec §8.3 / R1c，2026-11-27 用户口径）：
+## **正常速度连续四向移动，角色半透明** —— 不再是 A/D 离散步子、也不再弹射。
+##
+## four_way=true（空间轴）：WASD / 方向键全是位移，`dir.normalized() * PLAYER_SPEED * delta`，
+##   与平时行走同一套速度（不因为虚化变快变慢）。
+## four_way=false（时间轴）：W/S 归时间轴推帧（§1.5），这里只吃左右横移，
+##   否则推年份和横移会抢同一个键。
+## 碰撞：不查 is_free（要能穿墙），只由 timeline.move_phased() 守世界边界；
+##   走出实体那一帧 timeline 内部 exit_phasing()，本帧起 is_walkable() 恢复查实体。
+## 返回这一帧是否有位移输入（给 player.walking 用）。
+func _process_phasing(delta: float, four_way: bool = true) -> bool:
+	var dir := Timeline.dir_from_strengths(
+		Input.get_action_strength("move_left"),
+		Input.get_action_strength("move_right"),
+		Input.get_action_strength("move_up"),
+		Input.get_action_strength("move_down"),
+		four_way)
+	if dir == Vector2.ZERO:
 		return false
 
-	if not _phase_active:
-		_phase_active = true
-		_phase_repeating = false
-		_phase_hold = 0.0
-		_do_phase_step(inp)
-		return true
-
-	_phase_hold += delta
-	if not _phase_repeating:
-		if _phase_hold >= STEP_DELAY:
-			_phase_repeating = true
-			_phase_hold = 0.0
-			_do_phase_step(inp)
-		return true
-
-	if _phase_hold >= STEP_INTERVAL:
-		_phase_hold -= STEP_INTERVAL
-		_do_phase_step(inp)
-	return true
-
-
-func _do_phase_step(inp: int) -> void:
-	if inp > 0:
-		tl.push_in(player.facing)
-	else:
-		tl.push_out(player.facing)
+	player.facing = dir
+	player.walk_phase += delta
+	# 虚化期间**不响脚步音**：穿墙不该有踩地声，所以这里刻意不调 _tick_footstep。
+	tl.move_phased(dir * PLAYER_SPEED * delta)
 	_clear_hotspot()
+	return true
 
 
 func _refresh_all() -> void:

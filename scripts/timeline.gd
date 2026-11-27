@@ -5,9 +5,12 @@ extends RefCounted
 ## 三处刻意的设计选择，见 HANDOFF §2.5 / §3.4：
 ## 1. W/S 在两个轴里复用同一个 action，语义靠 axis 分派 —— 不另建 time_forward。
 ## 2. 推时间不做「弹回去」，也不做「顶住了」：目标帧把这个位置压进实体时，
-##    时代照常前进，主角进入「卡墙虚化」(phasing)，由玩家自己 A/D 往里 / 往外走
+##    时代照常前进，主角进入「卡墙虚化」(phasing)，由玩家自己走出来
 ##    （house-spec §8.3）。虚化是兜底，不是正常玩法 —— 空气墙对齐是地图线的活。
 ## 3. 虚化位移不查 is_free()，但**绝不允许出世界矩形**（用户 2026-11-26 口径）。
+## 4. R1c（2026-11-27 用户口径）：「虚化中＝正常速度连续四向移动」，不是 A/D 离散步子、
+##    更不是弹射。位移走 move_phased()（只 clamp 边界 + 出墙即 exit_phasing），
+##    旧的 move_phasing()/push_in()/push_out() 只留给老单测，主循环不再调用。
 
 const FrameData = preload("res://scripts/frame_data.gd")
 
@@ -141,7 +144,7 @@ func step_time(dir: int) -> bool:
 	return true
 
 
-## 进入卡墙虚化。虚化期间 is_walkable() 只守世界边界，位移走 move_phasing()。
+## 进入卡墙虚化。虚化期间 is_walkable() 只守世界边界，主循环的位移走 move_phased()。
 func enter_phasing() -> void:
 	if phasing:
 		return
@@ -195,11 +198,55 @@ func move_space(delta: Vector2) -> Vector2:
 	return char_pos
 
 
-# --- 卡墙虚化位移（house-spec §8.3） ---------------------------------------
+# --- 卡墙虚化位移（house-spec §8.3 / R1c）-------------------------------------
+
+## 四向方向向量（R1c）。参数是四个动作的 `Input.get_action_strength()`。
+##
+## 为什么这条纯逻辑放在 timeline.gd 而不是 main.gd：`-s` 单测（phase_move_check）在
+## autoload 注册之前跑，而 main.gd 直接写 `Aud.play(...)`，**无法被 preload**
+## （`Compile Error: Identifier not found: Aud`）。放这里，单测能验「四向 + 归一化」
+## 本身，运行时的 main.gd 也调同一份实现 —— 不存在「测试算一套、界面算另一套」。
+## four_way=false：时间轴模式下 W/S 归时间轴（§1.5），只留左右横移。
+static func dir_from_strengths(left: float, right: float, up: float, down: float,
+		four_way: bool = true) -> Vector2:
+	var d := Vector2(right - left, down - up)
+	if not four_way:
+		d.y = 0.0
+	if d.length() > 1.0:
+		d = d.normalized()
+	return d
+
+
+## 虚化位移（R1c）：按调用方给的速度连续推进 —— **正常速度连续移动，不是离散步子**。
+##
+## 与 move_space() 的分工：
+## · 不查 `is_walkable()`（虚化中人本来就在实体里，查了会把自己钉死）；
+## · 唯一硬约束是世界矩形：落点 clamp 到 `[r, world_size - r]`，绝不漏出地图；
+## · 落点一旦是自由面（`current().is_free()`）就**当场** `exit_phasing()` ——
+##   phasing_changed 照常发，从这一帧起 `is_walkable()` 恢复查实体，
+##   所以「实体化之后还想穿回墙里」自然被挡（不存在免碰撞窗口）。
+##
+## 返回「推进后是否仍压在实体里」：false = 这一帧已经出墙（可能没入力也算），
+## 调用方据此收尾（不必自己再置 phasing）。
+func move_phased(delta_pos: Vector2) -> bool:
+	if not phasing:
+		return false
+	if delta_pos != Vector2.ZERO:
+		var r := FrameData.CHAR_RADIUS
+		char_pos = Vector2(
+			clampf(char_pos.x + delta_pos.x, r, world_size.x - r),
+			clampf(char_pos.y + delta_pos.y, r, world_size.y - r))
+	if current().is_free(char_pos):
+		exit_phasing()
+		return false
+	return true
+
 
 ## 虚化位移：8px 一步直接改 char_pos，**不查 is_free()**。
 ## 每步落地若已经是自由面，就自动退出虚化并停住（「走出来就自动恢复」）。
 ## 唯一硬约束：不许出世界矩形 —— 到边缘就夹住并停。
+## ⚠️ R1c 起主循环不再走这里（离散步子 / 弹射感，见 move_phased）；本函数与
+## push_in()/push_out() 只为老单测（phasing_check 的 P4/P5/B）保留，别再接线。
 func move_phasing(delta: Vector2) -> Vector2:
 	var dist := delta.length()
 	if dist < 0.001:
@@ -239,6 +286,8 @@ func push_in(dir: Vector2) -> Vector2:
 ## 1) 沿 -dir 直线回退（8px 一步），第一个自由点即落点，最多 256px；
 ## 2) 还不行 ⇒ 在当前坐标周围找最近自由点（16 方向 × 半径 8..96px）；
 ## 3) 还不行 ⇒ 原地不动、仍是虚化（绝不把人丢进虚空；再按一次会重新试）。
+## ⚠️ 第 1、2 步都会**一次性位移几百像素**，正是用户 2026-11-27 说的「弹射」。
+## R1c 起主循环不再调它（改走 move_phased 连续移动），保留只为 phasing_check 的老断言。
 func push_out(dir: Vector2) -> Vector2:
 	if not phasing:
 		return char_pos
