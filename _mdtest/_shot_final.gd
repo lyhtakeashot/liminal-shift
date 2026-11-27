@@ -2,7 +2,10 @@ extends SceneTree
 
 ## 实机截图：A1/A2/A3 各取几个关键视角，给用户看当前效果。
 
-func _init() -> void:
+func _initialize() -> void:
+	# autoload（Aud 等）要等脚本编译之后才注册；-s 单测里直接 load main.tscn 会
+	# 报 Compile Error: Identifier not found: Aud。先让一帧过去再 load。
+	await process_frame
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	var inst := scene.instantiate()
 	root.add_child(inst)

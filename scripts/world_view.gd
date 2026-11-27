@@ -84,6 +84,9 @@ var font: Font = ThemeDB.fallback_font
 # 时间轴模式下世界整体的一种冷暖偏移，让五个年代第一眼就能分开
 var year_tint := Color(1, 1, 1, 1)
 
+## NPC 贴图常驻缓存：在 _draw() 里 load() 会让资源在命令提交后被释放 ⇒ 画成白块。
+var _npc_tex_cache := {}
+
 # 玩家世界坐标。用来判「玩家是不是站在这栋房子的 wings 里」→ 决定画不画屋顶。
 # 每帧由 main.gd 通过 set_player_state() 灌进来；房间是逐帧数据，不缓存布尔（§4.8.4 陷阱）。
 var player_pos := Vector2.ZERO
@@ -1046,7 +1049,10 @@ func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
 	var nid := String(np.get("id", ""))
 	var path := "res://assets/npc/%s.png" % nid
 	if ResourceLoader.exists(path):
-		var tex: Texture2D = load(path)
+		var tex: Texture2D = _npc_tex_cache.get(nid)
+		if tex == null:
+			tex = load(path)
+			_npc_tex_cache[nid] = tex
 		if tex != null:
 			var tc := _shade(Color.WHITE, tint, alpha_mul, grade)
 			var dst := Rect2(Vector2(p.x - 16.0, p.y - 32.0) + offset, Vector2(32.0, 32.0))
