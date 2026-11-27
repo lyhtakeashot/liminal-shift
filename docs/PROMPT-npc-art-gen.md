@@ -52,7 +52,7 @@
 
 ### ① 像素风格：写了，而且写得很硬
 
-六段提示词里每次都有这串：`pixel art sprite, 16-bit era ... hard pixel edges, no anti-aliasing, no dithering gradients`。
+六段提示词里每次都有这串（2026-11-27 v5 起）：`chibi pixel art sprite, 16-bit era ... SUPER-DEFORMED CHIBI PROPORTIONS: head about one third of total body height ... hard pixel edges, no anti-aliasing, no dithering gradients`。
 
 **光写 `pixel art` 是不够的**——模型会理解成「给图片加像素滤镜」，出来是带马赛克的高清图，边缘还是软的。所以必须同时写 `no anti-aliasing`（别做抗锯齿）和 `no dithering`（别做网点渐变），这才是真像素风的两个技术特征。
 
