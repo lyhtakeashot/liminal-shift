@@ -253,7 +253,9 @@ func _check_hero_sheet() -> void:
 	var sheet: Texture2D = Player._hero_sheet()
 	_ok(sheet != null, "主角精灵表能加载")
 	if sheet != null:
-		_ok(sheet.get_size() == Vector2(1152, 32), "精灵表 1152×32（36 帧 × 32）")
+		_ok(sheet.get_size() == Vector2(1152, 64), "精灵表 1152×64（36 帧 × 32×64）")
+		_ok(sheet.get_height() == Player.HERO_FRAME_H,
+			"帧高 == HERO_FRAME_H（%d）" % Player.HERO_FRAME_H)
 	# 方向分组：四个方向都有帧
 	for g in ["down", "left", "right", "up"]:
 		_ok((Player.HERO_WALK[g] as Array).size() == 4, "%s 行走 4 帧" % g)

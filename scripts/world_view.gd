@@ -400,8 +400,8 @@ func _prop_kind(e: Dictionary) -> int:
 func _player_over_well(sd: Dictionary) -> bool:
 	if player_ref == null:
 		return false
-	# 主角精灵 32×32，脚底对齐 position.y + RADIUS ⇒ 身体框 = 上探 18px
-	var body := Rect2(player_pos.x - 16.0, player_pos.y - 18.0, 32.0, 32.0)
+	# 主角精灵 32×64，脚底对齐 position.y + RADIUS ⇒ 身体框 = 上探 50px
+	var body := Rect2(player_pos.x - 16.0, player_pos.y - 50.0, 32.0, 64.0)
 	return _circle_bounds(sd).intersects(body)
 
 

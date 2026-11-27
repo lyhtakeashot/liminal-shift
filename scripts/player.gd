@@ -31,13 +31,16 @@ const PHASING_TINT := Color(0.78, 0.90, 1.0)
 ## 否则腿脚比身体快、看着像滑冰。bob 与帧索引必须共用这一个常量（改一漏一会抽搐）。
 const WALK_FREQ := 6.0
 
-## 美术主角精灵表（D6 同款约定）：1152×32 = 36 帧，一帧 32×32。
+## 美术主角精灵表：1152×64 = 36 帧，一帧 32×64（1 格宽 × 2 格高）。
+## 原始 32×32 版备份在 美术资产/主角/Sprite-主角-Sheet.png（由 lab/_hero64b.py 生成）：
+## 内容是原画整帧 ×2 最近邻放大，超宽的方向按组压缩到 32 宽（组内同一系数，走路不抽动）。
 ## 分组（美术同学没给方向标记，按帧内容推出来的）：
 ##   0-3   朝下走   4-7  朝左走   8-11 朝右走   12-15 朝上走（背面）
 ##   16-20 朝下站   21-25 朝左站   26-30 朝右站   31-35 朝上站（背面）
 ## 每组 4 帧是行走循环、5 帧是站立循环。
-const HERO_SHEET := "res://美术资产/主角/Sprite-主角-Sheet.png"
+const HERO_SHEET := "res://美术资产/主角/Sprite-主角-Sheet-64.png"
 const HERO_FRAME := 32
+const HERO_FRAME_H := 64   # 一帧高 2 格；src.x 的步进仍是 HERO_FRAME
 const HERO_WALK := {
 	"down": [0, 1, 2, 3],
 	"left": [4, 5, 6, 7],
@@ -120,7 +123,7 @@ func _phase_color(base: Color) -> Color:
 	return Color(base.r * t.r, base.g * t.g, base.b * t.b, _body_alpha())
 
 
-## 画美术精灵：一帧 32×32，**脚底对齐** position.y + RADIUS（站位不变），
+## 画美术精灵：一帧 32×64，**脚底对齐** position.y + RADIUS（站位不变），
 ## 走路时按 walk_phase 在该方向的 4 帧循环里走。
 func _draw_hero(c: CanvasItem, sheet: Texture2D, base: Vector2, bob: float) -> void:
 	var group := _hero_group()
@@ -133,11 +136,11 @@ func _draw_hero(c: CanvasItem, sheet: Texture2D, base: Vector2, bob: float) -> v
 		idx = int(walk_phase * 2.0) % 2 * 2
 	var fno: int = int(frames[idx % frames.size()])
 
-	var src := Rect2(fno * HERO_FRAME, 0, HERO_FRAME, HERO_FRAME)
+	var src := Rect2(fno * HERO_FRAME, 0, HERO_FRAME, HERO_FRAME_H)
 	var dst := Rect2(
 		base.x - HERO_FRAME * 0.5,
-		base.y + RADIUS - HERO_FRAME - bob,
-		HERO_FRAME, HERO_FRAME)
+		base.y + RADIUS - HERO_FRAME_H - bob,
+		HERO_FRAME, HERO_FRAME_H)
 	c.draw_texture_rect_region(sheet, dst, src, _phase_color(Color(1, 1, 1, 1)))
 
 	# 时间轴模式的残影：沿朝向反方向排开，越远越淡（用精灵的第一帧）
@@ -148,12 +151,12 @@ func _draw_hero(c: CanvasItem, sheet: Texture2D, base: Vector2, bob: float) -> v
 			var a := 0.30 * (1.0 - t)
 			var rdst := Rect2(
 				base.x - HERO_FRAME * 0.5 + off.x,
-				base.y + RADIUS - HERO_FRAME - bob + off.y,
-				HERO_FRAME, HERO_FRAME)
+				base.y + RADIUS - HERO_FRAME_H - bob + off.y,
+				HERO_FRAME, HERO_FRAME_H)
 			var tc := _phase_color(Color(1, 1, 1, 1))
 			tc.a = a * _body_alpha()
 			c.draw_texture_rect_region(sheet, rdst, Rect2(fno * HERO_FRAME, 0,
-				HERO_FRAME, HERO_FRAME), tc)
+				HERO_FRAME, HERO_FRAME_H), tc)
 
 
 ## 没有美术贴图时的灰盒画法（保留：美术资产缺失也不能把游戏画不出来）。
