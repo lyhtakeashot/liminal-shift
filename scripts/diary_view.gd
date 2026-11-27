@@ -2,6 +2,12 @@ extends Control
 
 ## L16 · 双本对照界面（假本 | 真本 并排）。
 ##
+## ⚠️ 2026-11-27（F2）起**有两种模式**：
+##   · 双本（A3 1976 起，真本从暗龛出土之后）：左右各一本，一起翻页对照；
+##   · 单页（A1 1926 / A2 1951，`docs/story.md:348-357` §5.6：这两帧真本还在沈万山
+##     身上、磨坊柜上只有假本）：左页假本，右页一页空白 + 「原稿缺损」，
+##     绝不伪造真本内容。判定口径只有一条——`show_pair(fake, "")` 就是单页。
+##
 ## 布局照 `_mdtest/render3.gd` 的实验结论，但**不用「水平容器 + 面板容器」那种拼法**：
 ## 两个 DiaryPage 手动摆位（任务书 §3.4）—— 容器会把纸页拉伸/留白，实测量出来的
 ## 字号线高就不对了，纸页尺寸必须是我们自己给的定值。
@@ -48,6 +54,10 @@ var _fake_raw := ""
 var _raw_raw := ""
 var _left_title := "假本 · 誊清"
 var _right_title := "真本 · 原稿"
+
+## 单页模式（右页没有原稿可对照）。只由 `show_pair()` 按「右页原文是否为空」决定，
+## 别处不许直接改它 —— 一份状态只留一个入口。
+var _single := false
 
 ## 合上动作发生在哪一帧：主流程用 just_closed() 避免「E 关掉又立刻被 E 打开」
 var _close_frame := -1
@@ -113,10 +123,12 @@ func _layout() -> void:
 
 ## 灌内容：左页原稿（假本，无标记）/ 右页原稿（真本，带 {{}} 标记）。
 ## 标题不传就沿用上一次的（默认「假本 · 誊清」「真本 · 原稿」）。
+## **右页原文给了空串 ⇒ 进单页模式**（那一代柜上没有原稿可对照，见文件头注）。
 func show_pair(fake_raw: String, raw_raw: String,
 		left_title: String = "", right_title: String = "") -> void:
 	_fake_raw = fake_raw
 	_raw_raw = raw_raw
+	_single = raw_raw.strip_edges() == ""
 	if left_title != "":
 		_left_title = left_title
 	if right_title != "":
@@ -124,7 +136,22 @@ func show_pair(fake_raw: String, raw_raw: String,
 	if left_page == null:
 		return
 	left_page.set_page(_left_title, false, DiaryMarkup.parse(_fake_raw, false))
-	right_page.set_page(_right_title, true, DiaryMarkup.parse(_raw_raw, true))
+	if _single:
+		# 空白页：不灌任何段（DiaryPage 自己会吐一张「1 / 1」的空纸）
+		right_page.set_page(_right_title, true, [])
+	else:
+		right_page.set_page(_right_title, true, DiaryMarkup.parse(_raw_raw, true))
+
+
+## 界面上摊开的纸张数：单页 1（只有假本），双本 2。
+## ⚠️ 别和 `DiaryPage.page_count()`（一叠纸翻几页）混用：那是纸内的分页数。
+func page_count() -> int:
+	return 1 if _single else 2
+
+
+## 当前是不是单页模式（接线方 / 测试只读，别自己再算一遍）。
+func is_single() -> bool:
+	return _single
 
 
 func is_open() -> bool:
@@ -161,11 +188,94 @@ func toggle() -> void:
 		open_view()
 
 
+## 翻开脚下那本书。世界数据（时间轴）由调用方给：正常游戏是 `main.gd` 的 tl，
+## 单测给 Timeline 或替身 —— 本文件不自己去摸世界。
+##
+## 这是「书 id → 内容」的唯一分流点（F2）：热点里的 `"diary"` 值交给
+## `DiaryTexts.book()`，认不出的 id 一律不开（返回 false，调用方接着走检视）。
+## 判定顺序与 `main.gd` 的 E 键优先级一致：旁听优先 → 书 → 检视。
+func try_open_at(tl) -> bool:
+	if open or tl == null:
+		return false
+	var book_id := _book_id_at(tl)
+	if book_id == "":
+		return false
+	var pair := DiaryTexts.book(book_id)
+	if pair.is_empty():
+		return false
+	# 旁听范围内的 E 归旁听（`main.gd:279` 同一条优先级），别把书抢开
+	var main := get_parent()
+	if main != null:
+		var heard = main.get("hearsay")
+		if heard != null and (bool(heard.call("is_open")) or bool(heard.call("wants_interact"))):
+			return false
+	var f = tl.current()
+	show_pair(String(pair.fake), String(pair.raw),
+		String(pair.left_title), String(pair.right_title))
+	# 「获取的时候复刻一份」：翻开这一刻就入档（同一年代只入一次，收的是看得见的那本）
+	collect_copy(int(f.year))
+	open_view()
+	_play_toggle()
+	return true
+
+
+## 脚下那一格如果是书，返回它的 book id；不是就返回空串。
+func _book_id_at(tl) -> String:
+	if tl == null:
+		return ""
+	var f = tl.current()
+	if f == null:
+		return ""
+	var h: Dictionary = f.hotspot_at(tl.char_pos)
+	return String(h.get("diary", ""))
+
+
+## 翻书音效。`main.gd` 那边是 `Aud.play("ui_toggle")`；这里**不写 autoload 全局名**
+## （`-s` 单测 preload 本文件时 autoload 还没注册，会编译不过，见 `timeline.gd:41-44`
+## 与 `hearsay.gd` 的同款注），按节点路径找，找不到就静默。
+func _play_toggle() -> void:
+	var aud := get_node_or_null("/root/Aud")
+	if aud != null and aud.has_method("play"):
+		aud.call("play", "ui_toggle")
+
+
+## 关闭态按 E：翻开脚下那本书。
+##
+## 为什么这条路在视图里：`scripts/main.gd:169` 的门禁写死 `!= "mill" → return false`，
+## 而 F2 把 A1/A2 的数据改成了 `"mill_fake"`（那两帧柜上只有假本）——main.gd 不在
+## 本次白名单里，所以非 "mill" 的书由这里兜底打开。**"mill" 仍旧走 main.gd 原路**
+## （不在这里重复一份），这样 A3 的行为一个字都没变。
+## 输入事件先于 _process 分发：书在这里打开后，main.gd 的 _process 会看到
+## `diary.is_open()` 而在停世界那一条提前 return，所以不会「开了又被 _do_inspect 顶掉」。
+func _try_open_from_world(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var k := event as InputEventKey
+	if not k.pressed or k.echo:
+		return
+	var code := k.keycode if k.keycode != 0 else k.physical_keycode
+	if code != KEY_E:
+		return
+	var main := get_parent()
+	if main == null:
+		return
+	var tl = main.get("tl")
+	if tl == null:
+		return
+	var book_id := _book_id_at(tl)
+	if book_id == "" or book_id == "mill":
+		return
+	if try_open_at(tl):
+		get_viewport().set_input_as_handled()
+
+
 ## 把这本书按证物入档（"复刻一份在背包里"）：返回 EvidenceStore.RESULT_*。
 ## 档案里是一张「书」卡；正文不进档案（档案是清单 + 摘要），全文仍只在 DiaryTexts 里。
 ## 举证环节（对质时把书呈上）还没做，等那条线自己按 key 取这本书。
+## ⚠️ F2：只收**当前看得见的那本** —— 单页模式收假本的摘要，双本模式收两本对照的摘要。
+##    key 都是「《水簿》」（同一件物件），所以档案里始终只有一张卡，按年代追加观察。
 func collect_copy(year: int) -> int:
-	var e := DiaryTexts.mill_evidence(year)
+	var e := DiaryTexts.mill_fake_evidence(year) if _single else DiaryTexts.mill_evidence(year)
 	var res := EvidenceStore.try_collect(String(e.key), String(e.name),
 		String(e.source), String(e.text), int(e.year))
 	if res != EvidenceStore.RESULT_DUPLICATE:
@@ -178,11 +288,13 @@ func collect_copy(year: int) -> int:
 # ---- 翻页 ----------------------------------------------------------------
 
 ## 两本一起翻（对照阅读：左页看到的和右页永远是同一处上下文）。
+## 单页模式右页只有一页空白，**不跟着翻**（否则会翻到「2 / 1」这种鬼页）。
 func turn(delta: int) -> void:
 	if delta == 0:
 		return
 	left_page.goto_page(int(left_page.page_index()) + delta)
-	right_page.goto_page(int(right_page.page_index()) + delta)
+	if not _single:
+		right_page.goto_page(int(right_page.page_index()) + delta)
 	queue_redraw()
 
 
@@ -194,6 +306,8 @@ func page_text() -> String:
 
 func _input(event: InputEvent) -> void:
 	if not open:
+		# 关着的时候只认「按 E 翻开脚下那本书」（见 _try_open_from_world），别的键一概不碰
+		_try_open_from_world(event)
 		return
 
 	if event is InputEventMouseButton:
