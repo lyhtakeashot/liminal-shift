@@ -10,17 +10,46 @@ extends Node2D
 ##     offset 被 clamp 到 (0,0)，镜头锁死 —— 现有 640×360 灰盒行为不变。
 ##   - 空间轴：把玩家放在屏幕中心，offset 限制在 [0, world_size - viewport]，
 ##     所以地图边缘不会露出空白。
+##   - **字幕带约束（2026-11-27 R1a）**：底部字幕框会盖住站在地图最南沿的玩家，
+##     所以 offset.y 还有一条由「玩家不能在字幕带里」决定的下界，**优先级高于
+##     「相机不超出地图」**——相机允许滑出地图南沿，露出的那条由本节点自己
+##     用地图底色 + 地面瓦片续上（见 _draw / _sync_backdrop），不会出现黑边。
 ##   - 时间轴：进入那一刻冻结 offset，推帧时镜头完全不动（HANDOFF §2.4）。
 ##   - 像素对齐（floor）防止亚像素采样让像素画闪烁。
 
 const VIEWPORT := Vector2(1280, 720)
 const FOLLOW := 9.0          # 跟随平滑速度，越大越紧跟；0.13s 内基本到位
 
+const AssetDraw = preload("res://scripts/asset_draw.gd")
+
+## 玩家身体框（与 player.gd / world_view.gd 同源）：精灵一帧 32×64、脚底对齐
+## position.y + RADIUS(14) ⇒ 身体下沿 = 角色中心 y + 14、上沿 = y - 50。
+const FOOT_Y := 14.0
+
+## 字幕带上沿（屏幕 y，1280×720）。
+## hud.gd:_draw_hotspot() 的检视文字框：y = size.y - 34*UI - h，
+##   h = pad*2 + line_h*(1 + 行数)，pad = 8*UI、line_h = 13*UI、UI = 2
+##   ⇒ y = 720 - 68 - (58 + 26*行数) ⇒ 1 行 568 / 2 行 542 / 3 行 516 / 4 行 490。
+## 现有全部 54 条检视文字（含 clue 家具自动生成的）按 1280 宽折行后的分布是
+## 1 行 ×47 / 2 行 ×6 / 3 行 ×1（a5「文件柜」）⇒ 最坏上沿 516。
+## ⚠️ 以后若检视文字变长（折行 ≥ 4），_mdtest/camera_band_check.gd 的
+##    C1_BAND_CONST_NOT_OPTIMISTIC 会红；届时把 516 改小 —— 它是「最坏情况」
+##    的实测快照，不是拍脑袋的距离。
+const BAND_TOP := 516.0
+## 再留 4px 余量：脚底最高只能到 512（任务书 §5 C1 的 -4px）。
+const SAFE_BOTTOM := BAND_TOP - 4.0
+
 var world_size := Vector2(1280, 720)
 var offset := Vector2.ZERO          # 当前镜头偏移（世界坐标）
 var frozen_offset := Vector2.ZERO   # 进入时间轴时冻结的视野
 var time_mode := false
 var target_pos := Vector2.ZERO      # 玩家世界坐标
+
+# ── 露边补画（相机滑出地图南沿时用）────────────────────────────
+var _bg_col := Color(0.16, 0.15, 0.12)
+var _bg_tex: Texture2D = null
+var _bg_mod := Color(1, 1, 1)
+var _bg_key := ""
 
 
 func setup_viewport(ws: Vector2) -> void:
@@ -49,13 +78,25 @@ func _process(delta: float) -> void:
 	var t := clampf(delta * FOLLOW, 0.0, 1.0)
 	offset = offset.lerp(target, t)
 	_clamp_offset()
+	_sync_backdrop()
 	_apply()
 
 
+## 世界边界夹取 + 字幕带下界。两件事的优先级：**玩家别进字幕带** > **相机不出地图**。
+## 脚底屏幕 y = target_pos.y + FOOT_Y - offset.y，要求 ≤ SAFE_BOTTOM
+##   ⇒ offset.y ≥ target_pos.y + FOOT_Y - SAFE_BOTTOM。
+## 世界不够高、卡到南沿也满足不了时，宁可让相机滑出南沿（露边由 _draw 续底色）。
 func _clamp(v: Vector2) -> Vector2:
-	# 世界比视口小或相等时 max_off = (0,0)，镜头无法移动 → 锁死
 	var max_off := (world_size - VIEWPORT).max(Vector2.ZERO)
-	return v.clamp(Vector2.ZERO, max_off)
+	var c := v.clamp(Vector2.ZERO, max_off)
+	# 退化分支：世界高度 ≤ 视口高度时 max_off.y == 0，整幅地图一屏尽收，镜头本来
+	# 就没有任何合法滑动余地（`_mdtest/camera_check.gd:33-39` 把这行为锁死了）。
+	# 真实关卡的世界恒为 4800×3600（frames.json），永远走下面的正常分支。
+	if max_off.y > 0.0:
+		# 取 ceil：_apply() 用 -offset.floor() 做像素对齐，floor 会把有效偏移吃掉不到 1px，
+		# 不补这一下，脚底会以不到 1px 的量越过安全线。
+		c.y = maxf(c.y, ceilf(target_pos.y + FOOT_Y - SAFE_BOTTOM))
+	return c
 
 
 func _clamp_offset() -> void:
@@ -64,3 +105,51 @@ func _clamp_offset() -> void:
 
 func _apply() -> void:
 	position = -offset.floor()
+
+
+## 露边的底色/瓦片只在「帧 / 时间轴 / 年代色 / 世界尺寸」变化时重算，不每帧重绘。
+## 数据来源是兄弟节点 WorldView 的当前帧（只读，不改它一个字）。
+func _sync_backdrop() -> void:
+	var wv := get_node_or_null("WorldView")
+	var fid := ""
+	var ground := Color(0.16, 0.15, 0.12)
+	var yt := Color(1, 1, 1)
+	if wv != null:
+		var f: Variant = wv.get("frame")
+		if f != null:
+			fid = String(f.get("id"))
+			var g: Variant = f.get("ground")
+			if g is Color:
+				ground = g
+		var y: Variant = wv.get("year_tint")
+		if y is Color:
+			yt = y
+	var key := "%s|%s|%s|%s" % [fid, str(time_mode), str(yt), str(world_size)]
+	if key == _bg_key:
+		return
+	_bg_key = key
+	_bg_tex = AssetDraw.ground_tex(fid) if fid != "" else null
+	_bg_col = _grade_bg(ground, yt) if time_mode else ground
+	_bg_mod = _grade_bg(Color(1, 1, 1), yt) if time_mode else Color(1, 1, 1)
+	queue_redraw()
+
+
+## 与 world_view.gd:_grade() 同式（时间轴去饱和 + 年代染色）。
+## 相机只在画「露边」时用一次，保证露边和地图不是两种色调。
+func _grade_bg(c: Color, yt: Color) -> Color:
+	var l := c.get_luminance()
+	var g := Color(l, l, l, c.a)
+	return g.lerp(Color(l * yt.r, l * yt.g, l * yt.b, c.a), 0.5)
+
+
+## 世界层之下的底：铺满「世界矩形 + 相机可能滑出去的那一段」。
+## 坐标原点取世界原点 (0,0)，与 world_view 的 32px 平铺同相位 ⇒ 接缝看不见。
+## 正常情况下 WorldView 完全盖住它，只有露边时露出来。
+func _draw() -> void:
+	var w := maxf(world_size.x, VIEWPORT.x)
+	# 可见 y 最大到 offset.y + 720；offset.y ≤ world_size.y（见 _clamp 的上界推导），
+	# 所以「世界高 + 一个视口」一定兜得住，尺寸不随镜头变，不用每帧重画。
+	var h := maxf(world_size.y, VIEWPORT.y) + VIEWPORT.y
+	draw_rect(Rect2(-VIEWPORT, Vector2(w, h) + VIEWPORT * 2.0), _bg_col, true)
+	if _bg_tex != null:
+		draw_texture_rect(_bg_tex, Rect2(0, 0, w, h), true, _bg_mod)
