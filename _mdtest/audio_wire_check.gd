@@ -5,6 +5,9 @@ extends SceneTree
 ## H2（docs/PROMPT-hearsay-v2-exec.md §3）改了两处：
 ##   · 旁听改成「按 E 才开腔」，A1-5/6/7 在进半径后显式 `interact()` 一次（旧的不按也响是旧语义）；
 ##   · 新增 **V3**：28 条语音的 `fmt` 必须全部是 1（16bit PCM），不再是 3（QOA 有损）。
+## H3（docs/PROMPT-hearsay-v3-exec.md §7）又改了 A1-5/6/7 的驱动方式：
+##   · 一次只出一句，**不会再自动往下播** → 想看到第 2 行必须显式 `advance()`；
+##   · 正常看完最后一行也收尾（voice_stopped 计 1 次），A1-5 的 stops 期望从 0 改成 1。
 ##
 ## 跑法（headless，无声卡；不要用 `AudioStreamPlayer.playing` 判，headless 下不可靠）：
 ##   godot --headless --path . -s res://_mdtest/audio_wire_check.gd
@@ -197,7 +200,7 @@ func _chk_a1_4(zones: Array) -> void:
 
 
 # ---- A1-5 -----------------------------------------------------------------
-# 进 zone 半径 → 依次 emit (scene, 0..3)，顺序与次数都对。
+# 进 zone 半径 → 一次一句：每次 advance() 才 emit 下一句，顺序与次数都对。
 func _chk_a1_5(z: Dictionary) -> void:
 	if z.is_empty():
 		_fail("A1-5", "找不到 a1_1926 的第一条 zone")
@@ -213,14 +216,20 @@ func _chk_a1_5(z: Dictionary) -> void:
 		h.update(tl)
 	var idle := fa.voice.size()
 	h.interact()                     # H2：按 E 才开腔
-	for i in 240:
-		h.update(tl)
+	# H3：一次一句 —— 不动 advance() 就永远停在第 0 行，所以这里显式推进到底。
+	var steps := 0
+	while h.is_open() and steps < 4000:
+		if h.state_name() == "WAIT":
+			h.advance()
+		else:
+			h.update(tl)
+		steps += 1
 	var want: Array = []
 	for i in VOICE_LINES:
 		want.append([String(z["scene"]), i])
-	_ok(idle == 0 and fa.voice == want and fa.stops == 0,
-		"A1-5 idle_before_E=%d line_started=%s (期望 %s) stops=%d lines_in_zone=%d"
-		% [idle, str(fa.voice), str(want), fa.stops, (z["lines"] as Array).size()])
+	_ok(idle == 0 and fa.voice == want and fa.stops == 1 and not h.is_open(),
+		"A1-5 idle_before_E=%d line_started=%s (期望 %s) stops=%d lines_in_zone=%d steps=%d"
+		% [idle, str(fa.voice), str(want), fa.stops, (z["lines"] as Array).size(), steps])
 	h.free()
 
 
@@ -239,9 +248,13 @@ func _chk_a1_6(z: Dictionary) -> void:
 	tl.char_pos = z["at"]
 	h.update(tl)                     # 进半径：只提示
 	var took := bool(h.interact())   # H2：按 E 才开腔
+	# H3：第 2 行要按一次继续才会出现（不再自动往下播）
 	var guard := 0
 	while fa.voice.size() < 2 and guard < 400:
-		h.update(tl)
+		if h.state_name() == "WAIT":
+			h.advance()
+		else:
+			h.update(tl)
 		guard += 1
 	var at_two := fa.voice.size()
 	# 走出半径（远到任何 zone 的 radius 之外），再空转 20 帧
@@ -269,8 +282,14 @@ func _chk_a1_7(z: Dictionary) -> void:
 	tl.char_pos = z["at"]
 	h.update(tl)                      # 进半径：只提示
 	var took := bool(h.interact())    # H2：按 E 才开腔
-	for i in 30:
-		h.update(tl)
+	# H3：同样要按一次继续才到第 2 行
+	var guard := 0
+	while fa.voice.size() < 2 and guard < 400:
+		if h.state_name() == "WAIT":
+			h.advance()
+		else:
+			h.update(tl)
+		guard += 1
 	var before := fa.voice.size()
 	tl.axis = Timeline.Axis.TIME          # SHIFT 切到时间轴
 	for i in 60:

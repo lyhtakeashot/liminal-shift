@@ -1,561 +1,581 @@
 extends SceneTree
 
-## H1 · 旁听字幕自检（`docs/PROMPT-hearsay-exec.md` §6 的 H1–H6 / H9）。
-## H2（`docs/PROMPT-hearsay-v2-exec.md` §3）改了两处语义，本文件跟着改：
-##   · **H4 → V1**：进半径不再自动开腔，只亮提示；按 E 才 `is_showing()`；
-##     再按 E 停；走出半径闭麦。（旧断言「进半径就 showing」是旧语义，已翻面。）
-##   · **V2 新增**：语音驱动节奏 —— 第 2 行必须等第 1 行配音播完才 `line_started`，
-##     不允许 4 个信号在 1 秒内全发完；外加 12s 强制推进 / 无配音兜底 / 掐断即返回三条。
+## H3 · 旁听字幕门禁（docs/PROMPT-hearsay-v3-exec.md §7 H1–H9）。
 ##
-## 只读数据 + 纯逻辑，不建场景、不依赖窗口：`--headless` 可跑。
-## 台词锚点（H3）**从 `docs/npc.md` §5.5 现场抽**，不是手抄 —— 手抄的锚点抄错了
-## 等于没验；同时再跟 7 个 const 首行比一次（任务书要求「写成 const 锚点」）。
+## 跑法（任务书 §9）：
+##   cmd /c "<godot> --headless --path . -s res://_mdtest/hearsay_check.gd > lab\_out_hear.txt 2>&1"
+## 控制台是 GBK：本文件所有 print 只用英文关键词，中文会变乱码。
+##
+## 结构：
+##   · H1–H3 / H5 / H7 / H8 用假 tl（挂不上树 ⇒ hearay._dt() 固定 0.016，可控、可复现）
+##   · H4 / H6 必须用真 main 实例（要 player、要 Input），所以整份脚本走
+##     call_deferred("_run") → await process_frame（等 Aud 等 autoload 注册）→ load main.tscn
+##   · H9 读六套回归的落盘输出（lab/_h3_*.txt），文件缺失记 WARN 不算 FAIL
 
 const Timeline = preload("res://scripts/timeline.gd")
 const Hearsay = preload("res://scripts/hearsay.gd")
-const EvidenceStore = preload("res://scripts/evidence_store.gd")
 
-const FRAMES_PATH := "res://data/frames.json"
-const NPC_PATH := "res://data/npc.json"
-const NPC_MD := "res://docs/npc.md"
+const AXIS_SPACE := 0
+const AXIS_TIME := 1
 
-## 任务书 §3 的七条（顺序就是「A1×1 / A2×2 / A3×1 / A4×2 / A5×1」）：
-## frame id / who / 圆心 / 半径 / docs/npc.md 里对应的小节标题前缀。
+## 任务书 §3 的每行出字时长（Hearsay.LINE_TIME 的镜像；脚本常量跨脚本读不可靠，这里写死契约值）。
+const LINE_TIME_WANT := 0.28
+
+## 七条旁听 zone（task §7 H1 的样本面）：frame id + 圆心 + 半径。
 const ZONES := [
-	{"frame": "a1_1926", "who": "坝上", "at": [464, 256], "r": 72,
-		"header": "A1 · 1926 · 坝上"},
-	{"frame": "a2_1951", "who": "老井边", "at": [2048, 832], "r": 72,
-		"header": "A2 · 1951 · 老井边"},
-	{"frame": "a2_1951", "who": "田边", "at": [4032, 512], "r": 72,
-		"header": "A2 · 1951 · 田边"},
-	{"frame": "a3_1976", "who": "田边", "at": [4032, 512], "r": 72,
-		"header": "A3 · 1976 · 田边"},
-	{"frame": "a4_2001", "who": "超市工地外", "at": [2816, 1184], "r": 72,
-		"header": "A4 · 2001 · 超市工地外"},
-	{"frame": "a4_2001", "who": "田边", "at": [4040, 512], "r": 72,
-		"header": "A4 · 2001 · 田边"},
-	{"frame": "a5_2026", "who": "路口", "at": [2048, 1664], "r": 96,
-		"header": "A5 · 2026 · 路口"},
+	{"id": "a1_1926", "at": Vector2(464, 256), "r": 72.0},
+	{"id": "a2_1951", "at": Vector2(2048, 832), "r": 72.0},
+	{"id": "a2_1951", "at": Vector2(4032, 512), "r": 72.0},
+	{"id": "a3_1976", "at": Vector2(4032, 512), "r": 72.0},
+	{"id": "a4_2001", "at": Vector2(2816, 1184), "r": 72.0},
+	{"id": "a4_2001", "at": Vector2(4040, 512), "r": 72.0},
+	{"id": "a5_2026", "at": Vector2(2048, 1664), "r": 96.0},
 ]
 
-## H3 的 const 首行锚点（逐字抄 docs/npc.md §5.5 每段的第一句）。
-const ANCHOR_FIRST := [
-	"甲：沈家赔了三十块洋钿。",
-	"甲：民国十五年那场大水，你还记得？",
-	"甲：西头两户为地界打起来了。",
-	"甲：老辈子的事，谁还记得。",
-	"甲：这地基底下好像有东西。",
-	"甲：邻村为水渠打人那事，你还记得？",
-	"甲：这路口老塌。",
+## 六套回归的落盘输出（H9 只读文件，不在这里重复跑）。
+const SUITES := [
+	{"name": "npc", "path": "res://lab/_h3_npc.txt", "done": "NPC_CHECK_DONE fails=0"},
+	{"name": "sort", "path": "res://lab/_h3_sort.txt", "done": "SORT_CHECK_DONE fails=0"},
+	{"name": "asset_draw", "path": "res://lab/_h3_asset.txt", "done": "ASSET_DRAW_CHECK_DONE fails=0"},
+	{"name": "phasing", "path": "res://lab/_h3_phasing.txt", "done": "PHASING_CHECK_DONE fails=0"},
+	{"name": "scene_bake", "path": "res://lab/_h3_bake.txt", "done": "SCENE_BAKE_CHECK_DONE fails=0"},
 ]
 
-## H9：zone 圆心与「该帧两个 NPC 中点」的允许偏差（任务书 §6）。
-const H9_TOL := 8.0
-## H9 唯一例外：a4_2001 的田边那条现场没有 NPC（任务书 §3 的说明）。
-const H9_EXCEPTION := {"frame": "a4_2001", "who": "田边"}
+const GREYBOX_OUT := "res://lab/_h3_greybox.txt"
 
 var fails := 0
 var warns := 0
-var _frame_ids: Array = []
-var _hearsay: Dictionary = {}      # frame id -> Array[Dictionary]
 
 
-## —— V2 用的替身（duck typing，不碰 autoload）——
-## 假帧：hearsay 只读 `id`。
+# ---- 替身 -----------------------------------------------------------------
+
 class FakeFrame:
-	var id := ""
+	var id: String = ""
+
+	func _init(fid: String = "") -> void:
+		id = fid
 
 
-## 假时间轴：hearsay 只读 axis / char_pos / current().id。
-## 不依赖 Timeline：`_dt()` 在没进树时恒为 0.016，所以帧数 = 秒数 / 0.016，
-## 「4 秒配音」= 250 帧，断言可以直接用帧号差值写。
 class FakeTl:
-	var axis := 0
-	var char_pos := Vector2.ZERO
-	var frame_id := ""
+	var axis: int = 0
+	var char_pos: Vector2 = Vector2.ZERO
+	var frame_id: String = ""
+
+	func _init(a: int, p: Vector2, fid: String) -> void:
+		axis = a
+		char_pos = p
+		frame_id = fid
 
 	func current() -> FakeFrame:
-		var f := FakeFrame.new()
-		f.id = frame_id
-		return f
+		return FakeFrame.new(frame_id)
 
 
-## 假配音探针：armed 之后每被问一次消耗一步（0.016s），耗尽就返回 false。
-## 真实 `Aud.is_voice_playing()` 用播放器状态；这里只要能「活 4 秒」。
+## 按帧推进的假配音：arm(2.0) = 2 秒 = 125 次 playing() 调用（每次 0.016）。
 class FakeVoice:
 	var left := 0.0
-	var calls := 0
 
 	func arm(sec: float) -> void:
 		left = sec
 
 	func playing() -> bool:
-		calls += 1
-		if left <= 0.0:
-			return false
-		left = maxf(0.0, left - 0.016)
+		left -= 0.016
 		return left > 0.0
 
 
-func _init() -> void:
-	var raw := _read_json(FRAMES_PATH)
-	if raw.is_empty():
-		print("FAIL 读不到 %s" % FRAMES_PATH)
-		quit(1)
+## 信号记录器：line_started / voice_stopped 都记，可选顺手给假配音上发条。
+class Wire:
+	var voice: Array = []      # [[scene, line], ...]
+	var lines: Array = []      # [line, ...]
+	var stops := 0
+	var fv = null              # FakeVoice（H5 用）
+
+	func _on_line(scene: String, line: int) -> void:
+		voice.append([scene, line])
+		lines.append(line)
+		if fv != null:
+			fv.arm(2.0)
+
+	func _on_stop() -> void:
+		stops += 1
+
+
+## 假 Main：hearsay._world_paused() 找 parent 的 `hud`，这里给一个可隐的 Control。
+class StubHost extends Control:
+	var hud: Control = null
+
+
+# ---- 杂项 -----------------------------------------------------------------
+
+func _ok(cond: bool, msg: String) -> bool:
+	if cond:
+		print("  PASS " + msg)
+	else:
+		fails += 1
+		print("  FAIL " + msg)
+	return cond
+
+
+func _info(msg: String) -> void:
+	print("  .. " + msg)
+
+
+## 造一对「假 tl + 真 hearsay + 记录器」。zi = ZONES 下标。
+## with_voice=true 时注入按帧推进的假配音探针（H5）。
+func _rig(zi: int, with_voice: bool = false) -> Array:
+	var z: Dictionary = ZONES[zi]
+	var h := Hearsay.new()
+	var tl := FakeTl.new(AXIS_SPACE, z["at"], z["id"])
+	var w := Wire.new()
+	if with_voice:
+		var fv := FakeVoice.new()
+		w.fv = fv
+		h.set_voice_probe(Callable(fv, "playing"))
+	h.line_started.connect(w._on_line)
+	h.voice_stopped.connect(w._on_stop)
+	return [h, tl, w]
+
+
+## 抽一下常用字段（避免到处写 get）。
+func _line_i(h) -> int:
+	return int(h.get("_line_i"))
+
+
+func _cool(h) -> float:
+	return float(h.get("_cool"))
+
+
+# ---- H1 ------------------------------------------------------------------
+
+## 进半径只亮提示，不自动开腔（0 条 line_started / 不进入 LINE）。
+func _h1() -> void:
+	print("H1 enter radius -> PROMPT only, no auto start")
+	var bad := 0
+	for i in ZONES.size():
+		var r := _rig(i)
+		var h = r[0]
+		var tl = r[1]
+		var w = r[2]
+		for k in 200:
+			h.update(tl)
+		var okz: bool = h.state_name() == "PROMPT" and not h.is_open() \
+			and w.voice.size() == 0 and w.stops == 0
+		if not okz:
+			bad += 1
+		_info("%s @%s state=%s open=%s line_started=%d" %
+			[ZONES[i]["id"], str(ZONES[i]["at"]), h.state_name(),
+			str(h.is_open()), w.voice.size()])
+	_ok(bad == 0, "7/7 zones PROMPT, 0 line_started (bad=%d)" % bad)
+
+
+# ---- H2 ------------------------------------------------------------------
+
+## 一次只画一行：数据里 4 句，画面上永远 1 行；框高 = PAD_Y*2 + LINE_H = 52。
+func _h2() -> void:
+	print("H2 one line at a time")
+	var bad := 0
+	for i in ZONES.size():
+		var r := _rig(i)
+		var h = r[0]
+		var tl = r[1]
+		for k in 3:
+			h.update(tl)
+		var consumed: bool = h.interact()
+		var n: int = (h.get("_lines") as Array).size()
+		var drawn_line: int = h.drawn_line_count()
+		var box_h: float = h.line_box_height()
+		# 跑到本行说完（无配音 ⇒ 0.28s 后进 WAIT），确认 WAIT 下仍然只画 1 行
+		for k in 300:
+			h.update(tl)
+		var wait_state: String = h.state_name()
+		var drawn_wait: int = h.drawn_line_count()
+		var okz: bool = consumed and n == 4 and drawn_line == 1 \
+			and drawn_wait == 1 and wait_state == "WAIT" and is_equal_approx(box_h, 52.0)
+		if not okz:
+			bad += 1
+		_info("%s lines=%d drawn=%d wait=%s drawn_wait=%d box_h=%.1f" %
+			[ZONES[i]["id"], n, drawn_line, wait_state, drawn_wait, box_h])
+	_ok(bad == 0, "7/7 zones: data 4 lines, drawn 1, box_h 52 (bad=%d)" % bad)
+
+
+# ---- H3 ------------------------------------------------------------------
+
+## advance() 的语义：LINE = 跳过本行进 WAIT；WAIT = 进下一行 / 收尾。
+func _h3() -> void:
+	print("H3 advance() semantics")
+	var r := _rig(0)
+	var h = r[0]
+	var tl = r[1]
+	var w = r[2]
+	h.update(tl)
+	h.interact()
+	_ok(h.state_name() == "LINE" and _line_i(h) == 0 and w.voice.size() == 1,
+		"after E: LINE(0), line_started=1")
+	var r1: bool = h.advance()
+	_ok(r1 and h.state_name() == "WAIT" and _line_i(h) == 0 and w.stops == 1,
+		"advance in LINE(0) -> WAIT(0), voice_stopped=1")
+	var t1: float = float(h.get("_line_t"))
+	_ok(t1 >= LINE_TIME_WANT,
+		"skipped line is fully typed at once (line_t=%.3f >= %.2f)" % [t1, LINE_TIME_WANT])
+	var r2: bool = h.advance()
+	_ok(r2 and h.state_name() == "LINE" and _line_i(h) == 1 and w.voice.size() == 2,
+		"advance in WAIT(0) -> LINE(1), line_started 2nd")
+	_ok(w.lines == [0, 1], "line_started sequence = %s" % str(w.lines))
+	h.advance()
+	_ok(h.state_name() == "WAIT" and _line_i(h) == 1 and w.stops == 2,
+		"advance in LINE(1) -> WAIT(1), voice_stopped=2")
+
+
+# ---- H4 ------------------------------------------------------------------
+
+## 空格与左键等价：同一条判据函数、两条路径，推进后的 state/_line_i 完全一致。
+func _h4(main: Node) -> void:
+	print("H4 space == left click")
+	var p_space: bool = bool(main.hearsay_continue_pressed(true, false, false))
+	var p_click: bool = bool(main.hearsay_continue_pressed(false, true, false))
+	var p_held: bool = bool(main.hearsay_continue_pressed(false, true, true))
+	var p_idle: bool = bool(main.hearsay_continue_pressed(false, false, false))
+	_ok(p_space and p_click and not p_held and not p_idle,
+		"predicate: space=true click_edge=true held=false idle=false")
+
+	var ra := _rig(0)
+	var ha = ra[0]
+	var ta = ra[1]
+	var rb := _rig(0)
+	var hb = rb[0]
+	var tb = rb[1]
+	ha.update(ta)
+	ha.interact()
+	hb.update(tb)
+	hb.interact()
+	# 路径 A 只走空格，路径 B 只走左键，同一步数、同一个判据函数
+	if p_space:
+		ha.advance()
+	if p_click:
+		hb.advance()
+	var same1: bool = ha.state_name() == hb.state_name() and ha.state_name() == "WAIT" \
+		and _line_i(ha) == _line_i(hb) and ha.drawn_line_count() == hb.drawn_line_count()
+	_info("step1 space: %s/%d  click: %s/%d" %
+		[ha.state_name(), _line_i(ha), hb.state_name(), _line_i(hb)])
+	_ok(same1, "step1 (LINE->WAIT): identical state/i/drawn")
+
+	if p_space:
+		ha.advance()
+	if p_click:
+		hb.advance()
+	var same2: bool = ha.state_name() == hb.state_name() and ha.state_name() == "LINE" \
+		and _line_i(ha) == _line_i(hb) and _line_i(ha) == 1 \
+		and is_equal_approx(float(ha.get("_line_t")), float(hb.get("_line_t")))
+	_info("step2 space: %s/%d  click: %s/%d" %
+		[ha.state_name(), _line_i(ha), hb.state_name(), _line_i(hb)])
+	_ok(same2, "step2 (WAIT->LINE 1): identical state/i/line_t")
+
+
+# ---- H5 ------------------------------------------------------------------
+
+## 语音与字幕一一对应：i 序列 0,1,2,3，且下一行只在上一句配音播完后才出现（不重叠）。
+func _h5() -> void:
+	print("H5 voice <-> line, no overlap")
+	var r := _rig(0, true)
+	var h = r[0]
+	var tl = r[1]
+	var w = r[2]
+	for k in 3:
+		h.update(tl)
+	h.interact()
+	var stamps: Array = []     # 每句开腔时的 tick
+	var seq: Array = []
+	var seen := 0
+	var ticks := 0
+	while h.is_open() and ticks < 4000:
+		while w.voice.size() > seen:
+			stamps.append(ticks)
+			seq.append(int(w.voice[seen][1]))
+			seen += 1
+		if h.state_name() == "WAIT":
+			h.advance()
+		else:
+			h.update(tl)
+		ticks += 1
+	# 收尾时可能最后一拍才 emit
+	while w.voice.size() > seen:
+		stamps.append(ticks)
+		seq.append(int(w.voice[seen][1]))
+		seen += 1
+	var deltas: Array = []
+	for k in range(1, stamps.size()):
+		deltas.append(int(stamps[k]) - int(stamps[k - 1]))
+	var min_d := 999999
+	for d in deltas:
+		min_d = min(min_d, int(d))
+	_info("seq=%s ticks=%s deltas=%s stops=%d closed=%s" %
+		[str(seq), str(stamps), str(deltas), w.stops, str(not h.is_open())])
+	_ok(seq == [0, 1, 2, 3], "line_started i sequence = 0,1,2,3")
+	_ok(deltas.size() == 3 and min_d >= 100,
+		"each next line waits for previous voice (min delta=%d frames >= 100)" % min_d)
+	_ok(not h.is_open() and h.state_name() == "IDLE", "closed at the end (IDLE)")
+	_ok(w.stops >= 1, "voice_stopped fired (%d)" % w.stops)
+
+
+# ---- H6 ------------------------------------------------------------------
+
+## 播放期间移动输入被丢弃：60 帧 WASD → player.position 位移 0；关掉后同一帧就放行。
+func _h6(main: Node) -> void:
+	print("H6 movement locked while playing")
+	var tl = main.get("tl")
+	var h = main.get("hearsay")
+	var player = main.get("player")
+	if tl == null or h == null or player == null:
+		_ok(false, "main scene missing tl/hearsay/player")
 		return
-	_frame_ids = []
-	for fr in raw.get("frames", []):
-		_frame_ids.append(String((fr as Dictionary).get("id", "")))
-		_hearsay[_frame_ids[-1]] = (fr as Dictionary).get("hearsay", [])
+	# 不切帧（切帧会牵动 world_view/刷新），直接用「当前这一帧自带的第一个 zone」。
+	var zid := String(tl.current().id)
+	var zones: Array = (h.get("_zones") as Dictionary).get(zid, [])
+	if zones.is_empty():
+		_ok(false, "frame %s has no hearsay zone" % zid)
+		return
+	var at: Vector2 = zones[0]["at"]
+	tl.char_pos = at
+	player.position = tl.char_pos
+	await _frames(4)
+	_info("entered: state=%s open=%s pos=%s" % [h.state_name(), str(h.is_open()), str(player.position)])
+	var started: bool = h.interact()
+	var p0: Vector2 = player.position
+	Input.action_press("move_left")
+	Input.action_press("move_up")
+	Input.action_press("move_right")
+	Input.action_press("move_down")
+	var open_frames := 0
+	for k in 60:
+		await process_frame
+		if h.is_open():
+			open_frames += 1
+	var p1: Vector2 = player.position
+	Input.action_release("move_left")
+	Input.action_release("move_up")
+	Input.action_release("move_right")
+	Input.action_release("move_down")
+	_info("started=%s p0=%s p1=%s open_frames=%d walking=%s" %
+		[str(started), str(p0), str(p1), open_frames, str(player.walking)])
+	_ok(started and p0 == p1, "60 frames of WASD during playback: displacement = 0")
+	_ok(open_frames >= 50, "hearsay stayed open for the whole window (%d/60)" % open_frames)
+	# 关掉后：同一帧的移动输入不被吞（player.walking 由 _process_space 置位）
+	h.close()
+	Input.action_press("move_right")
+	var p2: Vector2 = player.position
+	await _frames(4)
+	var p3: Vector2 = player.position
+	var walking: bool = bool(player.walking)
+	Input.action_release("move_right")
+	_info("after close: walking=%s moved=%.2fpx" % [str(walking), p2.distance_to(p3)])
+	_ok(walking or p2 != p3, "movement input reaches player right after close")
+
+
+func _frames(n: int) -> void:
+	for k in n:
+		await process_frame
+
+
+# ---- H7 ------------------------------------------------------------------
+
+## 最后一行 WAIT 再 advance → 关闭；正常看完不计冷却（_cool == 0）。
+func _h7() -> void:
+	print("H7 last line advance -> closed, no cooldown")
+	var r := _rig(0)
+	var h = r[0]
+	var tl = r[1]
+	var w = r[2]
+	h.update(tl)
+	h.interact()
+	var guard := 0
+	var last_ret := false
+	while h.is_open() and guard < 4000:
+		if h.state_name() == "WAIT":
+			last_ret = h.advance()
+		else:
+			h.update(tl)
+		guard += 1
+	_info("state=%s open=%s line_i=%d cool=%.3f stops=%d last_ret=%s" %
+		[h.state_name(), str(h.is_open()), _line_i(h), _cool(h), w.stops, str(last_ret)])
+	_ok(not h.is_open() and h.state_name() == "IDLE", "closed after last WAIT")
+	_ok(last_ret, "advance() returned true on the closing step")
+	_ok(is_zero_approx(_cool(h)), "normal finish does not arm cooldown (cool=%.3f)" % _cool(h))
+	_ok(w.lines == [0, 1, 2, 3] and w.stops >= 1,
+		"4 lines started, voice_stopped fired (%d)" % w.stops)
+
+
+# ---- H8 ------------------------------------------------------------------
+
+## 走出半径 / 切轴 / 世界停 → 立刻关闭，且 voice_stopped 已经发生。
+func _h8() -> void:
+	print("H8 walk out / axis switch / world paused -> close immediately")
+
+	# (a) 走出半径
+	var ra := _rig(0)
+	var ha = ra[0]
+	var ta = ra[1]
+	var wa = ra[2]
+	ha.update(ta)
+	ha.interact()
+	ha.update(ta)
+	ta.char_pos = ZONES[0]["at"] + Vector2(0, 900)
+	ha.update(ta)
+	_info("(a) state=%s open=%s stops=%d cool=%.2f" %
+		[ha.state_name(), str(ha.is_open()), wa.stops, _cool(ha)])
+	_ok(not ha.is_open() and ha.state_name() == "IDLE" and wa.stops == 1,
+		"(a) walk out of radius -> closed + voice_stopped=1")
+
+	# (b) 切到时间轴
+	var rb := _rig(0)
+	var hb = rb[0]
+	var tb = rb[1]
+	var wb = rb[2]
+	hb.update(tb)
+	hb.interact()
+	tb.axis = AXIS_TIME
+	hb.update(tb)
+	_info("(b) state=%s open=%s stops=%d" % [hb.state_name(), str(hb.is_open()), wb.stops])
+	_ok(not hb.is_open() and hb.state_name() == "IDLE" and wb.stops == 1,
+		"(b) axis -> TIME -> closed + voice_stopped=1")
+
+	# (c) 世界停（hud 藏起来 = 档案/书本/归档表开着）
+	var host := StubHost.new()
+	host.name = "H8Host"
+	root.add_child(host)
+	var hud := Control.new()
+	host.add_child(hud)
+	host.hud = hud
+	hud.visible = true
+	var hc := Hearsay.new()
+	host.add_child(hc)
+	var tc := FakeTl.new(AXIS_SPACE, ZONES[0]["at"], ZONES[0]["id"])
+	var wc := Wire.new()
+	hc.line_started.connect(wc._on_line)
+	hc.voice_stopped.connect(wc._on_stop)
+	hc.update(tc)
+	hc.interact()
+	var open_before: bool = hc.is_open()
+	hud.visible = false
+	hc.update(tc)
+	_info("(c) open_before=%s state=%s open=%s stops=%d" %
+		[str(open_before), hc.state_name(), str(hc.is_open()), wc.stops])
+	_ok(open_before and not hc.is_open() and hc.state_name() == "IDLE" and wc.stops == 1,
+		"(c) world paused -> closed + voice_stopped=1")
+	host.queue_free()
+
+
+# ---- H9 ------------------------------------------------------------------
+
+## 六套回归全绿 + greybox 逐位不变（读各套件的落盘输出）。
+func _h9() -> void:
+	print("H9 regressions")
+	for s in SUITES:
+		var txt := _read(s["path"])
+		if txt == "":
+			warns += 1
+			print("  WARN suite %s: output missing (%s)" % [s["name"], s["path"]])
+			continue
+		_ok(txt.find(String(s["done"])) >= 0, "suite %s: %s" % [s["name"], s["done"]])
+
+	var g := _read(GREYBOX_OUT)
+	if g == "":
+		warns += 1
+		print("  WARN greybox output missing (%s)" % GREYBOX_OUT)
+		return
+	_ok(_val_int(g, "\"standable\": ") == 15101,
+		"greybox standable = %d (want 15101)" % _val_int(g, "\"standable\": "))
+	_ok(_val_int(g, "\"to_a5\": ") == 13613,
+		"greybox to_a5 = %d (want 13613)" % _val_int(g, "\"to_a5\": "))
+	_ok(_nospace(_val_list(g, "\"blocked_at_step\": ")) == "[145,155,793,395]",
+		"greybox blocked_at_step = %s (want [145,155,793,395])" %
+		_nospace(_val_list(g, "\"blocked_at_step\": ")))
+	var want_solids := ["solids=238 hotspots=10", "solids=299 hotspots=11",
+		"solids=379 hotspots=13", "solids=649 hotspots=12", "solids=834 hotspots=8"]
+	var bad := 0
+	for w in want_solids:
+		if g.find(String(w)) < 0:
+			bad += 1
+			print("  .. missing greybox line: %s" % w)
+	_ok(bad == 0, "greybox solids/hotspots per frame unchanged (bad=%d)" % bad)
+	_ok(g.find("REACH_OK=true") >= 0, "greybox REACH_OK=true")
+	_ok(g.find("UNEXPLAINED_BLOCKS=0") >= 0, "greybox UNEXPLAINED_BLOCKS=0")
+
+
+func _read(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	var t := f.get_as_text()
+	f.close()
+	return t
+
+
+func _val_int(txt: String, key: String) -> int:
+	var i := txt.find(key)
+	if i < 0:
+		return -999999
+	var j := i + key.length()
+	while j < txt.length() and txt.substr(j, 1) == " ":
+		j += 1
+	var s := ""
+	while j < txt.length():
+		var ch := txt.substr(j, 1)
+		if ch < "0" or ch > "9":
+			break
+		s += ch
+		j += 1
+	if s == "":
+		return -999999
+	return int(s)
+
+
+func _val_list(txt: String, key: String) -> String:
+	var i := txt.find(key)
+	if i < 0:
+		return ""
+	var j := i + key.length()
+	var e := txt.find("]", j)
+	if e < 0:
+		return ""
+	return txt.substr(j, e - j + 1)
+
+
+func _nospace(s: String) -> String:
+	return s.replace(" ", "")
+
+
+# ---- 主流程 ---------------------------------------------------------------
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	# autoload（Aud 等）要等脚本编译完成后才注册；先让一帧过去再 load main.tscn。
+	await process_frame
+	await process_frame
 
 	_h1()
 	_h2()
 	_h3()
-	_h4()
+	_h7()
+	_h8()
+
+	var ps = load("res://scenes/main.tscn")
+	if ps == null:
+		_ok(false, "main.tscn load failed")
+	else:
+		var main = ps.instantiate()
+		root.add_child(main)
+		await _frames(6)
+		_h4(main)
+		await _h6(main)
+		main.queue_free()
+		await _frames(2)
+
 	_h5()
-	_h6()
 	_h9()
-	_x_cooldown()
-	_v2_voice_paced()
 
 	print("HEARSAY_CHECK_DONE fails=%d warns=%d" % [fails, warns])
 	quit(0 if fails == 0 else 1)
-
-
-func _ok(cond: bool, msg: String) -> void:
-	if cond:
-		print("  OK   %s" % msg)
-	else:
-		fails += 1
-		print("  FAIL %s" % msg)
-
-
-# --- H1 -------------------------------------------------------------------
-func _h1() -> void:
-	print("H1 七条全部就位（A1×1 / A2×2 / A3×1 / A4×2 / A5×1，每帧 hearsay 是数组）")
-	var want := {"a1_1926": 1, "a2_1951": 2, "a3_1976": 1, "a4_2001": 2, "a5_2026": 1}
-	var total := 0
-	for fid in _frame_ids:
-		var arr = _hearsay.get(fid)
-		var n: int = (arr as Array).size() if arr is Array else -1
-		total += maxi(n, 0)
-		_ok(arr is Array and n == int(want.get(fid, -1)),
-			"FRAME %s hearsay=%d（期望 %d）" % [fid, n, int(want.get(fid, -1))])
-	_ok(total == 7, "合计 7 条（实际 %d）" % total)
-
-
-# --- H2 -------------------------------------------------------------------
-func _h2() -> void:
-	print("H2 每条 3–4 行、每行 ≤ 24 字")
-	var bad := 0
-	for z in _all_zones():
-		var lines: Array = z["lines"]
-		if lines.size() < 3 or lines.size() > 4:
-			bad += 1
-			_ok(false, "%s/%s 行数 %d" % [z["frame"], z["who"], lines.size()])
-		for ln in lines:
-			var n := String(ln).length()
-			if n > 24:
-				bad += 1
-				_ok(false, "%s/%s 行超 24 字（%d）：%s" % [z["frame"], z["who"], n, ln])
-	_ok(bad == 0, "7 条全部 3–4 行且每行 ≤24 字（越界 %d 处）" % bad)
-
-
-# --- H3 -------------------------------------------------------------------
-func _h3() -> void:
-	print("H3 逐字锚点：7 条首行 == docs/npc.md §5.5")
-	var doc := _doc_blocks()
-	_ok(doc.size() == 7, "docs/npc.md 抽出 7 段旁听（实际 %d）" % doc.size())
-	for i in ZONES.size():
-		var z := _zone_dict(i)
-		var lines: Array = z["lines"]
-		_ok(lines.size() > 0 and String(lines[0]) == String(ANCHOR_FIRST[i]),
-			"锚点 %d 首行 == const：%s" % [i + 1, ANCHOR_FIRST[i]])
-		var key := String(ZONES[i]["header"])
-		var hit := ""
-		for k in doc.keys():
-			if String(k).begins_with(key):
-				hit = String(k)
-				break
-		if hit != "":
-			var dl: Array = doc[hit]
-			_ok(dl == lines, "锚点 %d 整段 == docs/npc.md「%s」（%d 行）" % [i + 1, hit, dl.size()])
-		else:
-			warns += 1
-			print("  WARN 文档里没找到小节 %s（跳过整段比对）" % key)
-
-
-# --- H4 / V1 ---------------------------------------------------------------
-## H2 新语义（旧断言「进半径就 _showing」已翻面，见文件头）：
-## 进半径 → 只亮提示；按 E → 出声；再按 E → 停（提示回来）；走出半径 → 全灭。
-func _h4() -> void:
-	print("H4/V1 按键触发：进半径只给提示，按 E 才出声，再按 E 停，走出半径闭麦")
-	var tl = Timeline.new()
-	if not tl.load_frames():
-		_ok(false, "load_frames 失败")
-		return
-	var h = Hearsay.new()
-	for i in ZONES.size():
-		var z: Dictionary = ZONES[i]
-		tl.axis = Timeline.Axis.SPACE
-		tl.index = _frame_index(String(z["frame"]))
-		var at: Array = z["at"]
-		var c := Vector2(float(at[0]), float(at[1]))
-		tl.char_pos = c
-		h.hide_now()
-		h.update(tl)
-		_ok(h.is_prompting() and not h.is_showing(),
-			"%s / %s @ %s → 只提示「%s」，不开腔" % [z["frame"], z["who"], str(at),
-				Hearsay.PROMPT_TEXT])
-		# 按 E 开腔
-		var took: bool = h.interact()
-		h.update(tl)
-		_ok(took and h.is_showing() and not h.is_prompting(),
-			"%s / %s → 按 E 后 is_showing()==true" % [z["frame"], z["who"]])
-		# 再按 E 停：还站在半径里 ⇒ 提示立刻回来
-		var took2: bool = h.interact()
-		h.update(tl)
-		_ok(took2 and not h.is_showing() and h.is_prompting(),
-			"%s / %s → 再按 E 后 is_showing()==false（下一帧提示再亮）" % [z["frame"], z["who"]])
-		h.update(tl)
-		_ok(h.is_prompting(), "%s / %s → 停播后仍站在半径里，提示重新亮" % [z["frame"], z["who"]])
-		# 走出半径 → 立刻「听不见」，提示也灭
-		tl.char_pos = c + Vector2(0, 400)
-		h.update(tl)
-		_ok(not h.is_showing() and not h.is_prompting(),
-			"%s / %s → 走出半径后 is_showing()==false 且提示灭" % [z["frame"], z["who"]])
-	# 判定只看距离，不看可达性（圆心可能压在井台/槐树上）
-	_ok(true, "判定用「距离 ≤ r」，不要求圆心可达（V1 瞬移是测试手段）")
-	h.free()
-
-
-# --- H5 -------------------------------------------------------------------
-func _h5() -> void:
-	print("H5 时间轴不触发：tl.axis = TIME 时 is_showing() == false（5 帧都验）")
-	var tl = Timeline.new()
-	if not tl.load_frames():
-		_ok(false, "load_frames 失败")
-		return
-	var h = Hearsay.new()
-	for i in _frame_ids.size():
-		tl.axis = Timeline.Axis.TIME
-		tl.index = i
-		# 用该帧自己的 zone 圆心（没有就退回起点），保证「人在耳朵边」也只因轴不对而闭麦
-		var at: Array = [0, 0]
-		var arr: Array = _hearsay.get(_frame_ids[i], [])
-		if arr.size() > 0:
-			at = (arr[0] as Dictionary).get("at", [0, 0])
-		tl.char_pos = Vector2(float(at[0]), float(at[1]))
-		h.hide_now()
-		h.update(tl)
-		# 时间轴里连提示都不该有（H2：提示只在空间轴）
-		_ok(not h.is_showing() and not h.is_prompting(),
-			"FRAME[%d] %s axis=TIME → 不出声也不提示" % [i, _frame_ids[i]])
-	h.free()
-
-
-# --- H6 -------------------------------------------------------------------
-func _h6() -> void:
-	print("H6 不进归档表：触发前后 EvidenceArchive 条目数不变")
-	var tl = Timeline.new()
-	if not tl.load_frames():
-		_ok(false, "load_frames 失败")
-		return
-	var h = Hearsay.new()
-	var before := EvidenceStore.count()
-	var obs_before := EvidenceStore.observation_count()
-	for i in ZONES.size():
-		var z: Dictionary = ZONES[i]
-		tl.axis = Timeline.Axis.SPACE
-		tl.index = _frame_index(String(z["frame"]))
-		var at: Array = z["at"]
-		tl.char_pos = Vector2(float(at[0]), float(at[1]))
-		h.hide_now()
-		h.update(tl)
-		# H2：先按 E 让它真的开腔，再停留到 4 行全部出完（无配音时 ≈1.12s）
-		h.interact()
-		for _k in 300:
-			h.update(tl)
-	var after := EvidenceStore.count()
-	var obs_after := EvidenceStore.observation_count()
-	_ok(after == before, "卡片数 %d → %d（不变）" % [before, after])
-	_ok(obs_after == obs_before, "观察数 %d → %d（不变）" % [obs_before, obs_after])
-	h.free()
-
-
-# --- H9 -------------------------------------------------------------------
-func _h9() -> void:
-	print("H9 zone 跟着 NPC 走：6 条有载体的 zone 与「同帧两人中点」距离 ≤ 8px")
-	var npc := _read_json(NPC_PATH)
-	if npc.is_empty():
-		_ok(false, "读不到 %s" % NPC_PATH)
-		return
-	var by_frame := {}
-	for row in npc.get("npcs", []):
-		var r: Dictionary = row
-		var fid := String(r.get("frame", ""))
-		var p: Array = r.get("pos", [0, 0])
-		if not by_frame.has(fid):
-			by_frame[fid] = []
-		(by_frame[fid] as Array).append(Vector2(float(p[0]), float(p[1])))
-
-	var off_list: Array = []
-	for i in ZONES.size():
-		var z: Dictionary = ZONES[i]
-		var fid := String(z["frame"])
-		var at: Array = z["at"]
-		var c := Vector2(float(at[0]), float(at[1]))
-		var pts: Array = by_frame.get(fid, [])
-		var best := INF
-		for a in pts.size():
-			for b in range(a + 1, pts.size()):
-				var mid: Vector2 = ((pts[a] as Vector2) + (pts[b] as Vector2)) * 0.5
-				best = minf(best, mid.distance_to(c))
-		var is_exc := String(z["frame"]) == String(H9_EXCEPTION["frame"]) \
-			and String(z["who"]) == String(H9_EXCEPTION["who"])
-		if best <= H9_TOL:
-			_ok(true, "%d %s/%s 中点差 %.1fpx ≤ %.0f" % [i + 1, fid, z["who"], best, H9_TOL])
-		else:
-			off_list.append({"i": i + 1, "frame": fid, "who": String(z["who"]),
-				"d": best, "exc": is_exc})
-
-	_ok(off_list.size() == 1, "超标 zone 恰好 1 条（实际 %d）" % off_list.size())
-	if off_list.size() == 1:
-		var o: Dictionary = off_list[0]
-		_ok(bool(o["exc"]),
-			"唯一超标的是例外（%d %s/%s，差 %.1fpx：现场没有 NPC）" %
-			[int(o["i"]), String(o["frame"]), String(o["who"]), float(o["d"])])
-
-
-# --- 额外（不计入 H，做参考）-----------------------------------------------
-func _x_cooldown() -> void:
-	print("X  冷却与边界（参考项，不计 H；H2 起「进去不会自动响」）")
-	var tl = Timeline.new()
-	if not tl.load_frames():
-		return
-	var h = Hearsay.new()
-	var fired: Array = []
-	h.line_started.connect(func(_s, i): fired.append(i))
-	var z: Dictionary = ZONES[0]
-	tl.axis = Timeline.Axis.SPACE
-	tl.index = _frame_index(String(z["frame"]))
-	var at: Array = z["at"]
-	var c := Vector2(float(at[0]), float(at[1]))
-	tl.char_pos = c
-	h.update(tl)
-	_ok(not h.is_showing() and h.is_prompting(), "X1 进半径只有提示，不自动开腔")
-	_ok(h.interact(), "X1 按 E 被旁听消费")
-	h.update(tl)
-	_ok(h.is_showing() and fired.size() == 1, "X1 按 E 后开腔并立刻发第 1 行（fired=%d）" % fired.size())
-	# 走出半径：立刻「听不见」
-	tl.char_pos = c + Vector2(0, 400)
-	h.update(tl)
-	_ok(not h.is_showing() and not h.is_prompting(), "X2 走出半径立刻 is_showing()==false（画面随后 0.25s 淡出）")
-	# 冷却期内走回：不提示、按 E 也不响
-	tl.char_pos = c
-	h.update(tl)
-	_ok(not h.is_showing() and not h.is_prompting(), "X3 冷却 1.5s 内走回不提示")
-	_ok(not h.interact(), "X3 冷却中按 E 不被消费（返回 false）")
-	# 原地站够冷却时长：不会自己响，但提示回来（H2：唯一开腔途径是按 E）
-	for _k in 120:
-		h.update(tl)
-	_ok(not h.is_showing() and h.is_prompting(),
-		"X4 站在里面等冷却过完仍不自动响（提示亮，fired=%d）" % fired.size())
-	_ok(h.interact(), "X4 冷却过后按 E 可以听")
-	# 再走一次完整的「在播 → 走出 → 冷却 → 走进」
-	tl.char_pos = c + Vector2(0, 400)
-	h.update(tl)                      # 边听边走：这里才真正开始计冷却
-	tl.char_pos = c
-	h.update(tl)
-	_ok(not h.is_showing() and not h.is_prompting(), "X5 冷却中（1.5s 内）走回：不提示、按 E 无效")
-	for _k in 100:                    # 1.6s，冷却过完
-		h.update(tl)
-	_ok(not h.is_showing() and h.is_prompting(), "X5 冷却过完只亮提示，仍不自动响")
-	_ok(h.interact(), "X5 冷却过完按 E 重播成功")
-	h.update(tl)
-	_ok(h.is_showing(), "X5 重播后 is_showing()==true")
-	# 切到时间轴立刻闭麦（提示也灭）
-	tl.axis = Timeline.Axis.TIME
-	h.update(tl)
-	_ok(not h.is_showing() and not h.is_prompting(), "X6 切时间轴立刻闭麦")
-	h.free()
-
-
-# --- V2 -------------------------------------------------------------------
-## 语音驱动节奏（任务书 §3 V2）：一句 4s 配音，4 行台词必须**每 4s 才发一个**
-## `line_started`，不允许 4 个信号在 1 秒内全发完。
-## 帧号口径：测试里不在树，`_dt()` 恒为 0.016 ⇒ 1s = 62.5 帧，4s = 250 帧。
-const V2_TICK := 0.016
-var _v2_ticks := 0
-var _v2_events: Array = []
-var _v2_arm := 0.0                 # 每来新的一行，替身要不要重新上满 4s
-
-func _v2_reset(arm_sec: float) -> void:
-	_v2_ticks = 0
-	_v2_events = []
-	_v2_arm = arm_sec
-
-func _v2_on_line(_scene: String, line: int, fv: FakeVoice) -> void:
-	_v2_events.append({"t": _v2_ticks, "line": line})
-	if _v2_arm > 0.0:
-		fv.arm(_v2_arm)
-
-func _v2_deltas() -> Array:
-	var out: Array = []
-	for i in range(1, _v2_events.size()):
-		out.append(int(_v2_events[i]["t"]) - int(_v2_events[i - 1]["t"]))
-	return out
-
-func _v2_voice_paced() -> void:
-	print("V2 语音驱动节奏：第 N+1 行必须等第 N 行配音播完（4s 配音 = 250 帧）")
-	var tl := FakeTl.new()
-	tl.frame_id = "a1_1926"
-	tl.char_pos = Vector2(464, 256)       # ZONES[0] 圆心
-
-	# V2-1 每行 4s 配音 → 4 行的发射时刻应间隔 ≈250 帧
-	var fv := FakeVoice.new()
-	_v2_reset(4.0)
-	var h = Hearsay.new()
-	h.set_voice_probe(Callable(fv, "playing"))
-	h.line_started.connect(Callable(self, "_v2_on_line").bind(fv))
-	h.update(tl)
-	h.interact()
-	fv.arm(4.0)
-	for i in 1000:
-		_v2_ticks += 1
-		h.update(tl)
-	var lines: Array = []
-	for e in _v2_events:
-		lines.append(int(e["line"]))
-	var d := _v2_deltas()
-	var span := int(_v2_events[-1]["t"]) - int(_v2_events[0]["t"]) if _v2_events.size() > 0 else -1
-	print("  V2-1 events=%s deltas=%s span=%d frames" % [str(lines), str(d), span])
-	_ok(lines == [0, 1, 2, 3], "V2-1 四行依次发出：%s" % str(lines))
-	_ok(d.size() == 3 and int(d[0]) >= 240 and int(d[1]) >= 240 and int(d[2]) >= 240,
-		"V2-1 相邻两行间隔都 ≥4s（240 帧）：%s" % str(d))
-	_ok(span >= 720, "V2 第 4 行在第 1 行之后 ≥11.5s 才出（span=%d 帧）；旧 bug 是 4 行 <1s 全发完" % span)
-	_ok(span >= 63, "V2 没有出现「4 个 line_started 在 1 秒内全发完」（span=%d 帧 > 62）" % span)
-	h.free()
-
-	# V2-2 配音永不结束 → 12s 强制往下走（防死锁）
-	var fv2 := FakeVoice.new()
-	_v2_reset(0.0)
-	var h2 = Hearsay.new()
-	h2.set_voice_probe(Callable(fv2, "playing"))
-	h2.line_started.connect(Callable(self, "_v2_on_line").bind(fv2))
-	h2.update(tl)
-	h2.interact()
-	fv2.arm(9999.0)
-	for i in 800:
-		_v2_ticks += 1
-		h2.update(tl)
-	var d2 := _v2_deltas()
-	print("  V2-2 events=%d deltas=%s (VOICE_MAX=%.0fs=750 帧)" % [_v2_events.size(), str(d2), Hearsay.VOICE_MAX])
-	_ok(_v2_events.size() >= 2 and d2.size() >= 1 and int(d2[0]) >= 730 and int(d2[0]) <= 780,
-		"V2-2 单行配音超过 12s 被强制推进（第 2 行在第 %s 帧）" % str(d2))
-	h2.free()
-
-	# V2-3 没有配音（探针未注入 / scene==""）→ 退回 0.28s（≈18 帧）
-	_v2_reset(0.0)
-	var h3 = Hearsay.new()
-	h3.line_started.connect(Callable(self, "_v2_on_line").bind(FakeVoice.new()))
-	h3.update(tl)
-	h3.interact()
-	for i in 100:
-		_v2_ticks += 1
-		h3.update(tl)
-	var d3 := _v2_deltas()
-	print("  V2-3 events=%d deltas=%s (LINE_TIME=0.28s=17.5 帧)" % [_v2_events.size(), str(d3)])
-	_ok(_v2_events.size() == 4 and d3.size() == 3 \
-		and int(d3[0]) >= 15 and int(d3[0]) <= 21,
-		"V2-3 无配音时退回 LINE_TIME=0.28s：deltas=%s" % str(d3))
-	h3.free()
-
-	# V2-4 配音被掐断 → 立刻返回 false（不卡死在本行）
-	var fv4 := FakeVoice.new()
-	_v2_reset(0.0)
-	var h4 = Hearsay.new()
-	h4.set_voice_probe(Callable(fv4, "playing"))
-	h4.line_started.connect(Callable(self, "_v2_on_line").bind(fv4))
-	h4.update(tl)
-	h4.interact()
-	fv4.arm(4.0)
-	for i in 60:
-		_v2_ticks += 1
-		if i == 40:
-			fv4.arm(0.0)          # 第 40 帧把配音掐掉
-		h4.update(tl)
-	var d4 := _v2_deltas()
-	print("  V2-4 events=%d deltas=%s（第 40 帧掐断）" % [_v2_events.size(), str(d4)])
-	_ok(d4.size() >= 1 and int(d4[0]) >= 35 and int(d4[0]) <= 45,
-		"V2-4 语音被掐断后立刻出下一行（间隔 %s 帧，不是等满 250）" % str(d4))
-	h4.free()
-
-
-# --- 工具 -----------------------------------------------------------------
-
-func _zone_dict(i: int) -> Dictionary:
-	var z: Dictionary = ZONES[i]
-	var fid := String(z["frame"])
-	var arr: Array = _hearsay.get(fid, [])
-	for e in arr:
-		if String((e as Dictionary).get("who", "")) == String(z["who"]):
-			var out: Dictionary = (e as Dictionary).duplicate()
-			out["frame"] = fid
-			return out
-	# 同一帧两条同 who 时按顺序取（本项目没有这种情况，兜底防崩）
-	var fallback: Dictionary = (arr[0] as Dictionary).duplicate() if arr.size() > 0 else {}
-	fallback["frame"] = fid
-	return fallback
-
-
-func _all_zones() -> Array:
-	var out: Array = []
-	for i in ZONES.size():
-		out.append(_zone_dict(i))
-	return out
-
-
-func _frame_index(fid: String) -> int:
-	var i := _frame_ids.find(fid)
-	return i if i >= 0 else 0
-
-
-func _read_json(path: String) -> Dictionary:
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return {}
-	var parsed = JSON.parse_string(f.get_as_text())
-	f.close()
-	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
-
-
-## 从 docs/npc.md §5.5 抽 {小节标题: [甲/乙 开头的台词行]}。
-func _doc_blocks() -> Dictionary:
-	var f := FileAccess.open(NPC_MD, FileAccess.READ)
-	if f == null:
-		return {}
-	var text := f.get_as_text()
-	f.close()
-	var out := {}
-	var cur := ""
-	var in_fence := false
-	var started := false
-	for ln in text.split("\n"):
-		var line := String(ln)
-		if line.begins_with("### 5.5"):
-			started = true
-			continue
-		if not started:
-			continue
-		if line.begins_with("#### "):
-			cur = line.substr(5).strip_edges()
-			in_fence = false
-			out[cur] = []
-			continue
-		if line.strip_edges().begins_with("```"):
-			in_fence = not in_fence
-			continue
-		if in_fence and cur != "" and (line.begins_with("甲：") or line.begins_with("乙：")):
-			(out[cur] as Array).append(line)
-	return out

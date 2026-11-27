@@ -61,6 +61,7 @@ var _phase_repeating := false
 var _phase_hold := 0.0
 var _last_hotspot: Dictionary = {}
 var _f11_down := false       # F11 边沿检测（轮询，不用事件）
+var _left_down := false      # H3 · 鼠标左键边沿检测（旁听推进用，轮询，不用事件）
 
 ## A1 · 脚步音状态
 var _step_accum := 0.0       # 自上一次脚步音以来真正走过的像素
@@ -282,7 +283,35 @@ func _process(delta: float) -> void:
 		elif not _try_open_diary():
 			_do_inspect()
 
-	if tl.axis == Timeline.Axis.SPACE:
+	# H3（任务书 §4）· 旁听播放期间（LINE/WAIT）：
+	#   · 空格（ui_accept）与鼠标左键 → 继续（hearsay.advance()）；
+	#   · Esc → 立刻关掉（hearsay.close()）；
+	#   · 移动键 → 下面统一丢弃，player 收不到输入。
+	# E 已经在上面按「开关」处理过（interact() 里 open→close），这里不再管它。
+	var h_open := hearsay != null and bool(hearsay.call("is_open"))
+	var space_just := Input.is_action_just_pressed("ui_accept")
+	var click_now := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if h_open:
+		if Input.is_action_just_pressed("ui_cancel"):
+			hearsay.call("close")
+		elif hearsay_continue_pressed(space_just, click_now, _left_down):
+			hearsay.call("advance")
+	_left_down = click_now
+
+	# 锁移动：`is_open()` 在上面已经算过一遍 —— 若这一帧 advance()/close() 刚收了口，
+	# 这里就立刻放行，不会出现「关掉之后还得走一下才动」的粘滞感（任务书 §4）。
+	var move_locked := hearsay != null and bool(hearsay.call("is_open"))
+	if move_locked:
+		# 输入直接丢弃，且把「按住 / 连发」状态清零：放开后再按才是新的一次行走。
+		player.walking = false
+		_step_accum = 0.0
+		_step_active = false
+		_repeating = false
+		_hold_time = 0.0
+		_phase_active = false
+		_phase_repeating = false
+		_phase_hold = 0.0
+	elif tl.axis == Timeline.Axis.SPACE:
 		_process_space(delta)
 	else:
 		_process_time(delta)
@@ -436,6 +465,12 @@ func _on_hearsay_line(scene: String, line: int) -> void:
 ## A1 · 旁听收场（走出半径 / 切轴 / 世界停 / 换 zone）→ 掐掉配音。
 func _on_hearsay_stop() -> void:
 	Aud.stop_voice()
+
+
+## H3（任务书 §7 H4）· 旁听「继续」的唯一判据：空格按下沿，或鼠标左键按下沿（按住不重复触发）。
+## 抽成函数是为了门禁能直接验「空格与左键等价」这两条路径，而不是在 _process 里内联判断。
+func hearsay_continue_pressed(space_just: bool, click_now: bool, click_prev: bool) -> bool:
+	return space_just or (click_now and not click_prev)
 
 
 func _do_inspect() -> void:
