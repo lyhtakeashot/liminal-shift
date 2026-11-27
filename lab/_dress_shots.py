@@ -180,11 +180,12 @@ for idx, f in enumerate(d["frames"], 1):
         dr.line([x, y - 9, x, y + 9], fill=(255, 255, 255), width=2)
         dr.text((x + 11, y + 4), "start", fill=(255, 255, 255), font=small)
 
-    nm = sum(1 for s in f["shapes"] if is_new(s) and s.get("label") == "山")
+    nm = sum(1 for s in f["shapes"] if is_new(s) and s.get("label") == "崖")
+    nw = sum(1 for s in f["shapes"] if is_new(s) and s.get("label") == "坡肩")
     nf = sum(1 for s in f["shapes"] if is_new(s) and s.get("label") == "围栏")
     nh = sum(1 for s in f["shapes"] if is_new(s) and s.get("type") == "house")
     dr.text((PAD, 18),
-            f"{f['id']}  {f['year']}   形状{len(f['shapes'])}  新装饰：山{nm} 围栏{nf} 空房{nh}（洋红=新增）",
+            f"{f['id']}  {f['year']}   形状{len(f['shapes'])}  新装饰：崖{nm} 坡肩{nw} 围栏{nf} 空房{nh}（洋红=新增）",
             fill=(240, 236, 220), font=big)
     leg = [((146, 132, 96), "宅基地/院"), ((154, 150, 142), "路"), ((63, 95, 110), "河"),
            ((96, 74, 58), "旧建筑墙"), (NEW, "本次新增"), ((124, 180, 120), "树/田")]
