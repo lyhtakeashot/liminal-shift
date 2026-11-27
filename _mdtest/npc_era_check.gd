@@ -11,6 +11,10 @@ extends SceneTree
 ##    （缓存 key 不带帧名时这里必红 —— 两张年代图会被同一张顶掉）
 ## E4 1926/1951/1976/2001 四档贴图：不透明像素平均饱和度 <= 0.30、平均明度 <= 0.50
 ##    （2026 不限：§3 允许深灰开衫/墨绿，饱和压不下来也不必压）
+## E8 领口区 y26..31 内原画三种 GOLD（前襟金扣）像素数必须 = 0
+##    （只改色不改形时，高立领+金扣的"西幻"读法还在，这条盯的是形状被重画掉）
+## E9 鞋区 y58..63 内 max(r,g,b) < 40 的像素占比 <= 60%
+##    （高筒皮靴是一坨黑；布鞋要有鞋面+鞋底两个层次）
 ##
 ## 说明：_draw_npc 的取路径逻辑只在 _draw() 里跑，所以用 Probe 子类包一层真实的
 ## _draw() 回调后读 _npc_tex_cache 的实际 resource_path。若 headless 下引擎不派发
@@ -26,6 +30,16 @@ const SAT_MAX := 0.30
 const VAL_MAX := 0.50
 ## 2026 只做存在性/尺寸检查，不做色度门禁
 const SAT_FRAMES := ["a1_1926", "a2_1951", "a3_1976", "a4_2001"]
+## 原画（美术资产/主角/Sprite-主角-Sheet.png 帧 9）领口那三阶金的精确 RGB。
+## 用**精确等值**比对而不是给容差：贴图管线里 GOLD 是被 remap 换色的，
+## 只要还有一处沿用原画的金色，就说明那块的形状没被重画（这正是 E8 要抓的）。
+const GOLD_RGB := [Color8(176, 134, 24), Color8(205, 160, 76), Color8(236, 220, 128)]
+const E8_Y0 := 26
+const E8_Y1 := 31
+const E9_Y0 := 58
+const E9_Y1 := 63
+const E9_BLACK_MAX := 40
+const E9_BLACK_RATIO_MAX := 0.60
 const ERA_FILES := [
 	"w1_a1_1926", "w2_a1_1926",
 	"w1_a2_1951", "w2_a2_1951", "m1_a2_1951", "m2_a2_1951",
@@ -100,6 +114,35 @@ func _stats(tex: Texture2D) -> Dictionary:
 	}
 
 
+## E8/E9 用：一块图里领口区的金色像素数 + 鞋区的"纯黑"占比。
+## 口径与 lab/_npc_cloth_stat.py 一致（那边是画图时的同一套判定），两边对不上就是两边之一写错了。
+func _zone_stats(img: Image) -> Dictionary:
+	var gold := 0
+	var shoe_opaque := 0
+	var shoe_black := 0
+	var w := img.get_width()
+	var h := img.get_height()
+	for y in range(h):
+		for x in range(w):
+			var c: Color = img.get_pixel(x, y)
+			if c.a <= 0.5:
+				continue
+			var r := int(round(c.r * 255.0))
+			var g := int(round(c.g * 255.0))
+			var b := int(round(c.b * 255.0))
+			if y >= E8_Y0 and y <= E8_Y1:
+				for gc in GOLD_RGB:
+					if r == int(gc.r8) and g == int(gc.g8) and b == int(gc.b8):
+						gold += 1
+						break
+			if y >= E9_Y0 and y <= E9_Y1:
+				shoe_opaque += 1
+				if maxi(r, maxi(g, b)) < E9_BLACK_MAX:
+					shoe_black += 1
+	var ratio := 0.0 if shoe_opaque == 0 else float(shoe_black) / float(shoe_opaque)
+	return {"gold": gold, "shoe_opaque": shoe_opaque, "shoe_black": shoe_black, "ratio": ratio}
+
+
 func _run() -> void:
 	# ---------------- E1 ----------------
 	print("-- E1 textures --")
@@ -142,6 +185,37 @@ func _run() -> void:
 			"E4 %s mean saturation <= %.2f (got %.3f)" % [name, SAT_MAX, float(st2["sat"])])
 		_ok(float(st2["val"]) <= VAL_MAX,
 			"E4 %s mean value <= %.2f (got %.3f)" % [name, VAL_MAX, float(st2["val"])])
+
+	# ---------------- E8 / E9（服饰中国化：领口金饰消失 / 鞋不再是黑靴）----------------
+	print("-- E8/E9 costume zones --")
+	for name in ERA_FILES:
+		if not texs.has(name):
+			continue
+		var pz := String(name)
+		var zi: Texture2D = texs[pz]["tex"]
+		var zimg: Image = zi.get_image()
+		if zimg == null:
+			_ok(false, "E8 %s image readable" % pz)
+			continue
+		if zimg.is_compressed():
+			zimg.decompress()
+		var zs := _zone_stats(zimg)
+		_ok(int(zs["gold"]) == 0,
+			"E8 %s collar y%d..%d GOLD=0 (got %d)" % [pz, E8_Y0, E8_Y1, int(zs["gold"])])
+		_ok(float(zs["ratio"]) <= E9_BLACK_RATIO_MAX,
+			"E9 %s shoe y%d..%d black_ratio <= %.2f (got %.3f)" % [
+				pz, E9_Y0, E9_Y1, E9_BLACK_RATIO_MAX, float(zs["ratio"])])
+		print("  ZONE %s gold=%d shoe_black=%d/%d=%.3f" % [
+			pz, int(zs["gold"]), int(zs["shoe_black"]), int(zs["shoe_opaque"]), float(zs["ratio"])])
+		# 抽两个点留证据：脚底最亮处 + 鞋口最暗处（E9 判的就是这种点）。
+		# 顺带证明「Godot 读到的就是磁盘上那张图」，别让 import 缓存对不上还没人说。
+		var px_line := ""
+		for probe in [Vector2i(5, 58), Vector2i(20, 58), Vector2i(20, 62)]:
+			var pc: Color = zimg.get_pixel(probe.x, probe.y)
+			px_line += " (%d,%d)=%02x%02x%02x/a%d" % [
+				probe.x, probe.y, int(round(pc.r * 255.0)), int(round(pc.g * 255.0)),
+				int(round(pc.b * 255.0)), int(round(pc.a * 255.0))]
+		print("  ZONEPX %s%s" % [pz, px_line])
 
 	# ---------------- E2 / E3 ----------------
 	print("-- E2/E3 real _draw path --")

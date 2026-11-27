@@ -667,6 +667,11 @@ def build(cid, fid):
     out = Image.new("RGBA", (32, OUT), (0, 0, 0, 0))
     out.alpha_composite(im, ((32 - im.width) // 2, OUT - im.height))
     deskin(out)                                   # 脸框外的肤色斑点 → 同行衣料色
+    # N4：西幻三件套（高立领／过胯长下摆／高筒皮靴）→ 中国乡土服饰。必须放在 deskin 之后，
+    # 否则低领露出的脖子会被 deskin 当"脸框外的肤色斑点"刷回衣料色。
+    n4 = N4.get((cid, fid)) or {}
+    low_collar(out, n4, cloth, d)
+    redress(out, n4, cloth)
     return out
 
 
@@ -712,6 +717,284 @@ def deskin(im, y0=15, y1=25, xmax=13):
                 n += 1
     return n
 
+
+# ------------------------------------------------- N4：把西幻服装修成中国乡土服饰
+# 原画有结构性问题（不是配色问题）：①高立领包到下巴，领口有金饰；②下摆直筒拖到胯下，
+# 读成连衣裙/长袍；③高筒皮靴，腿下就是一坨黑。改色救不了形状，这三块必须重画。
+#
+# 为什么裤/鞋在 out(32×64) 空间画：
+#   C2/E8/E9 的验收口径就是成品的**绝对行号**（领口 y26..31、鞋 y58..63）；
+#   在源 32×32 里画完还要过 flip / bbox / k 缩放 / 居中，落点算不准。
+#   而且腿的位置随体形（prof/vs/hunch）逐人不同，所以腿按**连通块**取，不写死行号。
+#
+# 为什么每个色带至少 2 行：下摆以下的行是 2 行一组的重复块（源 32 高放大到 64），
+# 只画 1 行会在一个 2px 块里劈成两色，1× 下就是一条毛刺。色带一律 2 行起。
+
+# 鞋三档：面 + 底两种层次。面的最暗一阶 max(r,g,b) 必须 >= 44 ——
+# E9 把 max<40 记成"纯黑"，布鞋/解放鞋得有鞋面+鞋底两层，不能整块算黑。
+SHOE = {
+    "cloth":   ([(50, 46, 42), (64, 59, 52), (78, 72, 64)],
+                [(124, 118, 104), (144, 138, 122), (164, 158, 140)]),   # 圆口布鞋：黑面白底
+    "jiefang": ([(52, 54, 50), (66, 68, 62), (84, 86, 78)],
+                [(118, 116, 106), (138, 136, 124), (158, 156, 142)]),   # 解放鞋：军绿面胶底
+    "sneaker": ([(54, 54, 60), (68, 68, 76), (86, 86, 94)],
+                [(140, 140, 132), (166, 166, 158), (188, 188, 180)]),   # 球鞋：白帮
+}
+
+# 每人一份：(cid, fid) -> dict(pants=三阶, shoe=档名, wrap=扎腿带, band=下摆镶边)
+# 裤子一律压在 sat<=0.22：E4 是**整张平均** sat<=0.30 / val<=0.50，裤子面积占 1/4 以上，
+# 色号一野就会把整张顶出界。
+N4 = {
+    ("w1", "a1_1926"): dict(pants=[(74, 68, 56), (92, 86, 70), (110, 102, 84)],
+                            shoe="cloth", wrap=True),
+    ("w2", "a1_1926"): dict(pants=[(62, 60, 56), (78, 76, 70), (94, 92, 84)],
+                            shoe="cloth", wrap=True),
+    ("w1", "a2_1951"): dict(pants=[(58, 56, 52), (72, 70, 64), (88, 86, 78)],
+                            shoe="cloth", wrap=True),
+    ("w2", "a2_1951"): dict(pants=[(64, 62, 58), (80, 78, 72), (96, 94, 86)],
+                            shoe="cloth", wrap=True),
+    ("m1", "a2_1951"): dict(pants=[(72, 78, 88), (86, 92, 102), (100, 106, 116)],
+                            shoe="jiefang", wrap=True),
+    ("m2", "a2_1951"): dict(pants=[(64, 62, 58), (80, 78, 72), (96, 94, 86)],
+                            shoe="cloth", wrap=True),
+    ("w1", "a3_1976"): dict(pants=[(46, 48, 52), (60, 62, 66), (74, 76, 80)],
+                            shoe="jiefang", wrap=True),
+    ("w2", "a3_1976"): dict(pants=[(46, 48, 52), (60, 62, 66), (74, 76, 80)],
+                            shoe="jiefang", wrap=True),
+    ("m1", "a4_2001"): dict(pants=[(44, 48, 56), (56, 60, 68), (70, 74, 82)],
+                            shoe="sneaker", wrap=False),
+    ("m2", "a4_2001"): dict(pants=[(58, 58, 60), (72, 72, 74), (86, 86, 88)],
+                            shoe="cloth", wrap=False),
+    ("w3", "a5_2026"): dict(pants=[(46, 46, 48), (60, 60, 62), (74, 74, 76)],
+                            shoe="cloth", wrap=False),
+    ("m3", "a5_2026"): dict(pants=[(58, 56, 52), (72, 70, 64), (86, 84, 78)],
+                            shoe="sneaker", wrap=False),
+}
+
+
+def _clothlike(q, cloth, tol=36):
+    """这块像素像不像这件衣服（用来避开围裙/头巾/手杖：那些不是衣料，别跟着改色）。"""
+    return q[3] > 0 and lum(q) <= lum(cloth[-1]) + tol
+
+
+def _shade(cols, px, floor_l=16.0, span=160.0):
+    """把原像素的亮度线性映射到校色阶之间。
+
+    用固定一阶硬刷会抹平原画的褶皱明暗：颜色数和内部边数都会掉（C3 要求不低于改前），
+    1× 下整条腿就是一块死色。按亮度插值既换色相又保住明暗层次。
+    """
+    rp = ramp(*cols)
+    m = max(1, len(rp) - 1)
+    t = (lum(px) - floor_l) / span
+    t = 0.0 if t < 0 else (0.999 if t > 1 else t)
+    f = t * m
+    i = int(f)
+    return mix(rp[i], rp[min(m, i + 1)], f - i)
+
+
+def _comps(im, y0, y1):
+    """y0..y1 带内的 8 邻不透明连通块。
+
+    走路姿势下前脚底在 y59、后脚底在 y63（抬起那条腿更短），写死"鞋=58..63"会把
+    前脚画到小腿上；按连通块取各自的底行才对。
+    """
+    p = im.load()
+    W = im.width
+    seen = set()
+    got = []
+    for y in range(y0, y1 + 1):
+        for x in range(W):
+            if p[x, y][3] == 0 or (x, y) in seen:
+                continue
+            st = [(x, y)]
+            seen.add((x, y))
+            pts = []
+            while st:
+                cx, cy = st.pop()
+                pts.append((cx, cy))
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        nx, ny = cx + dx, cy + dy
+                        if (dx or dy) and y0 <= ny <= y1 and 0 <= nx < W \
+                                and (nx, ny) not in seen and p[nx, ny][3] > 0:
+                            seen.add((nx, ny))
+                            st.append((nx, ny))
+            xs = [q[0] for q in pts]
+            ys = [q[1] for q in pts]
+            got.append(dict(pts=pts, x0=min(xs), x1=max(xs), y0=min(ys), y1=max(ys)))
+    return got
+
+
+def _rowspan(p, y, x0, x1):
+    """某一行在 [x0,x1] 里的不透明跨度（找不到返回 None）。"""
+    a = b = None
+    for x in range(x0, x1 + 1):
+        if p[x, y][3] > 0:
+            if a is None:
+                a = x
+            b = x
+    return None if a is None else (a, b)
+
+
+def low_collar(im, n4, cloth, look):
+    """低圆领：把"高立领"那段亮带换成露出来的脖子。
+
+    原画的立领在成品 y26..31（正是 E8 的判定区）是一段亮灰带，从下巴直挂到胸口。
+    这里按**亮度 + 低饱和**认出这段亮带（头发是棕的高饱和、脸是肤色更亮，都不满足），
+    改成暗一档的脖子，再在下面压一行领口线，中间留 2px 豁口做"对襟 V"。
+
+    颈窝的行号靠**眼睛**定位（chin = 眼睛底行 + 6）：六个人的头高不一样，
+    写死 26 会把 m3（矮一头，top=19）画到帽子上。眼睛颜色是 eyes() 精确刷上去的，
+    取它最稳。
+    """
+    p = im.load()
+    W, H = im.size
+    dk, lt = look["eye"]
+    ey = [y for y in range(H) for x in range(W) if p[x, y][3] > 0 and p[x, y][:3] in (dk, lt)]
+    if not ey:
+        return 0
+    chin = max(ey) + 6
+    sp = _rowspan(p, max(0, chin - 4), 0, W - 1)
+    if not sp:
+        return 0
+    cx = (sp[0] + sp[1]) // 2
+    # 脖子＝压暗的肤色，不是原画里那种 238,193,156 的亮肉色（那样会横着一条粉带）。
+    neck = [mix(c, cloth[0], 0.45) for c in ((148, 110, 92), (166, 126, 104), (184, 144, 118))]
+    rim = [mix(c, (198, 194, 178), 0.6) for c in cloth]
+    n = 0
+    for y in range(chin, min(H, chin + 4)):
+        for x in range(cx - 3, cx + 4):
+            if not (0 <= x < W):
+                continue
+            q = p[x, y]
+            if q[3] == 0:
+                continue
+            mx = max(q[:3])
+            if mx < 58 or (mx - min(q[:3])) > 24 or mx > 168:
+                continue                     # 描边 / 头发 / 脸高光：不是领子，别碰
+            p[x, y] = _shade(neck, q) + (255,)
+            n += 1
+    if not n:
+        return 0
+    sp = _rowspan(p, min(H - 1, chin + 4), 0, W - 1)
+    if sp:
+        for x in range(sp[0], sp[1] + 1):
+            if p[x, chin + 4][3] == 0 or x in (cx - 1, cx):
+                continue                     # 中间 2px 是豁口（对襟的 V）
+            p[x, chin + 4] = _shade(rim, p[x, chin + 4]) + (255,)
+    return n
+
+
+def redress(im, n4, cloth):
+    """下摆镶边 / 裤 / 扎腿带 / 布鞋 / 对襟盘扣：成品 32×64 上按行 + 连通块重画。"""
+    if not n4:
+        return
+    p = im.load()
+    W, H = im.size
+    band = 43                                        # 下摆镶边 43..44（2 行）
+    hem = 45                                         # 下摆暗线 45..46
+    hip = 47                                         # 47..48 是胯（还没分腿），之后按连通块
+    pants = n4["pants"]
+    up, sole = SHOE[n4.get("shoe", "cloth")]
+    # 扎腿带＝2 行窄条，颜色**朝远离裤子的方向**走：
+    #   裤子浅(1926 土黄)就压暗一档，裤子深(1976 藏青)就提亮一档。
+    #   一律用"更暗"会在深裤子上糊成一片黑，还会把鞋区 y58..63 拉过 E9 的纯黑线。
+    #   别用"衣料亮阶"做：那样会在两条腿上各拉出一条亮带，1× 下读成横条纹。
+    base = pants[0]
+    lum0 = base[0] * 0.299 + base[1] * 0.587 + base[2] * 0.114
+    if lum0 < 58.0:
+        wrap = [mix(base, (218, 212, 194), 0.34), mix(base, (206, 200, 184), 0.26)]
+    else:
+        wrap = [mix(base, (26, 24, 22), 0.38), mix(base, (38, 36, 32), 0.28)]
+
+    # ① 下摆镶边：2 行亮一档的布条。这是"短褂到此为止"最强的读法——
+    #    光靠裤子比衣服浅看不出来（1× 下 V 差 0.1 就没了），得有一条明确的横线。
+    for y in (band, band + 1):
+        sp = _rowspan(p, y, 0, W - 1)
+        if not sp:
+            continue
+        for x in range(sp[0], sp[1] + 1):
+            if _clothlike(p[x, y], cloth):
+                p[x, y] = _shade([mix(c, (206, 202, 186), 0.5) for c in cloth], p[x, y]) + (255,)
+
+    # ② 下摆下缘：2 行压暗，把直筒下摆"截断"成齐胯短褂。
+    for y in (hem, hem + 1):
+        sp = _rowspan(p, y, 0, W - 1)
+        if not sp:
+            continue
+        for x in range(sp[0], sp[1] + 1):
+            if _clothlike(p[x, y], cloth):
+                p[x, y] = _shade([mix(c, (22, 20, 18), 0.55) for c in cloth], p[x, y]) + (255,)
+
+    # ③ 胯部两行先刷成裤子色（这行还是连成一片的，分不出左右腿）。
+    for y in (hip, hip + 1):
+        sp = _rowspan(p, y, 0, W - 1)
+        if not sp:
+            continue
+        for x in range(sp[0], sp[1] + 1):
+            if _clothlike(p[x, y], cloth):
+                p[x, y] = _shade(pants, p[x, y]) + (255,)
+
+    # ④ 两条腿按连通块分开画。起点不能早于 49：47/48 行还是实心的胯，
+    #    从那里扫会把两条腿连成一块（那样"鞋"就只剩后脚一双）。
+    comps = []
+    start = 49
+    for s in (49, 51, 53, 55):
+        comps = [c for c in _comps(im, s, H - 1) if c["x1"] - c["x0"] >= 3]
+        if len(comps) >= 2:
+            start = s
+            break
+    # 分腿之前那几行（胯）刚才是实心的，上一步按连通块刷不到，这里整段补成裤子色。
+    for y in range(hip + 2, max(hip + 2, start)):
+        sp = _rowspan(p, y, 0, W - 1)
+        if not sp:
+            continue
+        for x in range(sp[0], sp[1] + 1):
+            if _clothlike(p[x, y], cloth, 60):
+                p[x, y] = _shade(pants, p[x, y]) + (255,)
+    for c in comps:
+        bot = c["y1"]
+        shoe_top = bot - 3                           # 面 2 行 (bot-3, bot-2)
+        sole_top = bot - 1                           # 底 2 行 (bot-1, bot)
+        wrap_top = shoe_top - 2                      # 扎腿带 2 行，压在鞋口上方
+        # 抬起的那条腿只有 6~9 行，再塞扎腿带就变成四道横条；小腿太短就不绑了
+        # （一条腿上看得见就够读，见反馈「还做不到」）。
+        use_wrap = wrap and n4.get("wrap") and (wrap_top - c["y0"] >= 4)
+        for (x, y) in c["pts"]:
+            q = p[x, y]
+            if y >= sole_top:
+                p[x, y] = _shade(sole, q) + (255,)
+            elif y >= shoe_top:
+                p[x, y] = _shade(up, q) + (255,)
+            elif use_wrap and y >= wrap_top:
+                p[x, y] = _shade(wrap, q) + (255,)
+            else:
+                p[x, y] = _shade(pants, q) + (255,)
+
+    # ⑤ 对襟门襟 + 盘扣：中缝一列亮线当门襟，三点深色当盘扣。
+    #    32px 下盘扣只能是一个 2×2 的点，做不出"盘"的花样（见反馈「还做不到」）。
+    #    cx 只在胸口那 9 行里取**中位数**再一路画到底：逐行取中点会左右摆，
+    #    1px 宽的线摆起来就是满胸噪点，读不出"门襟"。
+    cxs = []
+    for y in range(33, 42):
+        sp = _rowspan(p, y, 0, W - 1)
+        if sp and sp[1] - sp[0] >= 8:
+            cxs.append((sp[0] + sp[1]) // 2)
+    if cxs:
+        cxs.sort()
+        cx = cxs[len(cxs) // 2]
+        for y in range(31, band):
+            if _clothlike(p[cx, y], cloth):
+                p[cx, y] = _shade([mix(c, (206, 202, 186), 0.55) for c in cloth],
+                                  p[cx, y]) + (255,)
+        # 盘扣每 4 行一颗、一颗 2 行：正好占满一个 2px 重复块，块与块之间留 2 行
+        # 露出门襟亮线。写成 32/34/36/38/40 会把 10 行全涂黑，读成一条黑杠不是一列扣。
+        for y in (32, 36, 40):
+            for yy in (y, min(H - 1, y + 1)):
+                for x in (cx - 1, cx):
+                    if _clothlike(p[x, yy], cloth):
+                        p[x, yy] = _shade([mix(c, (20, 18, 16), 0.6) for c in cloth],
+                                          p[x, yy]) + (255,)
 
 def sheet(tiles):
     """12 张 8 倍拼图（6×2），带 id_frame 标签，供人眼过一遍。"""
