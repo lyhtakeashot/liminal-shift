@@ -41,7 +41,7 @@ const EXPECT_FRAMES := {
 const SR := 22050
 const PEAK_MAX := 0.9
 const SEAM_MAX := 0.02
-const EXPECT_STREAMS := 13
+const EXPECT_STREAMS := 16
 
 var fails := 0
 var rows := {}

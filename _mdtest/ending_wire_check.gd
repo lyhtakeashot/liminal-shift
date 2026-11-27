@@ -25,9 +25,9 @@ const MAIN_PATH := "res://scripts/main.gd"
 ## 三帧的「水簿」热点应该落在哪一格（= 磨坊账桌北头柜格的中心）。
 ## house.pos 三帧都是 (1216, 448)，格边 32px ⇒ pos + 格坐标 × 32 + 半格。
 const BOOK_POS := {
-	"a1_1926": Vector2(1328, 496),
-	"a2_1951": Vector2(1392, 496),
-	"a3_1976": Vector2(1392, 496),
+	"a1_1926": Vector2(1328, 560),
+	"a2_1951": Vector2(1392, 560),
+	"a3_1976": Vector2(1392, 560),
 }
 
 var fails := 0
@@ -160,7 +160,7 @@ func _data_checks() -> void:
 		var desk: Dictionary = {}
 		for h in fd.get("hotspots", []):
 			var hh: Dictionary = h
-			if String(hh.get("diary", "")) == "mill":
+			if String(hh.get("diary", "")) != "":
 				found = hh
 			if String(hh.get("furniture", "")) == "账桌":
 				desk = hh
@@ -187,14 +187,14 @@ func _data_checks() -> void:
 		var got: Dictionary = frame.hotspot_at(at)
 		_ok(String(got.get("title", "")) == "水簿",
 			"%s 站到书格 hotspot_at() → 水簿（实际 %s）" % [id, String(got.get("title", "(空)"))])
-		_ok(String(got.get("diary", "")) == "mill", "%s 取到的热点带 diary=mill" % id)
+		_ok(String(got.get("diary", "")) != "", "%s 取到的热点带 diary（实际 %s）" % [id, String(got.get("diary", "(空)"))])
 		if not desk.is_empty():
 			var dpos := Vector2(desk["pos"][0], desk["pos"][1])
 			_ok(String(frame.hotspot_at(dpos).get("title", "")) == "账桌",
 				"%s 站在账桌中心仍取到账桌（书没抢家具卡）" % id)
 		_ok(_can_reach_out(frame, at), "%s 书格能从屋里走到外面（门是通的）" % id)
 
-	_ok(book_frames.size() == 3, "只有三帧带 diary=mill（实际 %s）" % str(book_frames))
+	_ok(book_frames.size() == 3, "只有三帧带 diary 书热点（实际 %s）" % str(book_frames))
 	_ok(book_frames == ["a1_1926", "a2_1951", "a3_1976"],
 		"带书热点的正好是 A1/A2/A3（实际 %s）" % str(book_frames))
 
@@ -523,7 +523,7 @@ func _diary_entry_checks() -> void:
 		var found := {}
 		for h in f.hotspots:
 			var hh: Dictionary = h
-			if String(hh.get("diary", "")) == "mill":
+			if String(hh.get("diary", "")) != "":
 				found = hh
 		if found.is_empty():
 			_ok(false, "A7 第 %d 帧有书热点" % idx)
@@ -542,9 +542,11 @@ func _diary_entry_checks() -> void:
 		Input.action_release("inspect")
 		_ok(jp and main.diary.open,
 			"A7 第 %d 帧站在书格按 E 翻开《水簿》（is_open=%s）" % [idx, str(main.diary.open)])
-		_ok(main.diary._left_title == "假本 · 誊清" and main.diary._right_title == "真本 · 原稿",
-			"A7 第 %d 帧翻开的标题正确（%s / %s）"
-			% [idx, main.diary._left_title, main.diary._right_title])
+		# A1/A2 只有假本在案（真本仍在沈万山身上）⇒ 右页是「原稿缺损」；A3 才双本对照
+		var want_right := "原稿缺损" if idx < 2 else "真本 · 原稿"
+		_ok(main.diary._left_title == "假本 · 誊清" and main.diary._right_title == want_right,
+			"A7 第 %d 帧翻开的标题正确（%s / %s，期望右页 %s）"
+			% [idx, main.diary._left_title, main.diary._right_title, want_right])
 		_ok(main.hud.visible == false, "A7 第 %d 帧翻开时 HUD 让开" % idx)
 
 		# 合上，再看 _try_open_diary() 的返回值

@@ -156,26 +156,15 @@ func _make_outro() -> void:
 
 
 ## 脚下那一格如果是一条「书」热点，就翻开它。返回是否翻开了。
-## 契约：热点字典里加 `"diary": "<书 id>"`；现在只有 "mill"（《水簿》一对）。
+## 契约：热点字典里加 `"diary": "<书 id>"`（A1/A2 是 mill_fake、A3 是 mill），
+## 由 `DiaryView.try_open_at()` 按 id 取文本 —— 这里不再写死任何 id。
 func _try_open_diary() -> bool:
 	if diary == null:
 		return false
-	var f: FrameData = tl.current()
-	if f == null:
+	if not bool(diary.call("try_open_at", tl)):
 		return false
-	var h: Dictionary = f.hotspot_at(tl.char_pos)
-	if h.is_empty():
-		return false
-	if String(h.get("diary", "")) != "mill":
-		return false
-	var pair := DiaryTexts.mill_pair()
-	diary.show_pair(String(pair.fake), String(pair.raw),
-		String(pair.left_title), String(pair.right_title))
-	# 「获取的时候复刻一份」：翻开这一刻就入档（同一年代只入一次）
-	diary.collect_copy(f.year)
-	diary.open_view()
+	# 音效与入档都在 try_open_at() 里做过了，这里只补「让开 HUD」
 	_set_hud_hidden(true)
-	Aud.play("ui_toggle")
 	return true
 
 
