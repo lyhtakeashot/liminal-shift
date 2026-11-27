@@ -1,0 +1,272 @@
+extends Control
+
+## H1 · 旁听字幕：走到村里的某个地方，自动听见两个人说话。
+##
+## 规矩（`docs/npc.md` §2.1 + `docs/PROMPT-hearsay-exec.md` §1、§4）：
+##   · **主角不开口、不用按键** —— 踏进半径就开始出声（走开就停）。
+##   · **只在空间轴可听**：`tl.axis != Timeline.Axis.SPACE` 时立刻压掉。
+##     时间轴里没有声音（那是「物证」的地盘），这是世界观的硬设定，不是省事。
+##   · **永远不进归档表**：本文件一个 `EvidenceStore` 都不碰，也不复用
+##     `EvidenceArchive` 的卡片 —— 人嘴只给方向，物证才给结论（§2.3）。
+##   · 台词**逐字**来自 `docs/npc.md` §5.5，运行时数据在 `data/frames.json`
+##     每帧的 `"hearsay"` 顶层键（`at` = 圆心世界坐标，`radius` = 听觉半径）。
+##
+## 逐字出：一行约 0.28s 出完，一行出完再出下一行；全出完后保持显示，不自动消失。
+## 走出半径 0.25s 淡出；冷却 1.5s（走出再走进才重播，站在里面不会循环重播）。
+##
+## 取字体走 `hud.gd` 的路子（`ThemeDB.fallback_font`）——**不许 new FontFile**：
+## 项目没带字体资源，自造一个会把中文全画成方块。
+
+const Timeline = preload("res://scripts/timeline.gd")
+
+const FRAMES_PATH := "res://data/frames.json"
+
+## —— 版式（1280×720 口径；宽度按字幕块自己的 size 居中）——
+const BOX_W := 520.0        # 任务书 §4：宽约 520px
+const LINE_H := 28.0
+const PAD_X := 16.0
+const PAD_Y := 12.0
+const FONT_SIZE := 20
+const BOTTOM_GAP := 40.0    # 字幕块下沿离屏幕底边的距离
+
+## —— 节奏 ——
+const LINE_TIME := 0.28     # 每行出完耗时（不是每字）
+const FADE_TIME := 0.25     # 走出半径的淡出
+const COOLDOWN := 1.5       # 再走进才重播
+
+## —— 颜色（甲方沿用 HUD 正文色；乙方略暗一档）——
+const COL_A := Color(0.88, 0.86, 0.78)
+const COL_B := Color(0.70, 0.68, 0.61)
+const COL_BG := Color(0.06, 0.05, 0.04, 0.70)
+const COL_EDGE := Color(0.55, 0.48, 0.38, 0.55)
+
+var font: Font = ThemeDB.fallback_font
+
+## frame id -> Array[Dictionary]（who / at:Vector2 / radius:float / lines:Array）
+var _zones: Dictionary = {}
+var _loaded := false
+
+var _lines: Array = []          # 正在播的这一条的台词（String）
+var _inside_key := ""           # 当前所在的 zone 标识（"" = 不在任何 zone 里）
+var _line_i := 0                # 已经出完的行数（= 正在逐字的那一行下标）
+var _line_t := 0.0              # 当前这一行已过的时间
+var _alpha := 0.0               # 当前不透明度（淡入/淡出都靠它）
+var _showing := false           # 逻辑上是否「听得见」（H4/H5 只读这个）
+var _cool := 0.0                # 冷却剩余
+var _t_prev_usec := 0           # 上一次 update 的挂钟时刻（算真实步长用）
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = true
+	_ensure_data()
+
+
+## 每帧由 main.gd 调：内部读 tl.char_pos / tl.axis / tl.current()。
+func update(tl) -> void:
+	if tl == null:
+		hide_now()
+		return
+	# 只有空间轴有声音。切到时间轴 = 立刻闭嘴（不是淡出）。
+	if int(tl.axis) != int(Timeline.Axis.SPACE):
+		hide_now()
+		return
+	# 世界停着（档案 / 书本 / 归档表 / 收束黑幕）时字幕不该盖在面板上。
+	# 主流程停世界时会把 HUD 藏起来，这里借那个信号，不另建一套暂停标志。
+	if _world_paused():
+		hide_now()
+		return
+
+	var f = tl.current()
+	if f == null:
+		hide_now()
+		return
+
+	_ensure_data()
+	var z := _zone_at(String(f.id), tl.char_pos)
+	if z.is_empty():
+		# 走出半径：逻辑上立刻「听不见」，画面留 0.25s 淡出（台词不再往下出）。
+		# `_inside_key` 一律清掉 —— 冷却期间走出去了，回来才算「重新走进」。
+		if _showing:
+			_showing = false
+			_cool = COOLDOWN
+		_inside_key = ""
+		_tick_visual(_dt())
+		return
+
+	var key := String(z["_key"])
+	if key != _inside_key:
+		# 新踏进一个 zone。冷却没完就不开腔 —— 站在里面等冷却过去也不会自己响，
+		# 必须「走出去再走进来」（任务书 §4 的冷却语义）。
+		_inside_key = key
+		if _cool <= 0.0:
+			_start(z)
+	_tick_visual(_dt())
+
+
+## 每帧步长。这个节点自己没有 `_process`，Godot 就不会给它算 process delta
+## （`get_process_delta_time()` 恒为 0），所以直接量两次 update 之间的挂钟时间；
+## headless 测试里没进树、或者一次卡顿超过 0.25s，都按 60fps 兜底。
+func _dt() -> float:
+	if not is_inside_tree():
+		return 0.016
+	var now := Time.get_ticks_usec()
+	var d := 0.0
+	if _t_prev_usec > 0:
+		d = float(now - _t_prev_usec) / 1000000.0
+	_t_prev_usec = now
+	if d <= 0.0 or d > 0.25:
+		return 0.016
+	return d
+
+
+## 正在显示（听得见）与否 —— 逐字期间也算 true。
+func is_showing() -> bool:
+	return _showing
+
+
+## 立刻收掉（切轴、切场景、世界停都走这里）：不走淡出，不读冷却。
+func hide_now() -> void:
+	_showing = false
+	_alpha = 0.0
+	_lines = []
+	_line_i = 0
+	_line_t = 0.0
+	_inside_key = ""
+	_cool = 0.0
+	if is_inside_tree():
+		queue_redraw()
+
+
+## 当前正在播的那条 zone（测试/调试用；没在播返回空字典）。
+func current_zone() -> Dictionary:
+	if _inside_key == "":
+		return {}
+	var parts := _inside_key.split("|")
+	if parts.size() != 2:
+		return {}
+	var arr: Array = _zones.get(parts[0], [])
+	var idx := int(parts[1])
+	if idx < 0 or idx >= arr.size():
+		return {}
+	return arr[idx]
+
+
+# ---- 内部 -----------------------------------------------------------------
+
+func _start(z: Dictionary) -> void:
+	_lines = (z["lines"] as Array).duplicate()
+	_line_i = 0
+	_line_t = 0.0
+	_alpha = 1.0
+	_showing = true
+	if is_inside_tree():
+		queue_redraw()
+
+
+## 每帧推进逐字与淡出。dt 从 tl 取不到就按 60fps 兜底（测试里直接调 update 时会出现）。
+func _tick_visual(dt: float) -> void:
+	if dt <= 0.0:
+		dt = 0.016
+	if _cool > 0.0:
+		_cool = maxf(0.0, _cool - dt)
+
+	if _showing:
+		_alpha = move_toward(_alpha, 1.0, dt / FADE_TIME)
+		if _line_i < _lines.size():
+			_line_t += dt
+			if _line_t >= LINE_TIME:
+				_line_t = 0.0
+				_line_i += 1
+		# TODO(audio): A1 交付后 → Aud.play("text_blip")（逐字时每 3 字一次）
+		# TODO(audio): A1 交付后 → 旁听期间环境底噪 -6dB
+	else:
+		# 已离场但还在淡出：把语速也停在原地（不再往下出字）
+		_alpha = move_toward(_alpha, 0.0, dt / FADE_TIME)
+	if is_inside_tree():
+		queue_redraw()
+
+
+## 帧 id + 玩家位置 → 命中的 zone（附 `_key`）；空字典 = 不在任何半径里。
+func _zone_at(frame_id: String, pos: Vector2) -> Dictionary:
+	var arr: Array = _zones.get(frame_id, [])
+	var best: Dictionary = {}
+	var best_d := INF
+	for i in arr.size():
+		var z: Dictionary = arr[i]
+		var d: float = (z["at"] as Vector2).distance_to(pos)
+		if d <= float(z["radius"]) and d < best_d:
+			best_d = d
+			var hit: Dictionary = (z as Dictionary).duplicate()
+			hit["_key"] = "%s|%d" % [frame_id, i]
+			best = hit
+	return best
+
+
+func _world_paused() -> bool:
+	var p := get_parent()
+	if p == null:
+		return false
+	var h = p.get("hud") if p.has_method("get") else null
+	return h is Control and not (h as Control).visible
+
+
+## 读 data/frames.json 的 "hearsay"（懒加载一次）。
+## 不经过 FrameData：`frame_data.gd` 不在本线白名单里，而且它只解析 shapes/hotspots。
+func _ensure_data() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var f := FileAccess.open(FRAMES_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	for fr in (parsed as Dictionary).get("frames", []):
+		var arr: Array = []
+		for z in (fr as Dictionary).get("hearsay", []):
+			var at: Array = (z as Dictionary).get("at", [0, 0])
+			var lines: Array = []
+			for ln in (z as Dictionary).get("lines", []):
+				lines.append(String(ln))
+			arr.append({
+				"who": String((z as Dictionary).get("who", "")),
+				"at": Vector2(float(at[0]), float(at[1])),
+				"radius": float((z as Dictionary).get("radius", 72.0)),
+				"lines": lines,
+			})
+		_zones[String((fr as Dictionary).get("id", ""))] = arr
+
+
+# ---- 画 -------------------------------------------------------------------
+
+func _draw() -> void:
+	if _alpha <= 0.002 or _lines.is_empty():
+		return
+	var n := _lines.size()
+	var box_h := PAD_Y * 2.0 + LINE_H * float(n)
+	var r := Rect2(
+		(size.x - BOX_W) * 0.5,
+		size.y - BOTTOM_GAP - box_h,
+		BOX_W, box_h)
+	draw_rect(r, Color(COL_BG, COL_BG.a * _alpha), true)
+	draw_rect(r, Color(COL_EDGE, COL_EDGE.a * _alpha), false, 1.0)
+
+	for i in n:
+		var raw := String(_lines[i])
+		if i > _line_i:
+			break
+		var shown := raw
+		if i == _line_i and _line_i < n:
+			# 逐字：这一行按已过时间露出前若干个字
+			var frac: float = clampf(_line_t / LINE_TIME, 0.0, 1.0)
+			shown = raw.substr(0, int(floor(float(raw.length()) * frac)))
+		if shown == "":
+			continue
+		var col := COL_A if raw.begins_with("甲") else COL_B
+		var y := r.position.y + PAD_Y + LINE_H * float(i) + font.get_ascent(FONT_SIZE)
+		draw_string(font, Vector2(r.position.x + PAD_X, y), shown,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(col, col.a * _alpha))

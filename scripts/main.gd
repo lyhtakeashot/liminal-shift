@@ -18,6 +18,7 @@ const FrameData = preload("res://scripts/frame_data.gd")
 const EvidenceStore = preload("res://scripts/evidence_store.gd")
 const EvidenceArchive = preload("res://scripts/evidence_archive.gd")
 const DiaryView = preload("res://scripts/diary_view.gd")
+const Hearsay = preload("res://scripts/hearsay.gd")
 const DiaryTexts = preload("res://scripts/diary_texts.gd")
 const EndingForm = preload("res://scripts/ending_form.gd")
 const EndingOutro = preload("res://scripts/ending_outro.gd")
@@ -45,6 +46,7 @@ var diary: Control = null            # 双日记对照界面（代码动态建�
 var ending_form: Control = null      # 归档表（推理—结案，代码动态建，挂 Main 下）
 var _ending_g_down := false          # G 键边沿检测（轮询，不用事件）
 var outro: Control = null            # 结局收束层（落定出口后的黑幕，挂 Main 下）
+var hearsay: Control = null          # 旁听字幕（走到某地自动听见两个人说话，挂 Main 下）
 
 var _step_active := false    # 这一轮按住是否已经推过第一帧
 var _repeating := false      # 是否已经进入连发阶段
@@ -125,6 +127,11 @@ func _make_outro() -> void:
 	# 用 Callable 字符串名调用：outro 的静态类型是 Control，上面没有 play()。
 	ending_form.exit_chosen.connect(Callable(outro, "play"))
 
+	# H1 · 旁听字幕：建在最后 → 画在最上层。它自己不管暂停，靠 _process 每帧喂 tl。
+	hearsay = Hearsay.new()
+	hearsay.name = "Hearsay"
+	add_child(hearsay)
+
 
 ## 脚下那一格如果是一条「书」热点，就翻开它。返回是否翻开了。
 ## 契约：热点字典里加 `"diary": "<书 id>"`；现在只有 "mill"（《水簿》一对）。
@@ -166,6 +173,11 @@ func _set_hud_hidden(hidden: bool) -> void:
 func _process(delta: float) -> void:
 	if tl == null:
 		return
+
+	# H1 · 旁听：最先喂一帧。旁听不打断行走（边走边听见），所以放在下面那条
+	# 「世界停」的 return 之前；切轴/开档由 hearsay.update() 自己判定压掉。
+	if hearsay != null:
+		hearsay.update(tl)
 
 	# F11 全屏：轮询 + 边沿检测（事件版收不到，见 display_manager.gd 注释）
 	# 多路触发，任一可用即生效：
