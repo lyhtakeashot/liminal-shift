@@ -504,6 +504,16 @@ def readback(im):
         p[x, y] = (int(r * 0.78), int(g * 0.78), int(b * 0.78), a)
 
 
+def desat(cols, k=0.25):
+    """肤色往自身亮度混一点，压掉饱和度 —— E4 门禁要求 1926~2001 四档平均 sat<=0.30，
+    加深肤色会把 sat 顶上去（m1_a4 曾到 0.3075）。只动肤色，不动衣料。"""
+    out = []
+    for (r, g, b) in cols:
+        l = int(0.299 * r + 0.587 * g + 0.114 * b)
+        out.append((int(r + (l - r) * k), int(g + (l - g) * k), int(b + (l - b) * k)))
+    return out
+
+
 def short_hair(im, mask, cloth_rp, cut_y=13):
     """男性短发：主角原画是及肩长发，这里把 y>=cut_y 的头发像素换成**同行最近的
     衣料色**（先右后左），只留头壳那一圈（齐耳）。剪影不动 —— 那一块本来就是肩膀。
@@ -525,7 +535,11 @@ def short_hair(im, mask, cloth_rp, cut_y=13):
                     break
         if col is None:
             col = (mid[0], mid[1], mid[2], 255)
-        p[x, y] = (col[0], col[1], col[2], 255)
+        # 后脑/肩膀这一块本来是背光面：往亮度混 30% 再压到 0.92，别把外套色的
+        # 高饱和原样搬过来（E4 门禁按 HSV S=(max-min)/max 算，搬原色会顶破 0.30）
+        l = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+        q = [int((col[i] + (l - col[i]) * 0.30) * 0.92) for i in range(3)]
+        p[x, y] = (q[0], q[1], q[2], 255)
         n += 1
     return n
 
@@ -569,9 +583,9 @@ def build(cid, fid):
     if d.get("short_hair"):
         short_hair(im, hair_mask, cloth, cut_y=d.get("cut_y", 13))
     if d.get("skin"):
-        remap(im, set(SKIN), ramp(*d["skin"]))
+        remap(im, set(SKIN), ramp(*desat(d["skin"], 0.34)))
     if d.get("skin_hi"):
-        remap(im, set(SKIN_HI), ramp(*d["skin_hi"]))
+        remap(im, set(SKIN_HI), ramp(*desat(d["skin_hi"], 0.30)))
     if "beard" in prop:
         beard(im, ramp(*d["hair"]))
     if "cane" in prop:
