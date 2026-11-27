@@ -65,3 +65,9 @@ build/
 
 # 归档区：不进版本库
 _archive/
+
+# raw AI-generated source material (never runtime; keep out of git)
+assets/audio_raw/
+assets/npc_raw/
+assets/music_raw/
+assets/art_raw/
