@@ -149,6 +149,9 @@ func _make_outro() -> void:
 	# A1 · 逐行配音：字幕每开始出第 i 行播第 i 句；收场（出半径 / 切轴 / 世界停）停声。
 	hearsay.line_started.connect(_on_hearsay_line)
 	hearsay.voice_stopped.connect(_on_hearsay_stop)
+	# H2 · 语音驱动节奏：字幕每帧问一句「这一句还在响吗」，播完才出下一行。
+	# hearsay.gd 里不能写 autoload 名 `Aud`（-s 单测 preload 时它还没注册），所以探针从这里注入。
+	hearsay.call("set_voice_probe", Callable(Aud, "is_voice_playing"))
 
 
 ## 脚下那一格如果是一条「书」热点，就翻开它。返回是否翻开了。
@@ -267,11 +270,14 @@ func _process(delta: float) -> void:
 		tl.toggle_axis()
 		Aud.play("axis")
 
-	# E：脚下有「书」就翻开（顺手入档一份副本），没有就照旧检视。
+	# E：旁听范围内先归旁听（H2：进半径只提示，按 E 开腔 / 再按 E 停）；
+	# 其次脚下有「书」就翻开（顺手入档一份副本），最后才是检视。
 	# 书开着时到不了这里（上面那条 return 挡着）；合书由 DiaryView 自己吃 E，
 	# just_closed() 防止同一次按键「合上又被立刻翻开」。
 	if Input.is_action_just_pressed("inspect"):
-		if diary != null and diary.just_closed():
+		if hearsay != null and bool(hearsay.call("wants_interact")):
+			hearsay.call("interact")
+		elif diary != null and diary.just_closed():
 			pass
 		elif not _try_open_diary():
 			_do_inspect()

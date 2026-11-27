@@ -2,6 +2,9 @@ extends SceneTree
 
 ## A1 门禁（任务书 docs/PROMPT-audio-wire-exec.md §3）：音效 8 个落点 + 语音 28 条归一化
 ## + 旁听字幕逐行配音。
+## H2（docs/PROMPT-hearsay-v2-exec.md §3）改了两处：
+##   · 旁听改成「按 E 才开腔」，A1-5/6/7 在进半径后显式 `interact()` 一次（旧的不按也响是旧语义）；
+##   · 新增 **V3**：28 条语音的 `fmt` 必须全部是 1（16bit PCM），不再是 3（QOA 有损）。
 ##
 ## 跑法（headless，无声卡；不要用 `AudioStreamPlayer.playing` 判，headless 下不可靠）：
 ##   godot --headless --path . -s res://_mdtest/audio_wire_check.gd
@@ -97,6 +100,7 @@ func _run() -> void:
 	_chk_a1_6(a1)
 	_chk_a1_7(a1)
 	_chk_a1_8()
+	_chk_v3(aud)
 
 	_wire_report(aud)
 
@@ -205,14 +209,18 @@ func _chk_a1_5(z: Dictionary) -> void:
 	var tl := FakeTl.new()
 	tl.frame_id = String(z["frame"])
 	tl.char_pos = z["at"]
+	for i in 60:                     # H2：进半径先站着不按，应该是安静的
+		h.update(tl)
+	var idle := fa.voice.size()
+	h.interact()                     # H2：按 E 才开腔
 	for i in 240:
 		h.update(tl)
 	var want: Array = []
 	for i in VOICE_LINES:
 		want.append([String(z["scene"]), i])
-	_ok(fa.voice == want and fa.stops == 0,
-		"A1-5 line_started=%s (期望 %s) stops=%d lines_in_zone=%d"
-		% [str(fa.voice), str(want), fa.stops, (z["lines"] as Array).size()])
+	_ok(idle == 0 and fa.voice == want and fa.stops == 0,
+		"A1-5 idle_before_E=%d line_started=%s (期望 %s) stops=%d lines_in_zone=%d"
+		% [idle, str(fa.voice), str(want), fa.stops, (z["lines"] as Array).size()])
 	h.free()
 
 
@@ -229,6 +237,8 @@ func _chk_a1_6(z: Dictionary) -> void:
 	var tl := FakeTl.new()
 	tl.frame_id = String(z["frame"])
 	tl.char_pos = z["at"]
+	h.update(tl)                     # 进半径：只提示
+	var took := bool(h.interact())   # H2：按 E 才开腔
 	var guard := 0
 	while fa.voice.size() < 2 and guard < 400:
 		h.update(tl)
@@ -238,9 +248,9 @@ func _chk_a1_6(z: Dictionary) -> void:
 	tl.char_pos = Vector2(-5000, -5000)
 	for i in 20:
 		h.update(tl)
-	_ok(at_two == 2 and fa.stops == 1 and fa.voice.size() == 2,
-		"A1-6 emitted_before_exit=%d stops=%d emitted_after_exit=%d showing=%s"
-		% [at_two, fa.stops, fa.voice.size(), str(h.is_showing())])
+	_ok(took and at_two == 2 and fa.stops == 1 and fa.voice.size() == 2,
+		"A1-6 took_E=%s emitted_before_exit=%d stops=%d emitted_after_exit=%d showing=%s"
+		% [str(took), at_two, fa.stops, fa.voice.size(), str(h.is_showing())])
 	h.free()
 
 
@@ -257,15 +267,17 @@ func _chk_a1_7(z: Dictionary) -> void:
 	var tl := FakeTl.new()
 	tl.frame_id = String(z["frame"])
 	tl.char_pos = z["at"]
+	h.update(tl)                      # 进半径：只提示
+	var took := bool(h.interact())    # H2：按 E 才开腔
 	for i in 30:
 		h.update(tl)
 	var before := fa.voice.size()
 	tl.axis = Timeline.Axis.TIME          # SHIFT 切到时间轴
 	for i in 60:
 		h.update(tl)
-	_ok(before >= 1 and fa.stops == 1 and fa.voice.size() == before,
-		"A1-7 emitted_before_axis=%d stops=%d emitted_after_axis=%d (axis=TIME)"
-		% [before, fa.stops, fa.voice.size()])
+	_ok(took and before == 2 and fa.stops == 1 and fa.voice.size() == before,
+		"A1-7 took_E=%s emitted_before_axis=%d stops=%d emitted_after_axis=%d (axis=TIME)"
+		% [str(took), before, fa.stops, fa.voice.size()])
 	h.free()
 
 
@@ -308,6 +320,63 @@ func _chk_a1_8() -> void:
 			dead.append(k)
 	_ok(missing.is_empty() and dead.is_empty(),
 		"A1-8 call_sites=%s missing=%s unwired_hooks=%s" % [str(where), str(missing), str(dead)])
+
+
+# ---- V3（H2）----------------------------------------------------------------
+# 28 条语音的导入格式必须全部是 16bit PCM（fmt==1）。
+# 改前是 QOA（fmt==3，compress/mode=2）—— 有损，语音最容易出金属味/预回声。
+# 顺带报 data 字节 / 时长，用「每帧 2 字节」自证真的是 PCM，而不是「设置改了但没重导」。
+func _chk_v3(aud: Node) -> void:
+	var peaks: Dictionary = aud.call("voice_ready_check").get("peaks", {})
+	var bad: Array = []
+	var lens: Dictionary = {}
+	var min_len := 1e9
+	var max_len := 0.0
+	var total_len := 0.0
+	for k in peaks:
+		var p: Dictionary = peaks[k]
+		var fm := int(p.get("fmt", -1))
+		if fm != 1:
+			bad.append("%s=%d" % [k, fm])
+		var ln := float(p.get("len", 0.0))
+		lens[k] = ln
+		min_len = minf(min_len, ln)
+		max_len = maxf(max_len, ln)
+		total_len += ln
+	if peaks.size() == 0:
+		min_len = 0.0
+	_ok(peaks.size() == 28 and bad.is_empty(),
+		"V3 28 条语音导入格式全为 16bit PCM：count=%d non_pcm=%s"
+		% [peaks.size(), str(bad)])
+	print("V3 len_min=%.3fs len_max=%.3fs len_total=%.1fs" % [min_len, max_len, total_len])
+	# 抽查最长的一条：data.size() 应 ≈ 帧数×2（PCM16 mono），QOA 会是原文件的几十分之一
+	var longest_key := ""
+	var longest := 0.0
+	for k in lens:
+		if float(lens[k]) > longest:
+			longest = float(lens[k])
+			longest_key = String(k)
+	if longest_key == "":
+		_fail("V3", "peaks 为空，取不到最长语音")
+		return
+	var s := _load_stream(longest_key)
+	if s == null:
+		_fail("V3", "最长语音 %s 载不到" % longest_key)
+		return
+	var bytes := s.data.size()
+	var expect := int(round(longest * float(s.mix_rate))) * 2 * (2 if s.stereo else 1)
+	var ratio := float(bytes) / float(maxi(expect, 1))
+	_ok(s.format == AudioStreamWAV.FORMAT_16_BITS and ratio > 0.9 and ratio < 1.1,
+		"V3 最长一条 %s: format=%d mix=%dHz stereo=%s data=%dB 期望≈%dB 比值=%.3f（PCM16 应≈1.0）"
+		% [longest_key, int(s.format), s.mix_rate, str(s.stereo), bytes, expect, ratio])
+
+
+## 从 Aud 的缓存里拿 stream（voice_ready_check 只回摘要，不回对象）。
+func _load_stream(key: String) -> AudioStreamWAV:
+	var res = load("res://assets/audio/voice/%s.wav" % key)
+	if res is AudioStreamWAV:
+		return res
+	return null
 
 
 # ---- 附加信息（不计入 fails/warns）：私有 API 实跑一遍 -----------------------

@@ -1,6 +1,11 @@
 extends SceneTree
 
 ## H1 · 旁听字幕自检（`docs/PROMPT-hearsay-exec.md` §6 的 H1–H6 / H9）。
+## H2（`docs/PROMPT-hearsay-v2-exec.md` §3）改了两处语义，本文件跟着改：
+##   · **H4 → V1**：进半径不再自动开腔，只亮提示；按 E 才 `is_showing()`；
+##     再按 E 停；走出半径闭麦。（旧断言「进半径就 showing」是旧语义，已翻面。）
+##   · **V2 新增**：语音驱动节奏 —— 第 2 行必须等第 1 行配音播完才 `line_started`，
+##     不允许 4 个信号在 1 秒内全发完；外加 12s 强制推进 / 无配音兜底 / 掐断即返回三条。
 ##
 ## 只读数据 + 纯逻辑，不建场景、不依赖窗口：`--headless` 可跑。
 ## 台词锚点（H3）**从 `docs/npc.md` §5.5 现场抽**，不是手抄 —— 手抄的锚点抄错了
@@ -55,6 +60,43 @@ var _frame_ids: Array = []
 var _hearsay: Dictionary = {}      # frame id -> Array[Dictionary]
 
 
+## —— V2 用的替身（duck typing，不碰 autoload）——
+## 假帧：hearsay 只读 `id`。
+class FakeFrame:
+	var id := ""
+
+
+## 假时间轴：hearsay 只读 axis / char_pos / current().id。
+## 不依赖 Timeline：`_dt()` 在没进树时恒为 0.016，所以帧数 = 秒数 / 0.016，
+## 「4 秒配音」= 250 帧，断言可以直接用帧号差值写。
+class FakeTl:
+	var axis := 0
+	var char_pos := Vector2.ZERO
+	var frame_id := ""
+
+	func current() -> FakeFrame:
+		var f := FakeFrame.new()
+		f.id = frame_id
+		return f
+
+
+## 假配音探针：armed 之后每被问一次消耗一步（0.016s），耗尽就返回 false。
+## 真实 `Aud.is_voice_playing()` 用播放器状态；这里只要能「活 4 秒」。
+class FakeVoice:
+	var left := 0.0
+	var calls := 0
+
+	func arm(sec: float) -> void:
+		left = sec
+
+	func playing() -> bool:
+		calls += 1
+		if left <= 0.0:
+			return false
+		left = maxf(0.0, left - 0.016)
+		return left > 0.0
+
+
 func _init() -> void:
 	var raw := _read_json(FRAMES_PATH)
 	if raw.is_empty():
@@ -74,6 +116,7 @@ func _init() -> void:
 	_h6()
 	_h9()
 	_x_cooldown()
+	_v2_voice_paced()
 
 	print("HEARSAY_CHECK_DONE fails=%d warns=%d" % [fails, warns])
 	quit(0 if fails == 0 else 1)
@@ -142,9 +185,11 @@ func _h3() -> void:
 			print("  WARN 文档里没找到小节 %s（跳过整段比对）" % key)
 
 
-# --- H4 -------------------------------------------------------------------
+# --- H4 / V1 ---------------------------------------------------------------
+## H2 新语义（旧断言「进半径就 _showing」已翻面，见文件头）：
+## 进半径 → 只亮提示；按 E → 出声；再按 E → 停（提示回来）；走出半径 → 全灭。
 func _h4() -> void:
-	print("H4 走近触发：瞬移到圆心 → is_showing() == true（每条都验）")
+	print("H4/V1 按键触发：进半径只给提示，按 E 才出声，再按 E 停，走出半径闭麦")
 	var tl = Timeline.new()
 	if not tl.load_frames():
 		_ok(false, "load_frames 失败")
@@ -155,12 +200,32 @@ func _h4() -> void:
 		tl.axis = Timeline.Axis.SPACE
 		tl.index = _frame_index(String(z["frame"]))
 		var at: Array = z["at"]
-		tl.char_pos = Vector2(float(at[0]), float(at[1]))
+		var c := Vector2(float(at[0]), float(at[1]))
+		tl.char_pos = c
 		h.hide_now()
 		h.update(tl)
-		_ok(h.is_showing(), "%s / %s @ %s → 听得见" % [z["frame"], z["who"], str(at)])
-	# 站得住也听得见：圆心可能压在井台/槐树上，判定只看距离，不看可达性
-	_ok(true, "判定用「距离 ≤ r」，不要求圆心可达（H4 瞬移是测试手段）")
+		_ok(h.is_prompting() and not h.is_showing(),
+			"%s / %s @ %s → 只提示「%s」，不开腔" % [z["frame"], z["who"], str(at),
+				Hearsay.PROMPT_TEXT])
+		# 按 E 开腔
+		var took: bool = h.interact()
+		h.update(tl)
+		_ok(took and h.is_showing() and not h.is_prompting(),
+			"%s / %s → 按 E 后 is_showing()==true" % [z["frame"], z["who"]])
+		# 再按 E 停：还站在半径里 ⇒ 提示立刻回来
+		var took2: bool = h.interact()
+		h.update(tl)
+		_ok(took2 and not h.is_showing() and h.is_prompting(),
+			"%s / %s → 再按 E 后 is_showing()==false（下一帧提示再亮）" % [z["frame"], z["who"]])
+		h.update(tl)
+		_ok(h.is_prompting(), "%s / %s → 停播后仍站在半径里，提示重新亮" % [z["frame"], z["who"]])
+		# 走出半径 → 立刻「听不见」，提示也灭
+		tl.char_pos = c + Vector2(0, 400)
+		h.update(tl)
+		_ok(not h.is_showing() and not h.is_prompting(),
+			"%s / %s → 走出半径后 is_showing()==false 且提示灭" % [z["frame"], z["who"]])
+	# 判定只看距离，不看可达性（圆心可能压在井台/槐树上）
+	_ok(true, "判定用「距离 ≤ r」，不要求圆心可达（V1 瞬移是测试手段）")
 	h.free()
 
 
@@ -183,7 +248,9 @@ func _h5() -> void:
 		tl.char_pos = Vector2(float(at[0]), float(at[1]))
 		h.hide_now()
 		h.update(tl)
-		_ok(not h.is_showing(), "FRAME[%d] %s axis=TIME → 不出声" % [i, _frame_ids[i]])
+		# 时间轴里连提示都不该有（H2：提示只在空间轴）
+		_ok(not h.is_showing() and not h.is_prompting(),
+			"FRAME[%d] %s axis=TIME → 不出声也不提示" % [i, _frame_ids[i]])
 	h.free()
 
 
@@ -205,8 +272,9 @@ func _h6() -> void:
 		tl.char_pos = Vector2(float(at[0]), float(at[1]))
 		h.hide_now()
 		h.update(tl)
-		# 停留 3 秒（逐字全部出完）也不该写任何东西
-		for _k in 60:
+		# H2：先按 E 让它真的开腔，再停留到 4 行全部出完（无配音时 ≈1.12s）
+		h.interact()
+		for _k in 300:
 			h.update(tl)
 	var after := EvidenceStore.count()
 	var obs_after := EvidenceStore.observation_count()
@@ -261,40 +329,167 @@ func _h9() -> void:
 
 # --- 额外（不计入 H，做参考）-----------------------------------------------
 func _x_cooldown() -> void:
-	print("X  冷却与边界（参考项，不计 H）")
+	print("X  冷却与边界（参考项，不计 H；H2 起「进去不会自动响」）")
 	var tl = Timeline.new()
 	if not tl.load_frames():
 		return
 	var h = Hearsay.new()
+	var fired: Array = []
+	h.line_started.connect(func(_s, i): fired.append(i))
 	var z: Dictionary = ZONES[0]
 	tl.axis = Timeline.Axis.SPACE
 	tl.index = _frame_index(String(z["frame"]))
 	var at: Array = z["at"]
-	tl.char_pos = Vector2(float(at[0]), float(at[1]))
+	var c := Vector2(float(at[0]), float(at[1]))
+	tl.char_pos = c
 	h.update(tl)
-	_ok(h.is_showing(), "X1 圆心触发")
+	_ok(not h.is_showing() and h.is_prompting(), "X1 进半径只有提示，不自动开腔")
+	_ok(h.interact(), "X1 按 E 被旁听消费")
+	h.update(tl)
+	_ok(h.is_showing() and fired.size() == 1, "X1 按 E 后开腔并立刻发第 1 行（fired=%d）" % fired.size())
 	# 走出半径：立刻「听不见」
-	tl.char_pos = tl.char_pos + Vector2(0, 400)
+	tl.char_pos = c + Vector2(0, 400)
 	h.update(tl)
-	_ok(not h.is_showing(), "X2 走出半径立刻 is_showing()==false（画面随后 0.25s 淡出）")
-	# 冷却期内走回：不重播
-	tl.char_pos = Vector2(float(at[0]), float(at[1]))
+	_ok(not h.is_showing() and not h.is_prompting(), "X2 走出半径立刻 is_showing()==false（画面随后 0.25s 淡出）")
+	# 冷却期内走回：不提示、按 E 也不响
+	tl.char_pos = c
 	h.update(tl)
-	_ok(not h.is_showing(), "X3 冷却 1.5s 内走回不重播")
-	# 原地站够冷却时长也不会自己响（必须再走出去一次）
+	_ok(not h.is_showing() and not h.is_prompting(), "X3 冷却 1.5s 内走回不提示")
+	_ok(not h.interact(), "X3 冷却中按 E 不被消费（返回 false）")
+	# 原地站够冷却时长：不会自己响，但提示回来（H2：唯一开腔途径是按 E）
 	for _k in 120:
 		h.update(tl)
-	_ok(not h.is_showing(), "X4 站在里面等冷却过完仍不响（要走出再走进）")
-	tl.char_pos = tl.char_pos + Vector2(0, 400)
+	_ok(not h.is_showing() and h.is_prompting(),
+		"X4 站在里面等冷却过完仍不自动响（提示亮，fired=%d）" % fired.size())
+	_ok(h.interact(), "X4 冷却过后按 E 可以听")
+	# 再走一次完整的「在播 → 走出 → 冷却 → 走进」
+	tl.char_pos = c + Vector2(0, 400)
+	h.update(tl)                      # 边听边走：这里才真正开始计冷却
+	tl.char_pos = c
 	h.update(tl)
-	tl.char_pos = Vector2(float(at[0]), float(at[1]))
+	_ok(not h.is_showing() and not h.is_prompting(), "X5 冷却中（1.5s 内）走回：不提示、按 E 无效")
+	for _k in 100:                    # 1.6s，冷却过完
+		h.update(tl)
+	_ok(not h.is_showing() and h.is_prompting(), "X5 冷却过完只亮提示，仍不自动响")
+	_ok(h.interact(), "X5 冷却过完按 E 重播成功")
 	h.update(tl)
-	_ok(h.is_showing(), "X5 冷却后走出再走进 → 重播")
-	# 切到时间轴立刻闭麦
+	_ok(h.is_showing(), "X5 重播后 is_showing()==true")
+	# 切到时间轴立刻闭麦（提示也灭）
 	tl.axis = Timeline.Axis.TIME
 	h.update(tl)
-	_ok(not h.is_showing(), "X6 切时间轴立刻闭麦")
+	_ok(not h.is_showing() and not h.is_prompting(), "X6 切时间轴立刻闭麦")
 	h.free()
+
+
+# --- V2 -------------------------------------------------------------------
+## 语音驱动节奏（任务书 §3 V2）：一句 4s 配音，4 行台词必须**每 4s 才发一个**
+## `line_started`，不允许 4 个信号在 1 秒内全发完。
+## 帧号口径：测试里不在树，`_dt()` 恒为 0.016 ⇒ 1s = 62.5 帧，4s = 250 帧。
+const V2_TICK := 0.016
+var _v2_ticks := 0
+var _v2_events: Array = []
+var _v2_arm := 0.0                 # 每来新的一行，替身要不要重新上满 4s
+
+func _v2_reset(arm_sec: float) -> void:
+	_v2_ticks = 0
+	_v2_events = []
+	_v2_arm = arm_sec
+
+func _v2_on_line(_scene: String, line: int, fv: FakeVoice) -> void:
+	_v2_events.append({"t": _v2_ticks, "line": line})
+	if _v2_arm > 0.0:
+		fv.arm(_v2_arm)
+
+func _v2_deltas() -> Array:
+	var out: Array = []
+	for i in range(1, _v2_events.size()):
+		out.append(int(_v2_events[i]["t"]) - int(_v2_events[i - 1]["t"]))
+	return out
+
+func _v2_voice_paced() -> void:
+	print("V2 语音驱动节奏：第 N+1 行必须等第 N 行配音播完（4s 配音 = 250 帧）")
+	var tl := FakeTl.new()
+	tl.frame_id = "a1_1926"
+	tl.char_pos = Vector2(464, 256)       # ZONES[0] 圆心
+
+	# V2-1 每行 4s 配音 → 4 行的发射时刻应间隔 ≈250 帧
+	var fv := FakeVoice.new()
+	_v2_reset(4.0)
+	var h = Hearsay.new()
+	h.set_voice_probe(Callable(fv, "playing"))
+	h.line_started.connect(Callable(self, "_v2_on_line").bind(fv))
+	h.update(tl)
+	h.interact()
+	fv.arm(4.0)
+	for i in 1000:
+		_v2_ticks += 1
+		h.update(tl)
+	var lines: Array = []
+	for e in _v2_events:
+		lines.append(int(e["line"]))
+	var d := _v2_deltas()
+	var span := int(_v2_events[-1]["t"]) - int(_v2_events[0]["t"]) if _v2_events.size() > 0 else -1
+	print("  V2-1 events=%s deltas=%s span=%d frames" % [str(lines), str(d), span])
+	_ok(lines == [0, 1, 2, 3], "V2-1 四行依次发出：%s" % str(lines))
+	_ok(d.size() == 3 and int(d[0]) >= 240 and int(d[1]) >= 240 and int(d[2]) >= 240,
+		"V2-1 相邻两行间隔都 ≥4s（240 帧）：%s" % str(d))
+	_ok(span >= 720, "V2 第 4 行在第 1 行之后 ≥11.5s 才出（span=%d 帧）；旧 bug 是 4 行 <1s 全发完" % span)
+	_ok(span >= 63, "V2 没有出现「4 个 line_started 在 1 秒内全发完」（span=%d 帧 > 62）" % span)
+	h.free()
+
+	# V2-2 配音永不结束 → 12s 强制往下走（防死锁）
+	var fv2 := FakeVoice.new()
+	_v2_reset(0.0)
+	var h2 = Hearsay.new()
+	h2.set_voice_probe(Callable(fv2, "playing"))
+	h2.line_started.connect(Callable(self, "_v2_on_line").bind(fv2))
+	h2.update(tl)
+	h2.interact()
+	fv2.arm(9999.0)
+	for i in 800:
+		_v2_ticks += 1
+		h2.update(tl)
+	var d2 := _v2_deltas()
+	print("  V2-2 events=%d deltas=%s (VOICE_MAX=%.0fs=750 帧)" % [_v2_events.size(), str(d2), Hearsay.VOICE_MAX])
+	_ok(_v2_events.size() >= 2 and d2.size() >= 1 and int(d2[0]) >= 730 and int(d2[0]) <= 780,
+		"V2-2 单行配音超过 12s 被强制推进（第 2 行在第 %s 帧）" % str(d2))
+	h2.free()
+
+	# V2-3 没有配音（探针未注入 / scene==""）→ 退回 0.28s（≈18 帧）
+	_v2_reset(0.0)
+	var h3 = Hearsay.new()
+	h3.line_started.connect(Callable(self, "_v2_on_line").bind(FakeVoice.new()))
+	h3.update(tl)
+	h3.interact()
+	for i in 100:
+		_v2_ticks += 1
+		h3.update(tl)
+	var d3 := _v2_deltas()
+	print("  V2-3 events=%d deltas=%s (LINE_TIME=0.28s=17.5 帧)" % [_v2_events.size(), str(d3)])
+	_ok(_v2_events.size() == 4 and d3.size() == 3 \
+		and int(d3[0]) >= 15 and int(d3[0]) <= 21,
+		"V2-3 无配音时退回 LINE_TIME=0.28s：deltas=%s" % str(d3))
+	h3.free()
+
+	# V2-4 配音被掐断 → 立刻返回 false（不卡死在本行）
+	var fv4 := FakeVoice.new()
+	_v2_reset(0.0)
+	var h4 = Hearsay.new()
+	h4.set_voice_probe(Callable(fv4, "playing"))
+	h4.line_started.connect(Callable(self, "_v2_on_line").bind(fv4))
+	h4.update(tl)
+	h4.interact()
+	fv4.arm(4.0)
+	for i in 60:
+		_v2_ticks += 1
+		if i == 40:
+			fv4.arm(0.0)          # 第 40 帧把配音掐掉
+		h4.update(tl)
+	var d4 := _v2_deltas()
+	print("  V2-4 events=%d deltas=%s（第 40 帧掐断）" % [_v2_events.size(), str(d4)])
+	_ok(d4.size() >= 1 and int(d4[0]) >= 35 and int(d4[0]) <= 45,
+		"V2-4 语音被掐断后立刻出下一行（间隔 %s 帧，不是等满 250）" % str(d4))
+	h4.free()
 
 
 # --- 工具 -----------------------------------------------------------------

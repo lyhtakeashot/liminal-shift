@@ -46,6 +46,9 @@ const SFX_DB := -2.0
 
 ## —— A1 · 语音（旁听字幕逐行配音）——
 ## 文件名就是场景 id：`assets/audio/voice/<场景>_<行号>.wav`，7 场景 × 4 行 = 28 条。
+## H2（2026-11-27）：这 28 条的 `.import` 从 `compress/mode=2`（QOA，有损）改成 `0`（PCM 无损），
+## 因为用户听出「明显的 AI 嘟嘟声」，而 QOA 在语音这种信号上最容易出金属味/预回声。
+## 现在 load() 回来 format=1（16bit PCM），峰值走 `_voice_peak()` 的实算分支。
 const VOICE_ROOT := "res://assets/audio/voice/"
 const VOICE_SCENES := ["a1_bang", "a2_well", "a2_field", "a3_field", "a4_site", "a4_field", "a5_road"]
 const VOICE_LINES := 4
@@ -54,13 +57,12 @@ const VOICE_DB := 0.0
 ## 不归一化的话同一场对话第一句吓人、第四句像蚊子。归一化到 0.85 留 1.5dB 余量给混音。
 const VOICE_TARGET_PEAK := 0.85
 
-## 28 条语音的峰值实测表（改前 dump，**权威值**；单位 = 满刻度 1.0）。
-## 为什么是常量表而不是运行时算：语音的 .import 是 `compress/mode=2`（QOA），
-## `load()` 回来的 AudioStreamWAV 是 format=3，`data` 是**压缩后的字节**，
-## 不是 16bit PCM —— 照任务书写的 `for s in stream.data` 峰值循环会对压缩字节求峰值，
-## 得到的是垃圾值。源 .wav 也不进导出包（只有 .import 产物），不能靠 FileAccess 读源文件。
-## 生成方式见 `lab/_a1_peaks2.py`（直接解 22050Hz/mono/16bit 源 WAV 的 PCM）。
-## 万一以后有人把 .import 改成 compress/mode=0，_voice_peak() 会自动改走 POD 实算。
+## 28 条语音的峰值实测表（A1 改前 dump；单位 = 满刻度 1.0）。
+## 这张表原本是**唯一**的峰值来源：那时 .import 是 `compress/mode=2`（QOA），
+## `load()` 回来的 AudioStreamWAV 是 format=3，`data` 是**压缩后的字节**，不是 16bit PCM，
+## 对压缩字节求峰值得到的是垃圾值。生成方式见 `lab/_a1_peaks2.py`（直接解源 WAV 的 PCM）。
+## H2 起 .import 已是 `compress/mode=0`（PCM），`_voice_peak()` 会走实算分支，
+## 这张表退化成「实算不可用时的兜底」，数值与实算同源、可以互相印证。
 const VOICE_PEAKS := {
 	"a1_bang_0": 0.732910, "a1_bang_1": 0.318726,
 	"a1_bang_2": 0.756744, "a1_bang_3": 0.686951,
@@ -92,6 +94,11 @@ var _voice_peaks: Dictionary = {}    # key -> 实测峰值（缓存 _voice_peak(
 var _voice_missing: Array = []       # 加载失败的语音 key
 var _voice_player: AudioStreamPlayer = null
 var _voice_key := ""                 # 当前在播的语音 key（"" = 没在播）
+## 这一句的「应该播完」时刻（Time.get_ticks_msec 口径；0 = 没有生效中的语音）。
+## 它不是播放状态本身，是 `is_voice_playing()` 的**兜底**：某些音频驱动
+## （尤其 headless 的 dummy 驱动 / 掉驱动的机器）`playing` 不够可靠，
+## 靠流长度算出来的截止时刻能保证「问的人不会被永远钉在 true 上」。
+var _voice_deadline_ms := 0
 
 
 func _ready() -> void:
@@ -157,7 +164,7 @@ func stop_ambient() -> void:
 
 
 ## 播一句旁听配音（scene 就是帧表里 zone 的 `"scene"`，line = 0..3）。
-## 同一时刻只有一路语音：新的直接打断旧的（字幕本来也只会一条一条出）。
+## 同一时刻只有一路语音：新的直接打断旧的（字幕现在是一条播完才出下一条）。
 ## 音量按 VOICE_TARGET_PEAK 归一化后再上总线 —— 不改 WAV、不动 .import。
 func play_voice(scene: String, line: int) -> void:
 	_ensure_voice()
@@ -169,14 +176,30 @@ func play_voice(scene: String, line: int) -> void:
 	_voice_player.stream = s
 	_voice_player.volume_db = VOICE_DB + linear_to_db(_voice_gain(key, s))
 	_voice_player.play()
+	# 兜底截止时刻：流长 + 0.25s 容差。`_voice_player.playing` 不可靠时它保底。
+	_voice_deadline_ms = Time.get_ticks_msec() + int(ceil(s.get_length() * 1000.0)) + 250
 
 
-## 停掉正在播的语音（走出半径 / 切轴 / 世界停三处收场都走这里）。
+## 停掉正在播的语音（走出半径 / 切轴 / 世界停 / 再按 E 都走这里）。
 func stop_voice() -> void:
 	_voice_key = ""
+	_voice_deadline_ms = 0
 	if _voice_player != null:
 		_voice_player.stop()
 		_voice_player.stream = null
+
+
+## H2 · 这一句配音还在响吗？旁听字幕每帧问一次，决定「要不要出下一行」。
+## 三个 false 出口都要能立刻返回，绝不能把字幕卡死（任务书 §2.2）：
+##   · 没有播放器 / 没在播 / 已被 stop_voice 掐断；
+##   · 超过「流长 + 容差」的兜底截止时刻（驱动不报状态时也不会永远 true）；
+##   · 播放器自己报 playing=false（自然播完或被外部停掉）。
+func is_voice_playing() -> bool:
+	if _voice_player == null or _voice_key == "":
+		return false
+	if _voice_deadline_ms <= 0 or Time.get_ticks_msec() >= _voice_deadline_ms:
+		return false
+	return _voice_player.playing
 
 
 ## 给断言/调试用：语音的加载与归一化情况。
@@ -199,7 +222,8 @@ func voice_ready_check() -> Dictionary:
 				"gain": gain,
 				"norm": peak * gain,           # 归一化后的峰值（目标 0.85）
 				"db": linear_to_db(gain),
-				"fmt": int(s.format),          # 1 = 16bit PCM，3 = QOA（本项目 .import 是 3）
+				"fmt": int(s.format),          # H2 起应为 1 = 16bit PCM（改前是 3 = QOA）
+				"len": s.get_length(),         # 秒数（V2 节奏/包体核算都用得上）
 			}
 	return {
 		"loaded": loaded,
@@ -328,8 +352,8 @@ func _voice_stream(scene: String, line: int) -> AudioStreamWAV:
 	return s
 
 
-## 峰值：16bit PCM 就实算（改了 .import 的压缩方式之后仍正确），
-## 否则用 VOICE_PEAKS 的实测表（本项目语音是 QOA，data 不是 PCM，实算没有意义）。
+## 峰值：16bit PCM 就实算（H2 起 .import 是 compress/mode=0，走的正是这一支），
+## 否则用 VOICE_PEAKS 的实测表（老 QOA 产物 data 不是 PCM，实算没有意义）。
 func _voice_peak(key: String, s: AudioStreamWAV) -> float:
 	if _voice_peaks.has(key):
 		return _voice_peaks[key]

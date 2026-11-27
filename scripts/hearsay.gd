@@ -1,9 +1,10 @@
 extends Control
 
-## H1 · 旁听字幕：走到村里的某个地方，自动听见两个人说话。
+## H1/H2 · 旁听字幕：走到村里的某个地方，听见两个人说话。
 ##
 ## 规矩（`docs/npc.md` §2.1 + `docs/PROMPT-hearsay-exec.md` §1、§4）：
-##   · **主角不开口、不用按键** —— 踏进半径就开始出声（走开就停）。
+##   · **主角不开口**，但 H2 起**要按键才开腔**：踏进半径只显示一行
+##     `〔有人在说话〕按 E 听`；按 E 才开始逐行出字 + 配音；再按 E 停。
 ##   · **只在空间轴可听**：`tl.axis != Timeline.Axis.SPACE` 时立刻压掉。
 ##     时间轴里没有声音（那是「物证」的地盘），这是世界观的硬设定，不是省事。
 ##   · **永远不进归档表**：本文件一个 `EvidenceStore` 都不碰，也不复用
@@ -11,8 +12,9 @@ extends Control
 ##   · 台词**逐字**来自 `docs/npc.md` §5.5，运行时数据在 `data/frames.json`
 ##     每帧的 `"hearsay"` 顶层键（`at` = 圆心世界坐标，`radius` = 听觉半径）。
 ##
-## 逐字出：一行约 0.28s 出完，一行出完再出下一行；全出完后保持显示，不自动消失。
-## 走出半径 0.25s 淡出；冷却 1.5s（走出再走进才重播，站在里面不会循环重播）。
+## 逐字出：一行约 0.28s 出完。**H2 起节奏由语音驱动**：这一行的配音播完才出下一行
+## （`docs/PROMPT-hearsay-v2-exec.md` §2.2）。没配音的行退回 0.28s；一行最多等 12s。
+## 全出完后保持显示，不自动消失。走出半径 0.25s 淡出；冷却 1.5s（走出再走进才重新可听）。
 ##
 ## 取字体走 `hud.gd` 的路子（`ThemeDB.fallback_font`）——**不许 new FontFile**：
 ## 项目没带字体资源，自造一个会把中文全画成方块。
@@ -26,7 +28,7 @@ const FRAMES_PATH := "res://data/frames.json"
 ## 本文件不直接调 `Aud`：`-s` 单测（hearsay_check）在 autoload 注册之前就 preload 本文件，
 ## 写 autoload 全局名会 `Identifier not found: Aud` 直接编译失败。发声由 main.gd 接信号去做。
 signal line_started(scene: String, line: int)
-## 收场（走出半径 / 切轴 / 世界停 / 换 zone）→ 语音必须跟着停。
+## 收场（走出半径 / 切轴 / 世界停 / 换 zone / 再按 E）→ 语音必须跟着停。
 signal voice_stopped()
 
 ## —— 版式（1280×720 口径；宽度按字幕块自己的 size 居中）——
@@ -38,9 +40,15 @@ const FONT_SIZE := 20
 const BOTTOM_GAP := 40.0    # 字幕块下沿离屏幕底边的距离
 
 ## —— 节奏 ——
-const LINE_TIME := 0.28     # 每行出完耗时（不是每字）
+const LINE_TIME := 0.28     # 每行出完耗时（不是每字）；没配音的行就按这个往下走
 const FADE_TIME := 0.25     # 走出半径的淡出
 const COOLDOWN := 1.5       # 再走进才重播
+## 单行配音最长等多久。配音探针异常（永远返回 true / 播放器卡住）时强制往下走，
+## 否则最后一行会把自己钉死在这一行 —— 这是任务书 §2.2 明确要求的兜底。
+const VOICE_MAX := 12.0
+
+## —— 提示行（H2：进半径只在字幕块的同一位置显示这一行）——
+const PROMPT_TEXT := "〔有人在说话〕按 E 听"
 
 ## —— 颜色（甲方沿用 HUD 正文色；乙方略暗一档）——
 const COL_A := Color(0.88, 0.86, 0.78)
@@ -50,6 +58,11 @@ const COL_EDGE := Color(0.55, 0.48, 0.38, 0.55)
 
 var font: Font = ThemeDB.fallback_font
 
+## H2 · 配音探针：无参 Callable，返回 bool（true = 当前这句配音还在响）。
+## main.gd 注入 `Aud.is_voice_playing`；单测注入假探针。
+## **默认无效** ⇒ 退回纯 LINE_TIME 节奏（headless 单测 / 没有 Aud 时都靠这条兜底）。
+var _voice_probe: Callable = Callable()
+
 ## frame id -> Array[Dictionary]（who / scene / at:Vector2 / radius:float / lines:Array）
 var _zones: Dictionary = {}
 var _loaded := false
@@ -58,10 +71,13 @@ var _lines: Array = []          # 正在播的这一条的台词（String）
 var _scene := ""                # 正在播的这一条的语音场景 id（"" = 没有配音）
 var _voice_on := false          # 当前是否已发过 line_started 且还没停（防重复 voice_stopped）
 var _inside_key := ""           # 当前所在的 zone 标识（"" = 不在任何 zone 里）
+var _zone: Dictionary = {}      # 当前所在 zone 的完整字典（按 E 开腔时用）
 var _line_i := 0                # 已经出完的行数（= 正在逐字的那一行下标）
-var _line_t := 0.0              # 当前这一行已过的时间
+var _line_t := 0.0              # 当前这一行已过的时间（含等配音的时间）
 var _alpha := 0.0               # 当前不透明度（淡入/淡出都靠它）
-var _showing := false           # 逻辑上是否「听得见」（H4/H5 只读这个）
+var _showing := false           # 逻辑上是否正在「说话」= 逐行出字中（H4/H5 只读这个）
+var _prompt := false            # 提示行此刻是否该显示
+var _prompt_hold := false       # 提示行是否还挂在画面上（淡出期间要保持能画出来）
 var _cool := 0.0                # 冷却剩余
 var _t_prev_usec := 0           # 上一次 update 的挂钟时刻（算真实步长用）
 
@@ -71,6 +87,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = true
 	_ensure_data()
+
+
+## main.gd 注入 `Aud.is_voice_playing`（autoload 名不能写进本文件，见文件头）。
+func set_voice_probe(cb: Callable) -> void:
+	_voice_probe = cb
 
 
 ## 每帧由 main.gd 调：内部读 tl.char_pos / tl.axis / tl.current()。
@@ -104,17 +125,32 @@ func update(tl) -> void:
 		# A1：走出半径必须掐掉配音（画面淡出，声音不停就串到下一处了）。
 		_stop_voice()
 		_inside_key = ""
+		_zone = {}
 		_tick_visual(_dt())
 		return
 
-	var key := String(z["_key"])
-	if key != _inside_key:
-		# 新踏进一个 zone。冷却没完就不开腔 —— 站在里面等冷却过去也不会自己响，
-		# 必须「走出去再走进来」（任务书 §4 的冷却语义）。
-		_inside_key = key
-		if _cool <= 0.0:
-			_start(z)
+	# H2：走进半径**只登记位置 + 显示提示**，绝不自动开腔（开腔要等按 E）。
+	_inside_key = String(z["_key"])
+	_zone = z
 	_tick_visual(_dt())
+
+
+## H2 · main.gd 的 E 分发先问这一句：这次按键是不是该归旁听。
+## 在播（再按 E 停）或提示亮着（按 E 开腔）都算。
+func wants_interact() -> bool:
+	return _showing or _prompt
+
+
+## H2 · 按 E：没在播 → 从头开腔；在播 → 停（等价 hide_now）。
+## 返回是否消费了这次按键（冷却中 / 不在半径里 → false，让 main.gd 走别的分支）。
+func interact() -> bool:
+	if _showing:
+		hide_now()
+		return true
+	if not _prompt or _zone.is_empty():
+		return false
+	_start(_zone)
+	return true
 
 
 ## 每帧步长。这个节点自己没有 `_process`，Godot 就不会给它算 process delta
@@ -133,14 +169,19 @@ func _dt() -> float:
 	return d
 
 
-## 正在显示（听得见）与否 —— 逐字期间也算 true。
+## 正在「说话」（逐字 + 配音）与否 —— 提示行不算。
 func is_showing() -> bool:
 	return _showing
 
 
-## 立刻收掉（切轴、切场景、世界停都走这里）：不走淡出，不读冷却。
+## 提示行此刻是否亮着（测试 / 截图用）。
+func is_prompting() -> bool:
+	return _prompt
+
+
+## 立刻收掉（再按 E / 切轴 / 切场景 / 世界停都走这里）：不走淡出，不读冷却。
 func hide_now() -> void:
-	# A1：切轴 / 世界停 / 换帧 这三种收场都得掐掉配音（幂等，没在响不会重复发信号）。
+	# A1：切轴 / 世界停 / 换帧 / 再按 E 这几种收场都得掐掉配音（幂等，没在响不会重复发信号）。
 	_stop_voice()
 	_showing = false
 	_alpha = 0.0
@@ -149,6 +190,9 @@ func hide_now() -> void:
 	_line_i = 0
 	_line_t = 0.0
 	_inside_key = ""
+	_zone = {}
+	_prompt = false
+	_prompt_hold = false
 	_cool = 0.0
 	if is_inside_tree():
 		queue_redraw()
@@ -179,6 +223,8 @@ func _start(z: Dictionary) -> void:
 	_line_t = 0.0
 	_alpha = 1.0
 	_showing = true
+	_prompt = false
+	_prompt_hold = false
 	_emit_line(0)
 	if is_inside_tree():
 		queue_redraw()
@@ -201,27 +247,60 @@ func _stop_voice() -> void:
 	voice_stopped.emit()
 
 
-## 每帧推进逐字与淡出。dt 从 tl 取不到就按 60fps 兜底（测试里直接调 update 时会出现）。
+## 每帧推进逐字 / 等配音 / 淡入淡出。dt 从 tl 取不到就按 60fps 兜底。
 func _tick_visual(dt: float) -> void:
 	if dt <= 0.0:
 		dt = 0.016
 	if _cool > 0.0:
 		_cool = maxf(0.0, _cool - dt)
 
+	# 提示行：站在半径里、没在说、冷却也过了 → 亮。
+	_prompt = _inside_key != "" and not _showing and _cool <= 0.0 \
+		and not _zone.is_empty()
+
 	if _showing:
 		_alpha = move_toward(_alpha, 1.0, dt / FADE_TIME)
-		if _line_i < _lines.size():
-			_line_t += dt
-			if _line_t >= LINE_TIME:
-				_line_t = 0.0
-				_line_i += 1
-				# A1：这一行出完了 → 下一行开始出 → 播下一句配音
-				_emit_line(_line_i)
+		_advance_lines(dt)
+	elif _prompt:
+		_prompt_hold = true
+		_alpha = move_toward(_alpha, 1.0, dt / FADE_TIME)
 	else:
 		# 已离场但还在淡出：把语速也停在原地（不再往下出字）
 		_alpha = move_toward(_alpha, 0.0, dt / FADE_TIME)
+		if _alpha <= 0.002:
+			_prompt_hold = false
 	if is_inside_tree():
 		queue_redraw()
+
+
+## H2 · 逐行推进（语音驱动）：这一行「字出完了」且「配音也播完了」才出下一行。
+func _advance_lines(dt: float) -> void:
+	if _line_i >= _lines.size():
+		return
+	# 探针每帧都要问一次：它自己按帧推进（真播放器则是真实状态）。
+	var voice_on := _line_voice_active()
+	_line_t += dt
+	if _line_t < LINE_TIME:
+		return                      # 这一行还没逐字出完
+	if voice_on:
+		return                      # 逐字完了，但配音还在响 → 等它
+	_line_t = 0.0
+	_line_i += 1
+	_emit_line(_line_i)             # 出界/最后一行时 _emit_line 自己会 return
+
+
+## 这一行的配音是否还在响。三道兜底（任务书 §2.2）：
+##   ① 没有配音（scene=="" / 文件缺 / 探针没注入）→ false，退回 LINE_TIME；
+##   ② 一行超过 VOICE_MAX=12s → false，强制往下走（防死锁）；
+##   ③ 语音被掐断 → 探针返回 false，立刻往下走。
+func _line_voice_active() -> bool:
+	if _scene == "":
+		return false
+	if _line_t >= VOICE_MAX:
+		return false
+	if not _voice_probe.is_valid():
+		return false
+	return bool(_voice_probe.call())
 
 
 ## 帧 id + 玩家位置 → 命中的 zone（附 `_key`）；空字典 = 不在任何半径里。
@@ -282,8 +361,15 @@ func _ensure_data() -> void:
 # ---- 画 -------------------------------------------------------------------
 
 func _draw() -> void:
-	if _alpha <= 0.002 or _lines.is_empty():
+	if _alpha <= 0.002:
 		return
+	if not _lines.is_empty():
+		_draw_lines()
+	elif _prompt_hold:
+		_draw_prompt()
+
+
+func _draw_lines() -> void:
 	var n := _lines.size()
 	var box_h := PAD_Y * 2.0 + LINE_H * float(n)
 	var r := Rect2(
@@ -299,7 +385,7 @@ func _draw() -> void:
 			break
 		var shown := raw
 		if i == _line_i and _line_i < n:
-			# 逐字：这一行按已过时间露出前若干个字
+			# 逐字：这一行按已过时间露出前若干个字（等配音期间保持在整行）
 			var frac: float = clampf(_line_t / LINE_TIME, 0.0, 1.0)
 			shown = raw.substr(0, int(floor(float(raw.length()) * frac)))
 		if shown == "":
@@ -308,3 +394,19 @@ func _draw() -> void:
 		var y := r.position.y + PAD_Y + LINE_H * float(i) + font.get_ascent(FONT_SIZE)
 		draw_string(font, Vector2(r.position.x + PAD_X, y), shown,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(col, col.a * _alpha))
+
+
+## H2 · 提示行：和字幕块同一个底边、同一种配色，单行高度、按文字宽度收窄。
+func _draw_prompt() -> void:
+	var tw := font.get_string_size(PROMPT_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
+	var w := minf(BOX_W, tw + PAD_X * 2.0)
+	var box_h := PAD_Y * 2.0 + LINE_H
+	var r := Rect2(
+		(size.x - w) * 0.5,
+		size.y - BOTTOM_GAP - box_h,
+		w, box_h)
+	draw_rect(r, Color(COL_BG, COL_BG.a * _alpha), true)
+	draw_rect(r, Color(COL_EDGE, COL_EDGE.a * _alpha), false, 1.0)
+	var y := r.position.y + PAD_Y + font.get_ascent(FONT_SIZE)
+	draw_string(font, Vector2(r.position.x + PAD_X, y), PROMPT_TEXT,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(COL_B, COL_B.a * _alpha))
