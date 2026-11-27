@@ -109,14 +109,14 @@ def hwarp(im, prof, hunch=0.0):
     return out
 
 
-def remap(im, cols, rp):
+def remap(im, cols, rp, ymin=0):
     """把 cols 里的颜色按亮度映射到 rp（保留明暗阶数与形状）。"""
     p = im.load()
     if not rp:
         return
     ls = sorted(lum(c) for c in cols)
     lo, hi = ls[0], ls[-1]
-    for y in range(S):
+    for y in range(ymin, S):
         for x in range(S):
             r, g, b, a = p[x, y]
             if a == 0 or (r, g, b) not in cols:
@@ -514,6 +514,64 @@ def desat(cols, k=0.25):
     return out
 
 
+def ear(im, skin_cols, skin_ramp, rows=(9, 10), depth=2):
+    """在发际线挖一只耳朵。
+
+    定位口径：不是"最右的头发像素"（那是额前刘海，会在脑门上挖洞），
+    而是**该行脸皮的左边界**（原画 SKIN/SKIN_HI 的下标），往左 depth px 涂皮肤，
+    最左一像素用暗一档当耳廓阴影。这个位置正好落在头发与脸的接缝上。
+    """
+    p = im.load()
+    mid = skin_ramp[min(len(skin_ramp) - 1, len(skin_ramp) // 2)]
+    dk = skin_ramp[max(0, len(skin_ramp) // 2 - 1)]
+    for r in rows:
+        fx = -1
+        for x in range(S):
+            q = p[x, r]
+            if q[3] > 0 and q[:3] in skin_cols:
+                fx = x                      # 取**最右**的皮肤像素：角色朝左，耳朵在脸的右边
+        if fx < 0:
+            continue
+        for k in range(depth):
+            x = fx + 1 + k
+            if x >= S:
+                break
+            c = dk if k == depth - 1 else mid
+            p[x, r] = (c[0], c[1], c[2], 255)
+
+
+HX_MALE = {6: 13, 7: 13, 8: 12, 9: 11, 10: 10, 11: 9, 12: 8}
+
+
+def male_face(im, skin_ramp, hair_mask, ear_dark=None):
+    """男性短发：把头部 y6..12 里"后脑"的头发改回脸皮，脸往后扩到发际线。
+
+    为什么不能只"往下截断"：主角原画是及肩长发，脸只占最右三分之一，
+    截断只是把下半截换成衣领色，多出一条横带，头发照样盖满整个头。
+    做法是把每行发际线左侧的头发按**自身亮度**映射到肤色阶——保留原画的
+    明暗结构，所以不会糊成一块平色；然后在发际线上挖耳朵。
+    """
+    p = im.load()
+    n = len(skin_ramp)
+    dark = ear_dark or skin_ramp[max(0, n // 2 - 1)]
+    for r, hx in HX_MALE.items():
+        for x in range(hx, 15):
+            q = p[x, r]
+            # 不能再用颜色判"这是不是头发"——此处头发已被 remap 成新色阶，
+            # 拿原画色集合去比必然全不命中（ear() 就栽在这上面）。
+            # 用原画算出来的 hair_mask。
+            if q[3] == 0 or (x, r) not in hair_mask:
+                continue
+            f = lum(q[:3]) / 255.0
+            c = skin_ramp[min(n - 1, max(0, int(round(f * (n - 1)))))]
+            p[x, r] = (c[0], c[1], c[2], 255)
+        # 耳朵：贴在发际线左缘两像素
+        for k in (1, 2):
+            x = hx - k
+            if 0 <= x < S and p[x, r][3] > 0 and r in (9, 10):
+                p[x, r] = (dark[0], dark[1], dark[2], 255)
+
+
 def short_hair(im, mask, cloth_rp, cut_y=13):
     """男性短发：主角原画是及肩长发，这里把 y>=cut_y 的头发像素换成**同行最近的
     衣料色**（先右后左），只留头壳那一圈（齐耳）。剪影不动 —— 那一块本来就是肩膀。
@@ -530,7 +588,7 @@ def short_hair(im, mask, cloth_rp, cut_y=13):
             xx = x + dx
             if 0 <= xx < S:
                 q = p[xx, y]
-                if q[3] > 0 and (xx, y) not in mask:
+                if q[3] > 0 and (xx, y) not in mask and q[:3] not in SKIN and q[:3] not in SKIN_HI:
                     col = q
                     break
         if col is None:
@@ -552,7 +610,9 @@ def build(cid, fid):
     if s["vs"] != 1.0:
         im = vscale(im, s["vs"])
     im = hwarp(im, s["prof"], s["hunch"])
-    remap(im, set(CLOTH), cloth)
+    # 头部（y<14）不参与衣料重映射：原画头顶有若干像素的色值恰好落在 CLOTH 集合里，
+    # 一起重映射会在脑袋上糊一块外套色，读成"头盔上的补丁"。
+    remap(im, set(CLOTH), cloth, ymin=14)
     remap(im, set(GOLD), derive_gold(cloth))
     # 注意：SHIRT / SKIN_HI 那三色其实是**脸部高光**（y6..12 的 W 区），不能当衣料重映射，
     # 否则整张脸会被染成外套色 —— 这是第一版翻车的原因。
@@ -586,6 +646,8 @@ def build(cid, fid):
         remap(im, set(SKIN), ramp(*desat(d["skin"], 0.34)))
     if d.get("skin_hi"):
         remap(im, set(SKIN_HI), ramp(*desat(d["skin_hi"], 0.30)))
+    if d.get("short_hair"):
+        male_face(im, ramp(*desat(d["skin"], 0.34)), hair_mask)
     if "beard" in prop:
         beard(im, ramp(*d["hair"]))
     if "cane" in prop:
