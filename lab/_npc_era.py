@@ -399,12 +399,16 @@ LOOKS = {
     ("m1", "a2_1951"): dict(
         cloth=ARMY, hair=[(46, 40, 32), (66, 58, 46), (86, 76, 62), (108, 98, 82)],
         prop=None, collar=[(150, 146, 132), SHIRT_CLOTH, (198, 194, 178)],
-        eye=((42, 32, 26), (120, 104, 88)),
-        note="1951 壮年男：军灰 + 白粗布衬领"),
+        eye=((42, 32, 26), (120, 104, 88)), short_hair=True,
+        skin=[(96, 60, 40), (130, 86, 56), (170, 118, 78), (196, 146, 102)],
+        skin_hi=[(188, 142, 100), (204, 164, 122), (216, 180, 140)],
+        note="1951 壮年男：军灰 + 白粗布衬领（短发、晒黑）"),
     ("m2", "a2_1951"): dict(
-        cloth=ROBE, hair=HAIR_GREY, prop="beard+cane",
+        cloth=ROBE, hair=HAIR_GREY, prop="cane", short_hair=True,
         eye=((70, 74, 78), (150, 158, 164)),
-        note="1951 老汉：深灰长衫 + 白发白胡 + 手杖"),
+        skin=[(78, 48, 32), (108, 68, 44), (146, 98, 64), (174, 122, 84)],
+        skin_hi=[(170, 128, 90), (188, 148, 108), (200, 166, 128)],
+        note="1951 老汉：深灰长衫 + 白发短发（无胡） + 手杖"),
     ("w1", "a3_1976"): dict(
         cloth=WORKBLUE, hair=SCARF76, prop="scarf", patch=PATCH_CLOTH,
         eye=((52, 38, 32), (168, 138, 118)),
@@ -415,21 +419,27 @@ LOOKS = {
         note="1976 年轻媳妇：劳动布蓝 + 的确良白围裙"),
     ("m1", "a4_2001"): dict(
         cloth=JACKET01, hair=[(44, 38, 32), (64, 56, 46), (84, 74, 60), (104, 94, 78)],
-        prop=None, sweater=SWEATER, zipper=(150, 160, 186),
+        prop=None, sweater=SWEATER, zipper=(150, 160, 186), short_hair=True,
         eye=((42, 32, 26), (120, 104, 88)),
-        note="2001 壮年男：蓝涤纶夹克 + 灰毛衣 + 拉链"),
+        skin=[(94, 58, 38), (128, 84, 54), (168, 116, 76), (194, 144, 100)],
+        skin_hi=[(186, 140, 98), (202, 162, 120), (214, 178, 138)],
+        note="2001 壮年男：蓝涤纶夹克 + 灰毛衣 + 拉链（短发、晒黑）"),
     ("m2", "a4_2001"): dict(
-        cloth=ZHONGSHAN, hair=HAIR_WHITE, prop="beard", collar=ZHONGSHAN,
+        cloth=ZHONGSHAN, hair=HAIR_WHITE, prop=None, collar=ZHONGSHAN, short_hair=True,
         eye=((70, 74, 78), (150, 158, 164)),
-        note="2001 老汉：深灰中山装 + 白发白胡（无手杖）"),
+        skin=[(76, 46, 30), (106, 66, 42), (144, 96, 62), (172, 120, 82)],
+        skin_hi=[(168, 126, 88), (186, 146, 106), (198, 164, 126)],
+        note="2001 老汉：深灰中山装 + 白发短发（无胡、无手杖）"),
     ("w3", "a5_2026"): dict(
         cloth=CARDIGAN, hair=HAIR_WHITE, prop=None,
         eye=((60, 48, 40), (150, 130, 112)),
         note="2026 老妇：深灰开衫 + 白发"),
     ("m3", "a5_2026"): dict(
-        cloth=GREENJK, hair=HAIR_GREY, prop="straw",
+        cloth=GREENJK, hair=HAIR_GREY, prop="straw", short_hair=True,
         eye=((40, 36, 32), (110, 104, 96)),
-        note="2026 老汉：墨绿夹克 + 草帽"),
+        skin=[(82, 50, 32), (112, 70, 44), (150, 102, 66), (180, 128, 86)],
+        skin_hi=[(174, 130, 92), (192, 152, 112), (204, 170, 132)],
+        note="2026 老汉：墨绿夹克 + 草帽（短发、晒黑）"),
 }
 
 ORDER = [("w1", "a1_1926"), ("w2", "a1_1926"),
@@ -494,6 +504,32 @@ def readback(im):
         p[x, y] = (int(r * 0.78), int(g * 0.78), int(b * 0.78), a)
 
 
+def short_hair(im, mask, cloth_rp, cut_y=13):
+    """男性短发：主角原画是及肩长发，这里把 y>=cut_y 的头发像素换成**同行最近的
+    衣料色**（先右后左），只留头壳那一圈（齐耳）。剪影不动 —— 那一块本来就是肩膀。
+    用邻色而不是色板中值：色板中值比实际外套亮一档，会糊出一块浅灰补丁。
+    """
+    p = im.load()
+    mid = cloth_rp[min(len(cloth_rp) - 1, len(cloth_rp) // 2)]
+    n = 0
+    for (x, y) in mask:
+        if y < cut_y:
+            continue
+        col = None
+        for dx in (1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8):
+            xx = x + dx
+            if 0 <= xx < S:
+                q = p[xx, y]
+                if q[3] > 0 and (xx, y) not in mask:
+                    col = q
+                    break
+        if col is None:
+            col = (mid[0], mid[1], mid[2], 255)
+        p[x, y] = (col[0], col[1], col[2], 255)
+        n += 1
+    return n
+
+
 def build(cid, fid):
     s = SHAPE[cid]
     d = LOOKS[(cid, fid)]
@@ -520,6 +556,8 @@ def build(cid, fid):
         zipper(im, d["zipper"])
 
     prop = d["prop"] or ""
+    hair_mask = {(x, y) for y in range(S) for x in range(S)
+                 if im.getpixel((x, y))[3] > 0 and im.getpixel((x, y))[:3] in HAIR}
     if "scarf" in prop:
         headscarf(im, d["hair"] if len(d["hair"]) >= 3 else ramp(*d["hair"]))
     elif "straw" in prop:
@@ -528,6 +566,12 @@ def build(cid, fid):
         bun(im, ramp(*d["hair"]))
     else:
         remap(im, set(HAIR), ramp(*d["hair"]))
+    if d.get("short_hair"):
+        short_hair(im, hair_mask, cloth, cut_y=d.get("cut_y", 13))
+    if d.get("skin"):
+        remap(im, set(SKIN), ramp(*d["skin"]))
+    if d.get("skin_hi"):
+        remap(im, set(SKIN_HI), ramp(*d["skin_hi"]))
     if "beard" in prop:
         beard(im, ramp(*d["hair"]))
     if "cane" in prop:
