@@ -16,10 +16,12 @@ extends Control
 ##   IDLE      不在任何 zone 内，或不在旁听
 ##   PROMPT    在 zone 内、未开腔，只显示〔有人在说话〕按 E 听
 ##   LINE(i)   正在播第 i 行：typewriter 出字 + 语音第 i 条
-##   WAIT(i)   第 i 行已说完（typewriter 完成 且 语音播完/无配音），等空格或点击
+##   WAIT(i)   第 i 行已说完（typewriter 完成 且 语音播完/无配音），
+##             非最后一行：停 `LINE_GAP` 秒后**自动**进 LINE(i+1)（F4 句间停顿）；
+##             最后一行：停在 WAIT 等空格或点击（不自动关）
 ##   · PROMPT 按 E → LINE(0)
 ##   · LINE(i) 期间 advance() → 掐掉配音、立刻 WAIT(i)（= 跳过本行）
-##   · WAIT(i) 期间 advance() → LINE(i+1)；i 是最后一行则关闭
+##   · WAIT(i) 期间 advance() → 立刻 LINE(i+1)（不等 LINE_GAP）；i 是最后一行则关闭
 ##   · LINE/WAIT 期间按 E 或 Esc → 立刻关闭（E 只开关，不推进）
 ##   · 播放期间走开 / 换 zone / 关掉 → 计冷却；正常看完（推进到结尾）不计
 ##
@@ -52,6 +54,12 @@ const BOTTOM_GAP := 40.0    # 字幕块下沿离屏幕底边的距离
 
 ## —— 节奏 ——
 const LINE_TIME := 0.28     # 每行出完耗时（不是每字）；没配音的行就按这个往下走
+## F4 · 句间停顿：一句语音播完、字也出完之后，停这么久再自动进下一行。
+## 这就是用户听到的「句号处的停顿」——配音是逐句独立合成的 WAV，
+## 句末本身没有留白，靠这里补。0.35s ≈ 一次自然换气的长度（可调：
+## 调到 < 0.2 仍会听成一串，调到 > 0.8 会显得拖沓）。
+## 最后一行不受它影响：停在 WAIT 等玩家按键（见 _tick_wait）。
+const LINE_GAP := 0.35
 const FADE_TIME := 0.25     # 走出半径的淡出
 const COOLDOWN := 1.5       # 广播期间走开/关掉之后，再走进才重播
 ## 单行配音最长等多久。配音探针异常（永远返回 true / 播放器卡住）时强制往下走，
@@ -87,6 +95,7 @@ var _inside_key := ""           # 当前所在的 zone 标识（"" = 不在任�
 var _zone: Dictionary = {}      # 当前所在 zone 的完整字典（按 E 开腔时用）
 var _line_i := 0                # 当前这一行的下标（LINE/WAIT 都指它）
 var _line_t := 0.0              # 当前这一行已过的时间（含等配音的时间）
+var _wait_t := 0.0              # WAIT 态已停的秒数（F4 句间停顿计时；advance 立刻推进时清零）
 var _typewriter_done := false   # 这一行的字是否已经出完
 var _state: int = State.IDLE    # 任务书 §3 的四个状态
 var _alpha := 0.0               # 当前不透明度（淡入/淡出都靠它）
@@ -177,7 +186,7 @@ func state_name() -> String:
 
 ## H3 · 空格 / 鼠标左键的统一入口（任务书 §6）。
 ## LINE  → 跳过本行（掐配音、字立刻出完），进 WAIT(i)，返回 true；
-## WAIT  → 进下一行（LINE(i+1)），最后一行的 WAIT 则关闭，返回 true；
+## WAIT  → **立刻**进下一行（LINE(i+1)，不等 LINE_GAP），最后一行的 WAIT 则关闭，返回 true；
 ## 其它  → 什么都不做，返回 false（不消费按键）。
 func advance() -> bool:
 	if _state == State.LINE:
@@ -185,20 +194,14 @@ func advance() -> bool:
 		_stop_voice()
 		_typewriter_done = true
 		_line_t = maxf(_line_t, LINE_TIME)
+		_wait_t = 0.0
 		_state = State.WAIT
 		if is_inside_tree():
 			queue_redraw()
 		return true
 	if _state == State.WAIT:
 		if _line_i + 1 < _lines.size():
-			_line_i += 1
-			_line_t = 0.0
-			_typewriter_done = false
-			_alpha = 1.0
-			_state = State.LINE
-			_emit_line(_line_i)
-			if is_inside_tree():
-				queue_redraw()
+			_next_line()
 		else:
 			# 最后一行推进 → 正常看完，关闭（不计冷却，任务书 §3）。
 			_finish()
@@ -292,6 +295,7 @@ func _start(z: Dictionary) -> void:
 	_scene = String(z.get("scene", ""))
 	_line_i = 0
 	_line_t = 0.0
+	_wait_t = 0.0
 	_typewriter_done = false
 	_alpha = 1.0
 	_state = State.LINE
@@ -327,6 +331,7 @@ func _hard_reset() -> void:
 	_scene = ""
 	_line_i = 0
 	_line_t = 0.0
+	_wait_t = 0.0
 	_typewriter_done = false
 	_inside_key = ""
 	_zone = {}
@@ -342,6 +347,7 @@ func _soft_close() -> void:
 	_stop_voice()
 	_state = State.IDLE
 	_typewriter_done = false
+	_wait_t = 0.0
 
 
 ## 正常看完（推进过最后一行）：关闭，**不计冷却**。
@@ -377,8 +383,12 @@ func _tick_visual(dt: float) -> void:
 		queue_redraw()
 
 
-## H3 · 逐行推进：字出完 + 配音播完 → 停在 WAIT 等玩家按继续（不再自动出下一行）。
+## H3 · 逐行推进：字出完 + 配音播完 → 停在 WAIT；F4 起非最后一行在 WAIT
+## 停 `LINE_GAP` 秒后自动进下一行，最后一行仍等玩家按继续。
 func _advance_lines(dt: float) -> void:
+	if _state == State.WAIT:
+		_tick_wait(dt)
+		return
 	if _state != State.LINE:
 		return
 	if _line_i >= _lines.size():
@@ -390,6 +400,32 @@ func _advance_lines(dt: float) -> void:
 		_typewriter_done = true
 	if _typewriter_done and not voice_on:
 		_state = State.WAIT
+		_wait_t = 0.0
+
+
+## F4 · WAIT 计时：停够 `LINE_GAP` 就自动进下一行。
+## **最后一行不在这里自动收**——保持「等空格/左键」的旧行为（任务书 §F4-3）。
+## 玩家在 WAIT 期间按 advance() 走的是 advance() 里的同步分支，不经过这里，
+## 所以停顿不会拖慢想快进的人（任务书 §F4-2）。
+func _tick_wait(dt: float) -> void:
+	if _line_i + 1 >= _lines.size():
+		return
+	_wait_t += dt
+	if _wait_t >= LINE_GAP:
+		_next_line()
+
+
+## 进下一行（advance() 与 `_tick_wait` 共用的唯一入口，保证两条路语义一致）。
+func _next_line() -> void:
+	_line_i += 1
+	_line_t = 0.0
+	_wait_t = 0.0
+	_typewriter_done = false
+	_alpha = 1.0
+	_state = State.LINE
+	_emit_line(_line_i)
+	if is_inside_tree():
+		queue_redraw()
 
 
 ## 这一行的配音是否还在响。三道兜底（任务书 §2.2）：

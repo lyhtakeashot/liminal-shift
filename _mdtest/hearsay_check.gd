@@ -11,6 +11,7 @@ extends SceneTree
 ##   · H4 / H6 必须用真 main 实例（要 player、要 Input），所以整份脚本走
 ##     call_deferred("_run") → await process_frame（等 Aud 等 autoload 注册）→ load main.tscn
 ##   · H9 读六套回归的落盘输出（lab/_h3_*.txt），文件缺失记 WARN 不算 FAIL
+##   · V1 / V2 是 F4 句间停顿门禁（同样用假 tl + 按帧假配音，dt 恒 0.016）
 
 const Timeline = preload("res://scripts/timeline.gd")
 const Hearsay = preload("res://scripts/hearsay.gd")
@@ -20,6 +21,10 @@ const AXIS_TIME := 1
 
 ## 任务书 §3 的每行出字时长（Hearsay.LINE_TIME 的镜像；脚本常量跨脚本读不可靠，这里写死契约值）。
 const LINE_TIME_WANT := 0.28
+## F4 句间停顿的契约值（Hearsay.LINE_GAP 的镜像；同上，不跨脚本读常量）。
+const LINE_GAP_WANT := 0.35
+## 假 tl 挂不上树 ⇒ Hearsay._dt() 固定 0.016（见脚本头），帧数换算秒用它。
+const FRAME_DT := 0.016
 
 ## 七条旁听 zone（task §7 H1 的样本面）：frame id + 圆心 + 半径。
 const ZONES := [
@@ -223,6 +228,112 @@ func _h3() -> void:
 	h.advance()
 	_ok(h.state_name() == "WAIT" and _line_i(h) == 1 and w.stops == 2,
 		"advance in LINE(1) -> WAIT(1), voice_stopped=2")
+
+
+# ---- V1 / V2（F4 · 句间停顿） -------------------------------------------------
+
+## V1 · 语音播完 → WAIT 停 LINE_GAP → 自动进下一行。
+## 断言：相邻两行 line_started 的帧差 × 帧长 ≥ 上一行语音实测时长 + LINE_GAP。
+## 假 tl 挂不上树 ⇒ dt 恒 0.016；假配音 arm(2.0) ⇒ 一句约 125 帧。
+func _v1() -> void:
+	print("V1 LINE_GAP pause between lines")
+	var r := _rig(0, true)
+	var h = r[0]
+	var tl = r[1]
+	var w = r[2]
+	for k in 3:
+		h.update(tl)
+	h.interact()                    # LINE(0)：interact() 里同步发出第 0 条 line_started
+	var start_frames: Array = [0]   # 每行 line_started 的帧号
+	var wait_frames: Array = []     # 每行「语音播完 → 进 WAIT」的帧号
+	var seen := 1
+	var tick := 0
+	var prev := "LINE"
+	while tick < 4000:
+		h.update(tl)
+		tick += 1
+		if w.voice.size() > seen:
+			start_frames.append(tick)
+			seen = w.voice.size()
+		var st: String = h.state_name()
+		if prev == "LINE" and st == "WAIT":
+			wait_frames.append(tick)
+		prev = st
+		if start_frames.size() == 4 and st == "WAIT" and _line_i(h) == 3:
+			break
+	var bad := 0
+	for k in range(1, start_frames.size()):
+		var dt_frames := int(start_frames[k]) - int(start_frames[k - 1])
+		var voice_frames := int(wait_frames[k - 1]) - int(start_frames[k - 1])
+		var gap_frames := int(start_frames[k]) - int(wait_frames[k - 1])
+		var dt_sec := float(dt_frames) * FRAME_DT
+		var voice_sec := float(voice_frames) * FRAME_DT
+		var gap_sec := float(gap_frames) * FRAME_DT
+		# 允许 1 帧误差：假配音的 0.016 递减在浮点上可能多跑一帧。
+		var okz: bool = dt_sec >= voice_sec + LINE_GAP_WANT - FRAME_DT \
+			and gap_sec >= LINE_GAP_WANT - FRAME_DT
+		if not okz:
+			bad += 1
+		_info("line %d->%d: delta=%.3fs voice=%.3fs gap=%.3fs (frames %d/%d/%d)" %
+			[k - 1, k, dt_sec, voice_sec, gap_sec, dt_frames, voice_frames, gap_frames])
+	_info("starts=%d voice_ends=%d state=%s i=%d open=%s" %
+		[start_frames.size(), wait_frames.size(), h.state_name(), _line_i(h),
+		str(h.is_open())])
+	_ok(start_frames.size() == 4 and wait_frames.size() == 4,
+		"4 lines auto-played to the end (4 starts / 4 voice ends)")
+	_ok(bad == 0, "every delta >= previous voice + LINE_GAP (bad=%d)" % bad)
+	_ok(h.state_name() == "WAIT" and h.is_open() and _line_i(h) == 3,
+		"last line stays in WAIT, not auto-closed")
+
+
+## V2 · WAIT 期手动 advance 仍立刻生效（同步调用，0 帧 < 1 帧）；
+## 反证：不按键时同一行必须停满 LINE_GAP 才自己走。
+func _v2() -> void:
+	print("V2 manual advance in WAIT is instant")
+	var r := _rig(0, true)
+	var h = r[0]
+	var tl = r[1]
+	var w = r[2]
+	for k in 3:
+		h.update(tl)
+	h.interact()
+	var tick := 0
+	while h.state_name() != "WAIT" and tick < 400:
+		h.update(tl)
+		tick += 1
+	var before_voice: int = w.voice.size()
+	var before_i: int = _line_i(h)
+	var t_wait: float = float(h.get("_wait_t"))
+	var ok_ret: bool = h.advance()          # 同一帧内直接推进，没有经过 update
+	var after_voice: int = w.voice.size()
+	var state: String = h.state_name()
+	_info("wait_t=%.3fs before_i=%d -> state=%s i=%d line_started %d->%d frames=%d" %
+		[t_wait, before_i, state, _line_i(h), before_voice, after_voice, 0])
+	_ok(ok_ret and state == "LINE" and _line_i(h) == before_i + 1,
+		"advance() in WAIT -> next line in the same call")
+	_ok(after_voice == before_voice + 1, "next line_started fired synchronously")
+	_ok(t_wait < LINE_GAP_WANT,
+		"advanced before the pause elapsed (wait_t=%.3f < %.2f)" % [t_wait, LINE_GAP_WANT])
+
+	# 反证：不按键 → WAIT 自己停满 LINE_GAP 才走
+	var r2 := _rig(0, true)
+	var h2 = r2[0]
+	var tl2 = r2[1]
+	for k in 3:
+		h2.update(tl2)
+	h2.interact()
+	var f := 0
+	while h2.state_name() != "WAIT" and f < 400:
+		h2.update(tl2)
+		f += 1
+	var g := 0
+	while h2.state_name() == "WAIT" and g < 400:
+		h2.update(tl2)
+		g += 1
+	var auto_gap := float(g) * FRAME_DT
+	_info("no-input auto advance after %.3fs (%d frames)" % [auto_gap, g])
+	_ok(auto_gap >= LINE_GAP_WANT - FRAME_DT and auto_gap <= LINE_GAP_WANT + 0.05,
+		"WAIT holds ~LINE_GAP without input (%.3fs)" % auto_gap)
 
 
 # ---- H4 ------------------------------------------------------------------
@@ -559,6 +670,8 @@ func _run() -> void:
 	_h1()
 	_h2()
 	_h3()
+	_v1()
+	_v2()
 	_h7()
 	_h8()
 
