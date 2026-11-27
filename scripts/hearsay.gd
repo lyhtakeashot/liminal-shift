@@ -535,13 +535,26 @@ func _draw_lines() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(col, col.a * _alpha))
 
 	# WAIT 态：右下角「▽ 空格 / 点击」（小字号、不闪烁）。
-	if _state == State.WAIT:
+	# F4b：只有最后一行才画 —— 中间行 0.35s 是系统在走 LINE_GAP，不是等玩家。
+	if hint_visible():
 		var hw := font.get_string_size(CONTINUE_HINT,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, HINT_SIZE).x
 		var hy := r.position.y + box_h - PAD_Y * 0.5 + font.get_ascent(HINT_SIZE) * 0.5
 		draw_string(font, Vector2(r.position.x + BOX_W - PAD_X - hw, hy),
 			CONTINUE_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, HINT_SIZE,
 			Color(COL_B, COL_B.a * _alpha))
+
+
+## F4b · 「▽ 空格 / 点击」只在**最后一行**的 WAIT 画。
+## 中间行的 WAIT 是系统在走 LINE_GAP（会自动往下），不是等玩家按键 ——
+## 画出来既每行闪一下，又误导玩家「这里要我按」。测试用 hint_visible() 读它。
+func hint_visible() -> bool:
+	return _state == State.WAIT and _is_last_line()
+
+
+## 当前是不是最后一行（WAIT 时用来判「该不该等玩家」）。
+func _is_last_line() -> bool:
+	return _line_i + 1 >= _lines.size()
 
 
 ## 该画哪几行：只有当前行（数据里可以有 4 行，画面上永远 1 行）。

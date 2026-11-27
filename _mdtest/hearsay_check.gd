@@ -336,6 +336,49 @@ func _v2() -> void:
 		"WAIT holds ~LINE_GAP without input (%.3fs)" % auto_gap)
 
 
+## V3（F4b）· 「▽ 空格 / 点击」只在最后一行画：
+## 中间行的 WAIT 是系统在走 LINE_GAP，不该闪提示。
+func _v3() -> void:
+	print("V3 continue hint only on the last line")
+	var r := _rig(0)                 # 无配音：0.28s 后进 WAIT
+	var h = r[0]
+	var tl = r[1]
+	for k in 3:
+		h.update(tl)
+	h.interact()
+	var tick := 0
+	while h.state_name() != "WAIT" and tick < 400:
+		h.update(tl)
+		tick += 1
+	var mid_i: int = _line_i(h)
+	var mid_hint: bool = bool(h.call("hint_visible"))
+	_info("middle WAIT i=%d hint=%s (should be false)" % [mid_i, str(mid_hint)])
+	_ok(h.state_name() == "WAIT" and mid_i == 0 and not mid_hint,
+		"middle line WAIT: continue hint hidden")
+
+	# 手动推进到最后一行（不等 LINE_GAP），再让它自己走进 WAIT
+	var guard := 0
+	while h.is_open() and _line_i(h) < 3 and guard < 400:
+		if h.state_name() == "WAIT":
+			h.advance()
+		else:
+			h.update(tl)
+		guard += 1
+	guard = 0
+	while h.state_name() != "WAIT" and guard < 400:
+		h.update(tl)
+		guard += 1
+	var last_hint: bool = bool(h.call("hint_visible"))
+	_info("last WAIT i=%d hint=%s open=%s" %
+		[_line_i(h), str(last_hint), str(h.is_open())])
+	_ok(h.state_name() == "WAIT" and _line_i(h) == 3 and last_hint,
+		"last line WAIT: continue hint visible")
+	for k in 120:
+		h.update(tl)
+	_ok(bool(h.call("hint_visible")),
+		"last line WAIT still shows the hint after 120 idle frames")
+
+
 # ---- H4 ------------------------------------------------------------------
 
 ## 空格与左键等价：同一条判据函数、两条路径，推进后的 state/_line_i 完全一致。
@@ -672,6 +715,7 @@ func _run() -> void:
 	_h3()
 	_v1()
 	_v2()
+	_v3()
 	_h7()
 	_h8()
 
