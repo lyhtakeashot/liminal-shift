@@ -23,6 +23,12 @@ const BUS_VOICE := "Voice"
 const SFX_PATHS := {
 	"step_1": "res://assets/audio/step_1.wav",
 	"step_2": "res://assets/audio/step_2.wav",
+	# F5（2026-11-27）：脚步按地面材质分三档，素材由 lab/_mk_steps.py 从零合成
+	# （22050Hz / 单声道 / 16bit / 60~120ms / 峰值 0.6 / 首尾 3ms 淡入淡出）。
+	# step_1 / step_2 仍留在表里（老存档、老探针、别的调用点不用改），只是行走不再用它们。
+	"step_grass": "res://assets/audio/steps/step_grass.wav",
+	"step_path": "res://assets/audio/steps/step_path.wav",
+	"step_field": "res://assets/audio/steps/step_field.wav",
 	"shift_fwd": "res://assets/audio/shift_fwd.wav",
 	"shift_back": "res://assets/audio/shift_back.wav",
 	"axis": "res://assets/audio/axis.wav",
@@ -132,7 +138,9 @@ func _ready() -> void:
 # ---- 对外接口（任务书 §4，签名照抄，不自创） --------------------------------
 
 ## 播一条 SFX。同名可重叠，不打断上一条。
-func play(sfx: String) -> void:
+## `pitch` 只给「同一材质内的两个变体」用（脚步 ±1.5% 音高交替，见 main.gd 的 _tick_footstep）：
+## 池播放器是复用的，所以**每次都必须显式写回**（默认 1.0），否则上一条的变调会留在下一发上。
+func play(sfx: String, pitch: float = 1.0) -> void:
 	if not _sfx.has(sfx):
 		push_warning("Aud.play: 未登记的 SFX「%s」（见 SFX_PATHS）" % sfx)
 		return
@@ -141,7 +149,95 @@ func play(sfx: String) -> void:
 	var p: AudioStreamPlayer = _pool[_pool_i]
 	_pool_i = (_pool_i + 1) % _pool.size()
 	p.stream = _sfx[sfx]
+	p.pitch_scale = pitch if pitch > 0.0 else 1.0
 	p.play()
+
+
+# ---- F5 · 脚步材质（站位坐标 → 该响哪一档） --------------------------------
+
+## 材质名 → SFX key。判不出材质（山坡 / 环岛内岛 / 房前空地 / 河坝）一律当草地。
+const STEP_MATERIALS := {
+	"grass": "step_grass",
+	"path": "step_path",
+	"field": "step_field",
+}
+
+
+## 站位坐标 → 材质名（"grass" / "path" / "field"）。
+## 口径必须和 world_view.gd 的**画法**一致，否则会出现「看着是路、听着是草」：
+##   · 路 = 带 `road:true` 的 rect，或 label=="路" 的 rect / polygon
+##          （A1–A3 是 218 个 32px 路块 rect；A4/A5 主干道是 rect，环道/竖车道是 polygon）
+##   · 田 = 无 label、非 road、solid=false 的 rect（world_view.gd 正是按这个条件贴田瓦片）
+##   · 其余 = 草地（含 A4/A5 环道内那个 label=="岛" 的多边形）
+## 优先级：路 > 田 > 草。polygon 一律用**奇偶规则**（射线交叉数）——
+## A4/A5 的环道是「外圈 + 内孔」共 68 点的多边形，只测 bbox 会把内岛判成路。
+func footstep_material(shapes: Array, at: Vector2) -> String:
+	for s in shapes:
+		if _is_road_shape(s, at):
+			return "path"
+	for s in shapes:
+		if _is_field_rect(s, at):
+			return "field"
+	return "grass"
+
+
+## SFX key（"step_grass" …）。判类失败的脏坐标也能拿到一个能干活的 key。
+func footstep_key(shapes: Array, at: Vector2) -> String:
+	return String(STEP_MATERIALS.get(footstep_material(shapes, at), "step_grass"))
+
+
+func _is_road_shape(sd: Dictionary, at: Vector2) -> bool:
+	var stype := String(sd.get("type", ""))
+	var label := String(sd.get("label", ""))
+	if stype == "rect":
+		if not bool(sd.get("road", false)) and label != "路":
+			return false
+		return _in_rect(at, sd.get("rect", []))
+	if stype == "polygon":
+		if label != "路":
+			return false
+		return _in_polygon(at, sd.get("points", []))
+	return false
+
+
+func _is_field_rect(sd: Dictionary, at: Vector2) -> bool:
+	if String(sd.get("type", "")) != "rect":
+		return false
+	if bool(sd.get("solid", false)) or bool(sd.get("road", false)):
+		return false
+	if String(sd.get("label", "")) != "":
+		return false
+	return _in_rect(at, sd.get("rect", []))
+
+
+func _in_rect(at: Vector2, r: Array) -> bool:
+	if r.size() < 4:
+		return false
+	var x := float(r[0])
+	var y := float(r[1])
+	return at.x >= x and at.x < x + float(r[2]) and at.y >= y and at.y < y + float(r[3])
+
+
+## 奇偶规则点包含：从 at 向右打射线，数跨越几条边。points = [[x, y], ...]（世界坐标）。
+func _in_polygon(at: Vector2, points: Array) -> bool:
+	var n := points.size()
+	if n < 3:
+		return false
+	var inside := false
+	var j := n - 1
+	for i in n:
+		var pi: Array = points[i]
+		var pj: Array = points[j]
+		var xi := float(pi[0])
+		var yi := float(pi[1])
+		var xj := float(pj[0])
+		var yj := float(pj[1])
+		if (yi > at.y) != (yj > at.y):
+			var xc := xi + (at.y - yi) * (xj - xi) / (yj - yi)
+			if at.x < xc:
+				inside = not inside
+		j = i
+	return inside
 
 
 ## 切环境底噪（"a1_1926" … "a5_2026"）。同名重复调用是 no-op（不重启循环）。
@@ -244,7 +340,8 @@ func set_volume_db(bus: String, db: float) -> void:
 	AudioServer.set_bus_volume_db(idx, db)
 
 
-## 给断言/调试用：streams 应该是 13，buses 应该是 [Master, Ambient, SFX]。
+## 给断言/调试用：streams 应该是 16（8 SFX + 5 环境底噪 + F5 三档脚步，F5 之前是 13），
+## buses 应该是 [Master, Ambient, SFX]。
 ## ⚠️ 第一句语音播过之后会多一条 `Voice`（它按需建，见 _ensure_voice）；
 ##    _ready() 这一刻还是 3 条 —— 老门禁 _mdtest/audio_check.gd 断的就是这个数。
 func ready_check() -> Dictionary:

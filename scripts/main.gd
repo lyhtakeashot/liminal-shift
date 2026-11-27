@@ -65,7 +65,7 @@ var _left_down := false      # H3 · 鼠标左键边沿检测（旁听推进用�
 
 ## A1 · 脚步音状态
 var _step_accum := 0.0       # 自上一次脚步音以来真正走过的像素
-var _step_alt := false       # step_1 / step_2 交替（避免机械感）
+var _step_alt := false       # F5 · 同一材质内的两只脚：1.0 / 0.985 音高交替（避免机械感）
 
 
 func _ready() -> void:
@@ -352,7 +352,8 @@ func _process_space(delta: float) -> void:
 		player.facing = dir
 		player.walk_phase += delta
 		# A1 · 脚步音按「这一步真的挪了多少像素」触发（撞墙没有位移 ⇒ 不响）。
-		_tick_footstep(before.distance_to(tl.char_pos))
+		# F5 · 再按脚下材质挑素材（草 / 路 / 田），见 _tick_footstep。
+		_tick_footstep(before.distance_to(tl.char_pos), tl.char_pos)
 	else:
 		_step_accum = 0.0
 	player.walking = moving
@@ -424,21 +425,27 @@ func _after_time_step() -> void:
 # ending_outro 三套单测直接编译失败）。所以「什么时候响」留在原文件，
 # 「怎么响」= `Aud.play("<key>")` 的字面量收在这一节里，由 _ready / _make_outro 注入。
 
-## A1 · 脚步音（step_1 / step_2 交替，见 STEP_STRIDE）。
+## A1 · 脚步音（走满 STEP_STRIDE 响一声）。
 ## `player.walk_phase` 不是「0..1 循环的走路相位」：player.gd 把它当**单调累加的秒数**用
 ## （`absf(sin(walk_phase * WALK_FREQ))` 算上下摆动、`int(walk_phase * WALK_FREQ) % 4` 算帧），
 ## 所以任务书写的「跨过 0.5 边界」按字面读既和位移无关、也会把一步切成两半。
 ## 这里改用位移判据：真正走满 STEP_STRIDE(=60px) 才响一声（≈3 步/秒）。
-func _tick_footstep(moved: float) -> void:
+##
+## F5 · 材质：这一步踩在草 / 路 / 田上响不同的素材（判类在 Aud.footstep_material，
+## 口径和 world_view 的画法对齐）。`at` 用**走完这一步之后**的 `tl.char_pos`——响的是
+## 新落点脚下的材质。同一材质内部靠 `_step_alt` 做 ±1.5% 音高交替（两只脚），
+## 比原来看起来「step_1 / step_2 两条素材」更省素材，也不会有两条尾巴打架。
+func _tick_footstep(moved: float, at: Vector2) -> void:
 	_step_accum += moved
 	if _step_accum < STEP_STRIDE:
 		return
 	# 一帧最多补一声（卡顿时别一口气连响两下）
 	_step_accum = fmod(_step_accum, STEP_STRIDE)
-	if _step_alt:
-		Aud.play("step_2")
-	else:
-		Aud.play("step_1")
+	var key := "step_grass"
+	var cur := tl.current()
+	if cur != null:
+		key = Aud.footstep_key(cur.shapes, at)
+	Aud.play(key, 1.0 if _step_alt else 0.985)
 	_step_alt = not _step_alt
 
 
