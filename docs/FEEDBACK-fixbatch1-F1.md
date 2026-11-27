@@ -2,6 +2,7 @@
 
 > 执行：子代理 f1-title，2026-11-27。任务书 `docs/PROMPT-fixbatch1-exec.md` §通用铁律 + §F1。
 > 父提交 `e2ff7f0`（`fix(hearsay): 继续提示只在最后一行画(F4b)`）。本文件与代码同一笔提交，只 add 白名单 5 个文件，未 push。
+> **F1b 修订（同日）**：lead 复验后要求去掉「继续」入口 —— 见 §3「为什么最后没有『继续』」。本次改动仍只用白名单 5 个文件。
 
 ---
 
@@ -9,8 +10,8 @@
 
 | 文件 | 规模 | 说明 |
 |---|---|---|
-| `scenes/title.tscn` | 新建 71 行 | 根 `Title`(Control, 全屏) + `TitleLabel`/`SubtitleLabel`/`Menu`(VBoxContainer, 三个 Button)/`HintLabel` |
-| `scripts/title_screen.gd` | 新建 230 行 | 标题界面逻辑 + `_draw()` 手画背景（24 段纵向渐变 + 年份轴 5 刻度） |
+| `scenes/title.tscn` | 新建 | 根 `Title`(Control, 全屏) + `Stack`(VBoxContainer, 垂直居中) 内的 `TitleLabel`/`SubtitleLabel`/`Gap`/`Menu`(两个 Button)/`HintLabel` |
+| `scripts/title_screen.gd` | 新建 | 标题界面逻辑 + `_draw()` 手画背景（24 段纵向渐变 + 年份轴 5 刻度） |
 | `project.godot` | **+1 / −1** | 只有 `run/main_scene`：`res://scenes/main.tscn` → `res://scenes/title.tscn` |
 | `_mdtest/title_check.gd` | 新建 | 门禁 T1/T2/T3/T5，`--shots` 时截图 |
 | `docs/FEEDBACK-fixbatch1-F1.md` | 新建 | 本文件 |
@@ -19,15 +20,15 @@
 
 ### 实现要点
 
-- **入口**：`开始新游戏` / `继续`（无存档置灰）/ `退出`（`OS.has_feature("web")` 时隐藏）。文案 `SHIFT · 换班`，副标题「五个年份，一条时间轴，一桩埋了百年的案子。」，提示「↑ ↓ 选择 · Enter 确认 · 鼠标点击也可以」。
+- **入口只有两个**：`开始新游戏` / `退出`（`OS.has_feature("web")` 时隐藏，Web 上就剩一个）。文案 `SHIFT · 换班`，副标题「五个年份，一条时间轴，一桩埋了百年的案子。」，提示「↑ ↓ 选择 · Enter 确认 · 鼠标点击也可以」。
+- **布局**：所有内容装在一个拉满全屏的 `Stack`(VBoxContainer, `alignment=ALIGNMENT_CENTER`) 里 ⇒ 标题/副标题/提示水平居中、整块垂直居中（实测内容中线 cy=360.0 对上屏幕中线，底边 533.0，离年份轴 648 还有 115px）；按钮块 `size_flags_horizontal=SIZE_SHRINK_CENTER` 居中，按钮内文字也居中。
 - **开始新游戏**＝硬清档：`EvidenceStore.clear()` → 删 `EvidenceStore.SAVE_CANDIDATES` → `EndingStore.reset()` → 删 `EndingStore.SAVE_CANDIDATES` → `change_scene_to_file("res://scenes/main.tscn")`。删文件用 `DirAccess.remove_absolute`，不存在不算错。
-- **继续**＝只判存档存在与否，**不重放进度**（见 §3）。
-- **字体**：不另设，用 ProjectSettings 的 `gui/theme/custom_font`（`assets/fonts/NotoSansSC-400.tres`）。T1c 逐字验字形，49 个采样字 **0 缺**；底层 `FontFile.allow_system_fallback=false`（系统字体补不了 ⇒ Web 上也不会假绿）。
+- **字体**：不另设，用 ProjectSettings 的 `gui/theme/custom_font`（`assets/fonts/NotoSansSC-400.tres`）。T1c 逐字验字形，采样串**从节点实际文案拼出来**再补 `_draw()` 手画的「时间轴」+ 五个年份 + `↑↓·`，共 95 字 **0 缺**；底层 `FontFile.allow_system_fallback=false`（系统字体补不了 ⇒ Web 上也不会假绿）。
 - **背景**：不引任何外部图片，`_draw()` 里画 24 段纵向渐变（`#0F1419`→`#26241F`）+ 一条年份轴 + 五根刻度（1926/1951/1976/2001/2026），刻度高度 18+8·i，越往后越高。**刻度等距、不按年份线性缩放**——这是「五个时代」的隐喻，不是比例尺。
 
 ---
 
-## 2. 门禁实测数字
+## 2. 门禁实测数字（F1b 后重跑）
 
 ### T1 `title_check` —— PASS（`TITLE_CHECK_DONE fails=0`）
 
@@ -38,13 +39,13 @@
 
 ```
 run/main_scene=res://scenes/title.tscn
-BUTTON_TEXTS=[开始新游戏, 继续, 退出]
-TITLE_CJK_SAMPLED=49 MISSING=0
-T1c 标题字体 = res://assets/fonts/NotoSansSC-400.tres
-T1c 底层 FontFile 关着系统兜底
-T1b 无存档时「继续」disabled / 有存档时「继续」enabled
-T1d grab_focus→Start，↓→Continue，↓→Quit，↑→Continue
-T1d 「继续」禁用时 ↓ 跳过它直接到「退出」   ← 实测 ContinueButton 已置灰、focus_mode=0
+ALL_BUTTONS=["开始新游戏", "退出"]
+T1a 不存在名为「继续」的按钮（实测 0 个） / 标题页一共只有 2 个按钮（实测 2 个）
+TITLE_CJK_SAMPLED=95 MISSING=0
+T1c 标题字体 = res://assets/fonts/NotoSansSC-400.tres（底层 FontFile 关着系统兜底）
+T1e 标题 cx=640.0 / 副标题 cx=640.0 / 按钮块 cx=640.0（屏幕中线 640）
+T1e 内容 cy=360.0（屏幕中线 360）/ 底边 533.0（年份轴在 648）
+T1d grab_focus→Start，↓→Quit，↑→Start
 ```
 
 ### T2 新游戏后存档为空 —— PASS
@@ -99,38 +100,43 @@ UNEXPLAINED_BLOCKS = 0
 
 另外跑了一次真启动冒烟：`--headless --path . --quit-after 90` → EXIT=0，日志里除沙箱噪声 `Failed to read the root certificate store` 外无 ERROR（即 `run/main_scene` 指向标题场景后项目能正常起）。
 
+F1b（删「继续」+ 改居中布局）之后又单独复跑了 `greybox_check`（`lab/_out_f1b_greybox.txt`）：`WORLD_OK/START_OK/HOTSPOTS_OK/REACH_OK=true`，上面那组数字**逐位不变**（标题场景不碰世界，理应如此）。
+
 ### T5 截图 —— PASS
 
 `lab/_shots/title.png`（1280×720，窗口模式跑出来的）。
 
 ```
 PASS T5 截图尺寸 (1280, 720)（逻辑 1280×720）
-  T5 标题区 [P: (140,176), S: (1000,114)]：亮像素 6543 / 总亮像素 7252
+  T5 标题区 [P: (0,187), S: (1280,87)]：亮像素 6543 / 总亮像素 7252
 PASS T5 标题区有实际笔画（亮像素 6543 > 2000）
-  T5 标题区平均色 r=0.14 g=0.14 b=0.15
+  T5 标题区平均色 r=0.14 g=0.15 b=0.15
 PASS T5 标题区不是全黑（r=0.14）
 ```
 
-人眼复核过截图：`SHIFT · 换班`、副标题、三个按钮、「时间轴」+ 五个年份刻度**全部是正常字形，无豆腐块**；截图取的是**首次启动**瞬间，所以「继续」是置灰状态、焦点框在「开始新游戏」上。
+人眼复核过截图：`SHIFT · 换班`、副标题、两个按钮、「时间轴」+ 五个年份刻度**全部是正常字形，无豆腐块**；截图取的是**首次启动**瞬间，焦点框在「开始新游戏」上，页面里没有「继续」。
 
 ---
 
-## 3. 「继续」不重放进度的取舍（任务书 §F1.4 明确要求，写清理由）
+## 3. 为什么最后没有「继续」（F1 本来做了，F1b 又删了）
 
 `scripts/evidence_store.gd` 存的是**证物库 + 归档表**，不是关卡进度；游戏本体是「五个年份一条时间轴，从头走到尾」。所以：
 
-- 有存档时「继续」**不做**「接着上次那一帧继续」的重放：没有可重放的帧位置，硬造一个会产生「档里有一半证物、人却站在 A1」这种既不像新游戏也不像存档的状态。
-- 本轮「继续」＝**保留存档直接进主场景**（证物库/归档表还在，时间轴仍从 A1 开始）。真正意义的「读档续玩」需要在 `main.gd` 里加一层 `entry_frame` 恢复（改 `main.gd` 不在白名单，未做）。
-- 「开始新游戏」才是硬清档；`evidence_archive.json`、`ending_form.json` 都会被删掉。
+- 存档里**没有可重放的进度点**：时间轴永远从 A1 开始。「继续」进去还是从头开始。
+- 而「继续」会带着**上一局的证物 / 归档表**进新一局 —— 也就是说，一个叫「继续」的按钮，行为上既不是「接着上次」也不是「新的一局」。名字和行为对不上，比根本没有这个按钮更糟。
+- 所以 F1b 直接**不提供**这个入口：标题页只有 `开始新游戏`（硬清档）和 `退出`。`evidence_archive.json` / `ending_form.json` 只在新游戏入口被删掉。
+- 真要做「读档续玩」，得先在 `main.gd` 里加一层 `entry_frame` 恢复层（把「从哪一帧开始、玩家站在哪、哪些证物已收」一起存进去）。那是另一条线的事，`main.gd` 也不在我白名单里。
+
+（F1 第一版做过「无存档置灰」的「继续」，lead 复验时按上面的理由否掉了；门禁里对应的断言已改成「整棵树里不存在名为『继续』的按钮」。）
 
 ---
 
 ## 4. 我发现的真问题（要 lead / 后续批次定）
 
 1. **结局走完没有回标题的路**（任务书 §F1.5 已知，我只是确认）：`scripts/ending_outro.gd` 落定后直接停在那，玩家只能关窗口。建议由 `main.gd`（不在我白名单）在 `ending_outro` 的 `_finish()` 回调后提供一个「回到标题」按钮，调 `change_scene_to_file("res://scenes/title.tscn")`。**我没动任何结局脚本**。
-2. **Godot 4.7 里 disabled 的 Button 仍然会被焦点导航选中**（实测新增门禁时先红了）：
-   `continue_button.disabled = true` 之后从「开始新游戏」按 ↓，焦点**照样落到「继续」**上，键盘用户会卡在一个按下去没反应的项上。
-   修法是**同时**把 `focus_mode` 收掉：`continue_button.focus_mode = Control.FOCUS_ALL if has else Control.FOCUS_NONE`。
+2. **Godot 4.7 里 disabled 的 Button 仍然会被焦点导航选中**（F1 第一版实测，虽然「继续」后来删了，这条对以后任何置灰入口都成立）：
+   `btn.disabled = true` 之后从上一个入口按 ↓，焦点**照样落到置灰项**上，键盘用户会卡在一个按下去没反应的项上。
+   修法是**同时**把 `focus_mode` 收掉：`btn.focus_mode = Control.FOCUS_ALL if 可用 else Control.FOCUS_NONE`。
    ⇒ 后续任何线做「置灰入口」都要这么写，光 `disabled` 不够。
 3. **本沙箱 `%APPDATA%` 对 Godot 进程只读**：`user://` 写不进去（`FileAccess.open(user://..., WRITE)` 返 null、`user://logs` 打不开）。不重定向时 T2 会**假绿**（存档压根没写成功，「新游戏后不存在」自然成立）。
    跑法必须是：`$env:APPDATA="$PWD\lab\_userdata"` 再调 godot，`OS.get_user_data_dir()` 落到 `lab/_userdata/Godot/app_userdata/shift`，`user://` 才真可写。`title_check` 里已经把实际 `USER_DATA_DIR` 打出来了，供核对。

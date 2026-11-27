@@ -1,15 +1,20 @@
 extends Control
 
-## 开始界面（F1 / 2026-11-27）。
+## 开始界面（F1 / 2026-11-27，F1b 收起「继续」）。
 ##
 ## 为什么要有它：`run/main_scene` 原来是 `scenes/main.tscn`，一开就进游戏；
 ## 而证物档案 / 归档表是落盘的（`user://evidence_archive.json` /
 ## `user://ending_form.json`）⇒ 上一局收的证物会带进下一局。标题界面把
-## 「新一局」和「上一局」在入口处分清楚：
+## 「新一局」在入口处先清干净：
 ##
 ##   开始新游戏 → 把两套存档（内存 + user:// 文件）清干净，再进游戏
-##   继续       → 不碰存档直接进游戏（时间轴本来就从头走，见 docs/FEEDBACK-fixbatch1-F1.md）
 ##   退出       → 关窗口（Web 上没有「关窗口」这回事 ⇒ 自动隐藏）
+##
+## **没有「继续」**：存档里只有证物库 / 归档表，没有可重放的进度点
+## （时间轴永远从 A1 走）。一个「继续」按钮进去还是从头开始、却带着上一局的
+## 证物，名字和行为对不上，比没有更糟 ⇒ 直接不提供（理由见
+## docs/FEEDBACK-fixbatch1-F1.md §3）。真要做「读档续玩」得先在 main.gd 加
+## `entry_frame` 恢复层，那是另一条线。
 ##
 ## 操作：↑↓ 选、Enter 确认、鼠标点击也行。**Esc 刻意不接**——游戏里 Esc 已有别的
 ## 用途（见 main.gd），标题界面抢了它会养成错误手感；这里按 Esc 什么都不发生。
@@ -28,7 +33,6 @@ const EndingStore = preload("res://scripts/ending_store.gd")
 const GAME_TITLE := "SHIFT · 换班"
 const GAME_SUBTITLE := "五个年份，一条时间轴，一桩埋了百年的案子。"
 const HINT := "↑ ↓ 选择 · Enter 确认 · 鼠标点击也可以"
-const CONTINUE_EMPTY := "还没有存档"
 
 # ── 背景 ────────────────────────────────────────────────────────────────
 ## 五个年代的刻度（与 Timeline / EndingStore.YEARS 同一组数字；这里只画，不参与逻辑）
@@ -48,18 +52,19 @@ const AXIS_COLOR := Color(0.42, 0.39, 0.32, 0.85)
 const AXIS_TEXT := Color(0.60, 0.57, 0.48, 0.95)
 
 ## 标题左边距 / 年份轴高度（逻辑分辨率 1280×720，canvas_items 缩放）
+## 内容整体由 Stack 垂直居中，这里只留年份轴的位置。
 const MARGIN_X := 140.0
 const AXIS_Y := 648.0
 
 var font: Font = ThemeDB.fallback_font
 
-@onready var title_label: Label = $TitleLabel
-@onready var subtitle_label: Label = $SubtitleLabel
-@onready var hint_label: Label = $HintLabel
-@onready var menu: VBoxContainer = $Menu
-@onready var start_button: Button = $Menu/StartButton
-@onready var continue_button: Button = $Menu/ContinueButton
-@onready var quit_button: Button = $Menu/QuitButton
+@onready var title_label: Label = $Stack/TitleLabel
+@onready var subtitle_label: Label = $Stack/SubtitleLabel
+@onready var hint_label: Label = $Stack/HintLabel
+@onready var stack: VBoxContainer = $Stack
+@onready var menu: VBoxContainer = $Stack/Menu
+@onready var start_button: Button = $Stack/Menu/StartButton
+@onready var quit_button: Button = $Stack/Menu/QuitButton
 
 
 func _ready() -> void:
@@ -67,61 +72,26 @@ func _ready() -> void:
 	subtitle_label.text = GAME_SUBTITLE
 	hint_label.text = HINT
 	start_button.text = "开始新游戏"
-	continue_button.text = "继续"
 	quit_button.text = "退出"
 
 	_style_buttons()
 
 	start_button.pressed.connect(start_new_game)
-	continue_button.pressed.connect(continue_game)
 	quit_button.pressed.connect(_on_quit_pressed)
 
 	# Web 导出没有「关窗口」：这个入口直接不出现（不是置灰 —— 灰的按钮会让人以为能点）。
 	quit_button.visible = not OS.has_feature("web")
 
-	refresh()
 	start_button.grab_focus()
 	queue_redraw()
 
 
-## 按存档现状刷新「继续」：没存档就置灰。**只看文件在不在**，不读内容
-## （「接着上次进度」的重放没做，理由见 feedback）。
-func refresh() -> void:
-	var has := has_save()
-	continue_button.disabled = not has
-	continue_button.tooltip_text = "" if has else CONTINUE_EMPTY
-	# 置灰的按钮不能还留着焦点：Godot 的焦点导航默认不跳过 disabled 的 Button，
-	# 键盘用户会卡在一个按下去没反应的项上（实测：↓ 从「开始」仍会落到置灰的「继续」）。
-	# 所以禁用的那一刻把 focus_mode 也收掉，恢复时再放开。
-	continue_button.focus_mode = Control.FOCUS_ALL if has else Control.FOCUS_NONE
-	# 当前镜头如果停在「继续」上，而它刚被置灰 ⇒ 焦点必须挪走，否则键盘像是死了。
-	if not has and continue_button.has_focus():
-		start_button.grab_focus()
-
-
-## 有没有可继续的存档？只认证物档案（跨局带脏的就是它；归档表是结局阶段才写的）。
-static func has_save() -> bool:
-	for p in EvidenceStore.SAVE_CANDIDATES:
-		if FileAccess.file_exists(p):
-			return true
-	return false
-
-
-# ---- 三个入口 --------------------------------------------------------------
+# ---- 两个入口 --------------------------------------------------------------
 
 ## 开始新游戏：清两套存档（内存 + 文件）→ 进主场景。
 ## 只清 EvidenceStore / EndingStore 写的那几个路径，别的一概不碰。
 func start_new_game() -> void:
 	wipe_progress()
-	get_tree().change_scene_to_file(MAIN_SCENE)
-
-
-## 继续：不碰存档，直接进游戏。
-## ⚠️ 这不是「读取上次进度」—— timeline 永远从 start_frame 开始走，
-##    这里能保留的只有玩家自己的证物档案（收过的卡不会丢）。
-func continue_game() -> void:
-	if continue_button.disabled:
-		return
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
 
@@ -156,27 +126,26 @@ static func remove_saves(paths: Array) -> int:
 
 # ---- 样式 ------------------------------------------------------------------
 
-## 三个入口的手写外观。写在脚本里而不是 .tscn 里：StyleBoxFlat 在文本场景里
+## 两个入口的手写外观。写在脚本里而不是 .tscn 里：StyleBoxFlat 在文本场景里
 ## 要序列化一大串 sub_resource，改一个数就得改三处，容易漂。
 func _style_buttons() -> void:
 	var accent := Color(0.72, 0.63, 0.42)
-	for b in [start_button, continue_button, quit_button]:
+	for b in [start_button, quit_button]:
 		var btn := b as Button
 		btn.custom_minimum_size = Vector2(300, 48)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# 按钮块已经在屏幕上水平居中，按钮里的文字也居中，两边才对称。
+		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.add_theme_stylebox_override("normal", _box(Color(0.13, 0.14, 0.14, 0.92), Color(0.28, 0.28, 0.26, 0.55)))
 		btn.add_theme_stylebox_override("hover", _box(Color(0.19, 0.20, 0.19, 0.96), accent.darkened(0.15)))
 		btn.add_theme_stylebox_override("pressed", _box(Color(0.26, 0.25, 0.21, 0.96), accent))
 		btn.add_theme_stylebox_override("focus", _box(Color(0.0, 0.0, 0.0, 0.0), accent))
-		btn.add_theme_stylebox_override("disabled", _box(Color(0.09, 0.09, 0.09, 0.72), Color(0.22, 0.22, 0.21, 0.35)))
 		btn.add_theme_color_override("font_color", Color(0.86, 0.84, 0.78))
 		btn.add_theme_color_override("font_hover_color", Color(0.98, 0.95, 0.86))
 		btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.98, 0.92))
 		btn.add_theme_color_override("font_focus_color", Color(1.0, 0.96, 0.86))
-		btn.add_theme_color_override("font_disabled_color", Color(0.38, 0.37, 0.34))
 		btn.add_theme_font_size_override("font_size", 24)
-		# 上下键在同一个 VBox 里由 Godot 按几何自动找邻居（禁用项自动跳过）；
-		# 这里把手写邻居撤掉，避免和自动寻路打架。
+		# 上下键在同一个 VBox 里由 Godot 按几何自动找邻居；这里把手写邻居撤掉，
+		# 避免和自动寻路打架。
 		btn.focus_neighbor_top = NodePath("")
 		btn.focus_neighbor_bottom = NodePath("")
 
@@ -187,7 +156,8 @@ func _box(bg: Color, border: Color) -> StyleBoxFlat:
 	s.border_color = border
 	s.set_border_width_all(1)
 	s.border_width_left = 3
-	s.content_margin_left = 20.0
+	s.border_width_right = 3
+	s.content_margin_left = 16.0
 	s.content_margin_right = 16.0
 	s.content_margin_top = 8.0
 	s.content_margin_bottom = 8.0

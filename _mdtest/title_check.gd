@@ -1,13 +1,15 @@
 extends SceneTree
 
-## 标题界面自检（F1 / 2026-11-27）
+## 标题界面自检（F1 / 2026-11-27，F1b 去掉「继续」后同步）
 ##
 ## 验六件事：
-##   T1a 标题场景能 load，三个入口节点（开始新游戏 / 继续 / 退出）存在且文案对
-##   T1b 无存档时「继续」disabled，有存档时 enabled（自己造一份存档再删掉）
+##   T1a 标题场景能 load，两个入口节点（开始新游戏 / 退出）存在且文案对；
+##       树里**不许再出现名为「继续」的按钮**（F1b：那个入口承诺了它做不到的事）
+##   T1b 「开始新游戏」始终可用（没有需要置灰的入口了）
 ##   T1c 字体：标题/子标题/按钮解析到的字体就是 assets/fonts/NotoSansSC-400.tres，
 ##       且底层 FontFile 关着系统兜底；标题里每个字都在字体的字形表里（豆腐块的正面判据）
-##   T1d 键盘：↑↓ 能在三个入口之间移动焦点（禁用项跳过），不依赖鼠标
+##   T1d 键盘：↑↓ 能在两个入口之间移动焦点，不依赖鼠标
+##   T1e 布局：标题/副标题/按钮块水平居中，整块垂直居中，且不压年份轴
 ##   T2  真走一遍「开始新游戏」：造存档 → 点入口 → 场景真的换成 Main，
 ##       且 user://evidence_archive.json 不存在、EvidenceStore.count()==0
 ##   T3  项目设置 run/main_scene 指向标题场景
@@ -64,24 +66,30 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	var start := inst.get_node_or_null("Menu/StartButton") as Button
-	var cont := inst.get_node_or_null("Menu/ContinueButton") as Button
-	var quitb := inst.get_node_or_null("Menu/QuitButton") as Button
-	_ok(start != null, "T1a 存在 Menu/StartButton")
-	_ok(cont != null, "T1a 存在 Menu/ContinueButton")
-	_ok(quitb != null, "T1a 存在 Menu/QuitButton")
-	if start == null or cont == null or quitb == null:
+	var start := inst.get_node_or_null("Stack/Menu/StartButton") as Button
+	var quitb := inst.get_node_or_null("Stack/Menu/QuitButton") as Button
+	_ok(start != null, "T1a 存在 Stack/Menu/StartButton")
+	_ok(quitb != null, "T1a 存在 Stack/Menu/QuitButton")
+	if start == null or quitb == null:
 		print("TITLE_CHECK_DONE fails=%d" % fails)
 		quit(1)
 		return
-	print("  BUTTON_TEXTS=[%s, %s, %s]" % [start.text, cont.text, quitb.text])
+	print("  BUTTON_TEXTS=[%s, %s]" % [start.text, quitb.text])
 	_ok(start.text == "开始新游戏", "T1a 入口 1 文案=开始新游戏")
-	_ok(cont.text == "继续", "T1a 入口 2 文案=继续")
-	_ok(quitb.text == "退出", "T1a 入口 3 文案=退出")
+	_ok(quitb.text == "退出", "T1a 入口 2 文案=退出")
 	_ok(not (OS.has_feature("web") and quitb.visible),
 		"T1a 非 Web 下「退出」可见 / Web 下隐藏（实测 visible=%s）" % str(quitb.visible))
 
-	var title_label := inst.get_node_or_null("TitleLabel") as Label
+	# F1b：整棵树里都不许再有「继续」按钮（名字和行为对不上的入口，宁缺勿滥）
+	var stale: Array[String] = []
+	_collect_named_buttons(inst, "继续", stale)
+	_ok(stale.size() == 0, "T1a 不存在名为「继续」的按钮（实测 %d 个）" % stale.size())
+	var btns: Array[String] = []
+	_collect_buttons(inst, btns)
+	print("  ALL_BUTTONS=%s" % str(btns))
+	_ok(btns.size() == 2, "T1a 标题页一共只有 2 个按钮（实测 %d 个）" % btns.size())
+
+	var title_label := inst.get_node_or_null("Stack/TitleLabel") as Label
 	_ok(title_label != null and title_label.text == "SHIFT · 换班",
 		"T1a 游戏名 =「SHIFT · 换班」")
 
@@ -99,7 +107,15 @@ func _run() -> void:
 	_ok(base_file != null and not base_file.allow_system_fallback,
 		"T1c 底层 FontFile 关着系统兜底（没有系统字体可补 ⇒ Web 上也不会假绿）")
 	var missing: Array[String] = []
-	var samples := "SHIFT · 换班五个年份，一条时间轴，一桩埋了百年的案子。↑↓选择确认鼠标点击也可以还没有存档"
+	# 采样串直接从节点实际文案拼出来（改文案就自动跟着变），再补上 _draw() 里
+	# 手画的「时间轴」+ 五个年份 + 箭头符号 —— 屏幕上会出现多少种字，就验多少种。
+	var subtitle_label := inst.get_node_or_null("Stack/SubtitleLabel") as Label
+	var hint_label := inst.get_node_or_null("Stack/HintLabel") as Label
+	var samples := ""
+	for lab in [title_label, subtitle_label, hint_label]:
+		if lab != null:
+			samples += (lab as Label).text
+	samples += start.text + quitb.text + "时间轴" + "1926 1951 1976 2001 2026" + "↑↓·"
 	for i in samples.length():
 		var ch := samples[i]
 		if ch == " " or ch == "\n":
@@ -109,51 +125,47 @@ func _run() -> void:
 	print("  TITLE_CJK_SAMPLED=%d MISSING=%d" % [samples.length(), missing.size()])
 	_ok(missing.size() == 0, "T1c 标题界面用到的字都有字形（缺 %s）" % "".join(missing))
 
-	# ── T1b 无存档 → 继续 disabled ──────────────────────────────
+	# ── T1b 入口可用性 ─────────────────────────────────────────
 	var cleaned := _wipe_saves()
 	print("  SAVE_CLEANUP 删掉 %d 个存档文件" % cleaned)
-	inst.call("refresh")
-	await process_frame
-	_ok(cont.disabled, "T1b 无存档时「继续」disabled")
-	_ok(not start.disabled, "T1b 「开始新游戏」始终可用")
+	_ok(not start.disabled and start.focus_mode != Control.FOCUS_NONE,
+		"T1b 「开始新游戏」始终可点、可聚焦（disabled=%s focus_mode=%d）" % [
+			str(start.disabled), start.focus_mode])
 
-	# ── T5 截图（要窗口）：抓「首次启动」的样子——此刻还没有存档，「继续」是置灰的
+	# ── T1e 布局：水平居中 + 垂直居中 + 不压年份轴 ───────────────
+	var vp := root.get_visible_rect().size
+	var cx := vp.x * 0.5
+	var cy := vp.y * 0.5
+	var tl_c := title_label.get_global_rect().get_center()
+	var sl_c := subtitle_label.get_global_rect().get_center()
+	var menu_r := (inst.get_node("Stack/Menu") as Control).get_global_rect()
+	print("  VIEWPORT=%s title_cx=%.1f subtitle_cx=%.1f menu_cx=%.1f" % [
+		str(vp), tl_c.x, sl_c.x, menu_r.get_center().x])
+	_ok(absf(tl_c.x - cx) <= 2.0, "T1e 标题水平居中（cx=%.1f，屏幕中线=%.1f）" % [tl_c.x, cx])
+	_ok(absf(sl_c.x - cx) <= 2.0, "T1e 副标题水平居中（cx=%.1f）" % sl_c.x)
+	_ok(absf(menu_r.get_center().x - cx) <= 2.0, "T1e 按钮块水平居中（cx=%.1f）" % menu_r.get_center().x)
+	# Stack 的矩形是整屏（容器本身拉满），真正的内容范围要按首尾子节点量
+	var content_top := title_label.get_global_rect().position.y
+	var content_bottom := hint_label.get_global_rect().end.y
+	var content_cy := (content_top + content_bottom) * 0.5
+	_ok(absf(content_cy - cy) <= 3.0,
+		"T1e 整块垂直居中（内容 cy=%.1f，屏幕中线=%.1f）" % [content_cy, cy])
+	# 年份轴画在 y=648，刻度最高 50px ⇒ 内容底边得留出余量，否则字会压在轴线上
+	_ok(content_bottom < 648.0 - 60.0,
+		"T1e 内容不压年份轴（底边 %.1f < 588）" % content_bottom)
+
+	# ── T5 截图（要窗口）：抓「首次启动」的样子
 	if want_shots:
 		await _shoot(inst, title_label)
-
-	# ── T1b 造一个存档 → 继续 enabled ───────────────────────────
-	var f := FileAccess.open(EvidenceStore.SAVE_PATH, FileAccess.WRITE)
-	var wrote := f != null
-	if wrote:
-		f.store_string("{\"version\":2,\"entries\":[]}")
-		f.close()
-	print("  DUMMY_SAVE=%s（%s）" % [EvidenceStore.SAVE_PATH, "写成功" if wrote else "写失败"])
-	_ok(wrote, "T1b 造存档文件（user:// 可写）")
-	inst.call("refresh")
-	await process_frame
-	_ok(not cont.disabled, "T1b 有存档时「继续」enabled")
 
 	# ── T1d 键盘 ↑↓ 移动焦点 ───────────────────────────────────
 	start.grab_focus()
 	await process_frame
 	_ok(root.gui_get_focus_owner() == start, "T1d grab_focus 落在「开始新游戏」")
 	await _press(KEY_DOWN)
-	_ok(root.gui_get_focus_owner() == cont, "T1d ↓ 移到「继续」（实测 %s）" % _focus_name())
-	await _press(KEY_DOWN)
-	_ok(root.gui_get_focus_owner() == quitb, "T1d ↓ 再移到「退出」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == quitb, "T1d ↓ 移到「退出」（实测 %s）" % _focus_name())
 	await _press(KEY_UP)
-	_ok(root.gui_get_focus_owner() == cont, "T1d ↑ 回到「继续」（实测 %s）" % _focus_name())
-
-	# 禁用项要跳过：把「继续」置灰后从「开始」按 ↓，应直接落到「退出」
-	_wipe_saves()
-	inst.call("refresh")
-	await process_frame
-	start.grab_focus()
-	await process_frame
-	print("  SKIP_TEST continue.disabled=%s focus_mode=%d" % [str(cont.disabled), cont.focus_mode])
-	await _press(KEY_DOWN)
-	_ok(root.gui_get_focus_owner() == quitb,
-		"T1d 「继续」禁用时 ↓ 跳过它直接到「退出」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == start, "T1d ↑ 回到「开始新游戏」（实测 %s）" % _focus_name())
 
 	# ── T2 真走一遍新游戏路径 ─────────────────────────────────
 	EvidenceStore.clear()
@@ -216,6 +228,22 @@ func _focus_name() -> String:
 	return o.name if o != null else "null"
 
 
+## 收集整棵树里所有 Button 的文案（判断「一共几个入口」）。
+func _collect_buttons(n: Node, out: Array) -> void:
+	if n is Button:
+		out.append((n as Button).text)
+	for c in n.get_children():
+		_collect_buttons(c, out)
+
+
+## 收集文案等于 name 的 Button 的路径（判断某个入口是否已被删干净）。
+func _collect_named_buttons(n: Node, want: String, out: Array) -> void:
+	if n is Button and (n as Button).text == want:
+		out.append(str(n.get_path()))
+	for c in n.get_children():
+		_collect_named_buttons(c, want, out)
+
+
 ## 按一下某个键（按下 + 抬起；焦点导航只看按下）。
 func _press(code: int) -> void:
 	for down in [true, false]:
@@ -245,7 +273,10 @@ func _shoot(inst: Control, title_label: Label) -> void:
 
 	# 标题区墨量：豆腐块也会有点墨（方框），所以「有墨」只证明画了字；
 	# 真正判豆腐靠上面 T1c 的 has_char（字体里没有这个字才会走 .notdef）。
-	var r := Rect2i(140, 176, 1000, 114)
+	# 量的是标题 Label 自己的矩形 —— 布局改成居中后，写死的坐标会量偏。
+	var gr := title_label.get_global_rect()
+	var r := Rect2i(int(gr.position.x), int(gr.position.y),
+		int(gr.size.x), int(gr.size.y))
 	var ink := _ink(img, r)
 	var bg := _ink_all(img, r)
 	print("  T5 标题区 %s：亮像素 %d / 总亮像素 %d" % [str(r), ink, bg])
