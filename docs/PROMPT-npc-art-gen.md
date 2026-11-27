@@ -1,7 +1,7 @@
 # N1 · NPC 立绘生成执行文档（百炼控制台，6 张）
 
-> lead 出卡 2026-11-27 14:50（**v2，取代 v1 全部内容**）· 对应 `docs/剩余工作流程表.md` 的 N1
-> 执行人：用户（自己走百炼控制台）　产出：`assets/npc_raw/` 里 6 张原图
+> lead 出卡 2026-11-27 14:58（**v3**，取代 v1/v2）· 对应 `docs/剩余工作流程表.md` 的 N1
+> 执行人：用户（百炼控制台直出）　产出：`assets/npc_raw/` 里 6 张原图
 > 总时长：第一张 10 分钟（含调参），剩下 5 张 20 分钟。
 
 ---
@@ -42,58 +42,92 @@
 | **提示词智能改写 / prompt 扩写** | **必须关掉**。这是最容易踩的坑——开着的话它会把「pixel art」改写成「高清写实」，出来全是糊的半写实，风格直接崩 |
 | 负面提示词（有就填） | `blurry, photorealistic, anti-aliased, gradient, dithering, text, watermark, border, ground shadow, multiple people, cropped, background scenery, low contrast` |
 | seed（有就填） | 填一个固定值（比如 `42`）并记下来，6 张尽量用同一个 seed，风格更稳 |
+| 参考图（有就填） | 见 §2.5。**能填就填**，见不到入口就跳过，不要为了它换模型 |
 
 ---
 
-## 3. 六段提示词（§3.1 前缀 + §3.2 人设句，拼起来整段粘）
+## 2.5 三件必须说清楚的事（你问的三点）
 
-**前缀一字不改**，6 张都用同一段。只换后面的人设句。
+### ① 像素风格：写了，而且写得很硬
 
-### 3.1 统一前缀
+六段提示词里每次都有这串：`pixel art sprite, 16-bit era ... hard pixel edges, no anti-aliasing, no dithering gradients`。
 
-```
-pixel art, 16-bit era, chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing character, three-quarter side view facing left, simple flat colors, clear silhouette, no outline glow, no text, no border, no ground shadow, solid pure white background, centered, full figure head to toe, square composition,
-```
+**光写 `pixel art` 是不够的**——模型会理解成「给图片加像素滤镜」，出来是带马赛克的高清图，边缘还是软的。所以必须同时写 `no anti-aliasing`（别做抗锯齿）和 `no dithering`（别做网点渐变），这才是真像素风的两个技术特征。
 
-### 3.2 六个人设句
+### ② 星露谷画风：我**故意没写**，这不是漏
 
-**W1 · 农妇甲**（1926 / 1951 / 1976 三帧，同一人变老，共用这一张）
+三个理由：
 
-```
-an elderly chinese peasant woman in her fifties, dark blue cotton jacket with faded patches, grey cloth headscarf tied at the back, wide cloth trousers, cloth shoes, hands clasped in front of her waist, slightly hunched back, weathered calm face, thin lips
-```
+1. 模型看到「Stardew Valley」时，交出的常常是**农场景观插图**（带房子、田地、天空），不是一张干净的 32px 立绘。它是把游戏名当"场景题材"理解，不是当"画风参数"。
+2. 星露谷是**暖色高饱和**，我们这条片子的底色是**低饱和土色**（1926 年的苍凉感全靠它，见流程表 §0）。写进去会把整条年代的调性拉偏。
+3. 直接把商业游戏名写进提示词，出来的图有**复刻其角色造型**的风险，对参赛作品是隐患（GitHub Game Off 要求自制资产）。
 
-**W2 · 农妇乙**（1926 / 1951 / 1976 三帧）
+替代做法：用**类型词**代替游戏名——`16-bit era` + `limited color palette` + `hard pixel edges` 这三个已经把「像素农场模拟」的画风语言说完了，而且不带版权指向。
 
-```
-a middle-aged chinese peasant woman in her forties, indigo blue jacket, sleeves rolled up, hair in a low bun with a wooden hairpin, apron tied at the waist, cloth shoes, one hand resting on her hip, upright posture, sun-darkened face, plain expression
-```
+如果你还是想要更接近星露谷的观感，正确做法不是改提示词，是**改我们的调色板**（六人共用一套 16 色），那在后期我做，不用模型操心。
 
-**M1 · 男声甲**（1951 田边 / 2001 两帧）
+### ③ 要不要喂已有素材：**要，这是我上一版漏了的**
+
+我们仓库里有一张现成的、和主角同尺寸同色系的像素画：
 
 ```
-an elderly chinese farmer in his sixties, dark grey padded cotton jacket, cloth belt at waist, short cropped grey hair, deep wrinkles, holding a bamboo pipe in one hand, slightly bowed shoulders, worn cloth shoes, calm tired face
+美术资产/主角/Sprite-主角-Sheet.png
 ```
 
-**M2 · 男声乙**（1951 田边 / 2001 两帧）
+**把它当参考图上传**（控制台的「参考图 / 图生图 / 风格参考」入口，有哪个用哪个），比任何文字描述都强——它直接把调色板、像素粒度、描边粗细这三件事一次说清。
+
+两个注意：
+
+- **参考强度调低**（如果控制台有这个滑块）。强度高了模型会**照抄主角的造型和衣服**，六个人全长一个样，那就白做了。
+- **人设句照旧要写**。参考图定的是「怎么画」，人设句定的是「画谁」，缺一个都不行。
+
+如果控制台这个模型没有参考图入口：**跳过，别为此换模型**。文字版已经是能用的下限。
+
+---
+
+## 3. 六段提示词（每段整段粘，不用自己拼）
+
+一段就是一个完整提示词，复制、粘贴、出图。**六段之间只改「—」后面的人设部分，前面那串一个字都不要动。**
+
+### 3.1 W1 · 农妇甲（1926 / 1951 / 1976 三帧，同一人变老，共用这一张）
 
 ```
-a middle-aged chinese farmer in his forties, faded blue work jacket, cotton trousers rolled to ankle, straw hat pushed back on his head, bare forearms, straw sandals, standing straight with arms at sides, sunburnt square face, blunt expression
+pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese peasant woman in her fifties, dark blue cotton jacket with faded patches, grey cloth headscarf tied at the back, wide cloth trousers, cloth shoes, hands clasped in front of her waist, slightly hunched back, weathered calm face, thin lips
 ```
 
-**W3 · 2026 老太太**
+### 3.2 W2 · 农妇乙（1926 / 1951 / 1976 三帧）
 
 ```
-an elderly chinese woman in her seventies in 2026, plain modern dark grey cardigan over a cotton shirt, short permed grey hair, reading glasses on a cord around her neck, dark trousers, soft walking shoes, both hands on a simple wooden walking stick, upright but frail posture, gentle lined face
+pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a middle-aged chinese peasant woman in her forties, indigo blue jacket, sleeves rolled up, hair in a low bun with a wooden hairpin, apron tied at the waist, cloth shoes, one hand resting on her hip, upright posture, sun-darkened face, plain expression
 ```
 
-**M3 · 2026 年轻居民**
+### 3.3 M1 · 男声甲（1951 田边 / 2001 两帧）
 
 ```
-a young chinese man in his late twenties in 2026, dark navy casual jacket over a light t-shirt, straight-leg dark jeans, white sneakers, short modern haircut, thin black-framed glasses, phone in one hand at his side, relaxed stance, neutral calm face
+pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese farmer in his sixties, dark grey padded cotton jacket, cloth belt at waist, short cropped grey hair, deep wrinkles, holding a bamboo pipe in one hand, slightly bowed shoulders, worn cloth shoes, calm tired face
 ```
 
-> **v1 → v2 的一处改错**：旧卡把 M1/M2 写成「1926/1951/1976」，错了。按 `docs/配音台词卡-豆包.md:163,205,247`，M1/M2 说话的场景是 `a2_field`（1951 田边）、`a4_site`、`a4_field`（2001）。人设句不用改（六十岁农民在 1951 和 2001 都成立），只是帧归属要对。
+### 3.4 M2 · 男声乙（1951 田边 / 2001 两帧）
+
+```
+pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a middle-aged chinese farmer in his forties, faded blue work jacket, cotton trousers rolled to ankle, straw hat pushed back on his head, bare forearms, straw sandals, standing straight with arms at sides, sunburnt square face, blunt expression
+```
+
+### 3.5 W3 · 2026 老太太
+
+```
+pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — an elderly chinese woman in her seventies in 2026, plain modern dark grey cardigan over a cotton shirt, short permed grey hair, reading glasses on a cord around her neck, dark trousers, soft walking shoes, both hands on a simple wooden walking stick, upright but frail posture, gentle lined face
+```
+
+### 3.6 M3 · 2026 年轻居民
+
+```
+pixel art sprite, 16-bit era chinese rural village, muted earthy palette with muted blue and grey, limited color palette, hard pixel edges, no anti-aliasing, no dithering gradients, full body standing figure, three-quarter side view facing left, centered, full figure head to toe, solid pure white background, no text, no border, no ground shadow, single person only — a young man in his late twenties in 2026, dark navy casual jacket over a light t-shirt, straight-leg dark jeans, white sneakers, short modern haircut, thin black-framed glasses, phone in one hand at his side, relaxed stance, neutral calm face
+```
+
+> **v1 → v3 改过的一处事实错误**：旧卡把 M1/M2 写成「1926/1951/1976」，错了。按 `docs/配音台词卡-豆包.md:163,205,247`，M1/M2 说话的场景是 `a2_field`（1951 田边）、`a4_site`、`a4_field`（2001）。人设句本身不用改（六十岁农民在 1951 和 2001 都成立），只是帧归属要对。
+>
+> **v3 的两处补漏**：①原来把提示词拆成「前缀 + 人设句」两截让你自己拼，是我图排版整齐，实际用起来就是要你自己拼——现在六段各自完整可直接粘。②补了 §2.5 的参考图用法（原先整段漏了）。
 
 ---
 
@@ -116,7 +150,7 @@ a young chinese man in his late twenties in 2026, dark navy casual jacket over a
 
 ## 5. 第二步：剩下五张
 
-第一张确认可用后，按 **W2 → M1 → M2 → W3 → M3** 的顺序出。每张只改 §3.2 的人设句，前缀、尺寸、seed、负面词全部不动。
+第一张确认可用后，按 **W2 → M1 → M2 → W3 → M3** 的顺序出。每张只换 §3 里对应的那一整段，尺寸、seed、负面词、参考图全部不动。
 
 每个都过一遍 §4 的 6 条自检。
 
@@ -145,34 +179,53 @@ shift/assets/npc_raw/
 | 症状 | 原因 | 改法 |
 |---|---|---|
 | 半写实/糊/有渐变 | **提示词智能改写开着** | 关掉重跑。这是 90% 的「风格崩了」 |
-| 像素点是抖的、边缘有杂色 | 模型在画「pixel-art 观感」而不是硬边 | 前缀里 `no dithering gradients` 已在，再补负面词 `dithering`；仍不行就换 `qwen-image-3.0` |
+| 像素点是抖的、边缘有杂色 | 模型在画「pixel-art 观感」而不是硬边 | 负面词加 `dithering`；仍不行就换 `qwen-image-3.0` |
 | 背景不是纯白 | 模型自己加了地面/墙面 | 负面词加 `background scenery`；前缀 `solid pure white background` 保持不动 |
 | 白底但有灰色投影 | 默认打光 | 负面词 `ground shadow`，必要时加 `no shadow` |
 | 人太小、四周大片白 | 构图问题 | 前缀补 `the figure fills most of the frame vertically` |
 | 出现两个人 | 模型脑补 | 负面词 `multiple people, crowd`，重跑 |
 | 脚被裁 | 构图太满 | 前缀补 `full figure with margin above head and below feet` |
-| 六张像六个画师 | 前缀被改了 / 换了模型 / seed 变了 | 前缀逐字比对、模型固定在同一个、seed 固定 |
-| 出图带平台水印 | 平台默认 | 控制台找「去水印/专业版」选项；百炼直出的图一般无水印，若有就是选错了入口 |
+| **六张像六个人画的** | 前缀被改了 / 换了模型 / seed 变了 / **参考图没固定** | 前缀逐字比对、模型固定在同一个、seed 固定、参考图 6 张都用同一张 |
+| **六张像同一个人换衣服** | 参考图强度太高 | 调低参考强度；人设句里的辨识特征（头巾/草帽/拐杖/眼镜）加重 |
+| 出图带平台水印 | 平台默认 | 控制台找「去水印/专业版」选项。百炼直出一般无水印，有就是入口选错了 |
 
 ---
 
 ## 8. 我验收什么（你不用管，但知道标准不吃亏）
 
-- [ ] 6 张齐，同一个模型出的
+- [ ] 6 张齐，同一个模型、同一个 seed 出的
 - [ ] 白底干净，抠完没有白边毛刺
-- [ ] **缩到 32×32 后六个人互相认得出**（这条翻车就说明这条路走不通，得改本地画）
+- [ ] **缩到 32×32 后六个人互相认得出**（这条翻车就说明这条路走不通，得换 §10 的路子）
 - [ ] 六人身高比例接近（不能四个人一米七、两个人一米五）
 - [ ] 没有文字/边框/第二个人/水印
-
-**如果 32×32 之后糊成一团**：不是你的操作问题，是这条路的上限。到那一步就换方案——用 `scripts/asset_draw.gd` 的现有画法手写 32×32，或者拿主角 sheet 的配色改。我会直接说换，不会让你反复重跑。
 
 ---
 
 ## 9. 不要做的事
 
-- 不要改提示词前缀（6 张必须共用；改了就不成套，风格立刻散）
+- 不要改六段提示词的开头那串（6 张必须共用；改了就不成套，风格立刻散）
 - 不要一次出 6 张（第一张不对就是六张废）
 - 不要开提示词改写（见 §7 第一行）
 - 不要自己缩图、不要自己抠背景（我这边有脚本，你做反而会引入白边和糊边）
 - 不要动 `assets/npc/`（那是最终成品目录，由我写）
-- 出图**不要**放 `assets/audio_raw/`（那是音频）
+- 不要把图丢进 `assets/audio_raw/`（那是音频目录）
+
+---
+
+## 10. 另一条路（我建议**并行做**，不是让你选）
+
+上面这六张出完是 6 次调用 + 我 6 次后处理。还有一条零成本的路，我这边 30 分钟能出结果：
+
+**拿 `美术资产/主角/Sprite-主角-Sheet.png` 改**——主角本身就是 32×32 的像素小人，是这条片子的"正统画风"。换调色板 + 改轮廓（头巾/草帽/拐杖/眼镜/体态），做六个人。
+
+两条路的真实差别：
+
+| | AI 出图（§3） | 主角 sheet 改（§10） |
+|---|---|---|
+| 风格和主角一致 | 靠提示词逼近，**做不到 100%** | **100%**（同一套像素语言） |
+| 六人辨识度 | 模型自由发挥，可能脸都差不多 | 靠我手工拉开轮廓，可控 |
+| 成本 | 6 次调用 + 6 次抠图/降采样 | 0 元，30 分钟 |
+| 上限 | 大图好看，缩到 32×32 是**降维损失** | 一开始就在 32×32，无损失 |
+| 风险 | 水印/风格崩/六张不齐 | 可能"太像主角"、变化不够大胆 |
+
+所以我的建议：**你先跑 W1（一张就够），我同时做 §10 的版本**。两边都出 32×32 贴进游戏截图对比，谁的辨识度好就用谁，输的那条直接丢，不纠缠。W1 那一次调用的钱不会白花——它同时验证了「AI 这条路在 32×32 上到底行不行」。
