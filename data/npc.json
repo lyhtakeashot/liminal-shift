@@ -11,7 +11,7 @@
     {"frame": "a3_1976", "id": "w2", "pos": [4032, 576], "facing": "right"},
     {"frame": "a4_2001", "id": "m1", "pos": [2816, 1120], "facing": "left"},
     {"frame": "a4_2001", "id": "m2", "pos": [2816, 1248], "facing": "right"},
-    {"frame": "a5_2026", "id": "w3", "pos": [2048, 1600], "facing": "left"},
-    {"frame": "a5_2026", "id": "m3", "pos": [2048, 1728], "facing": "right"}
+    {"frame": "a5_2026", "id": "m3", "pos": [1920, 1664], "facing": "right"},
+    {"frame": "a5_2026", "id": "w3", "pos": [2176, 1664], "facing": "left"}
   ]
 }

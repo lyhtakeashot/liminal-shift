@@ -14,7 +14,8 @@ const MANIFEST_PATH := "res://_ref/art/_assets_a1a3/_a1a3_assets.json"
 ## 一格 = 32px，与 house_shape.gd 的 TILE 一致（不要写第二份常量）
 const TILE := 32.0
 
-## 帧 id → 场景贴图（河/路/田/井/槐）。A4/A5 没有场景图 → 全走色块降级。
+## 帧 id → 场景贴图（河/路/田/井/槐）。
+## A4/A5 目前只接了「槐」（河/路/田/井 仍走色块降级）。
 const SCENE_FILES := {
 	"a1_1926": {
 		"road": "assets/village/scene/road_curved_tiles.png",
@@ -35,6 +36,12 @@ const SCENE_FILES := {
 		"field": "assets/village/scene/field_a3.png",
 		"river": "assets/village/scene/river_a3.png",
 		"well": "assets/village/scene/well_old_a3.png",
+		"tree": "assets/village/scene/tree_a3.png",
+	},
+	"a4_2001": {
+		"tree": "assets/village/scene/tree_a3.png",
+	},
+	"a5_2026": {
 		"tree": "assets/village/scene/tree_a3.png",
 	},
 }

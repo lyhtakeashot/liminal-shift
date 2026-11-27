@@ -11,6 +11,11 @@ v2（2026-11-27，按 lead 验收意见重做锚点）：
      —— polygon 用 even-odd 点在多边形内判定（A4/A5 的环道是「路」多边形，可能是annulus）。
   3. 与任意 hotspot（与 FrameData.hotspots 同口径：frames.json 手写 + 房屋 clue 家具）距离 < 64 → 丢；
   4. 与已选点距离 < 96 → 丢；
+  5. **站在老槐的树冠盒里 → 丢**（R1b 2026-11-27）：槐是 solid:false 的 circle，
+     贴图按「底边对齐圆的底边、宽=直径」画（world_view._prop_box），深度按 sort_y =
+     center.y + radius 排 ⇒ 落点 y 小于这条线的 NPC 会被树整个盖住（a5 的 w3/m3 正是如此）。
+     所以把「label 含『槐』的 circle 的盒（center ± radius）外扩一圈人身半径」列为排除项 ——
+     与 solid 无关（树不挡路，只挡视线），这是**站位可行性**约束，不是碰撞约束。
 
 v2 的候选生成（字典序确定）：
   A. 锚点规则：以锚点格为中心，按 SCAN_RADII 由小到大、同一环按 (|dx|+|dy|, dy, dx) 排序扫格；
@@ -62,12 +67,16 @@ LEGAL_IDS = {"w1", "w2", "m1", "m2", "w3", "m3"}
 
 # 台词场景锚点（docs/配音台词卡-豆包.md 的场景地点 → frames.json 里对应的地标）
 # 键 = 帧 id，值 = [(人物组, 锚点描述)]，人物组按 FRAME_NPCS 的顺序切分。
+# 组的先后 = 谁先拿环扫描里最先命中的格子（同环内 dx 升序 → 先西后东），facing 由
+# facings_of 按 x 比较算出来，所以调换组序 = 调换两人各站哪一侧、朝向不变。
 ANCHOR_PLAN = {
     "a1_1926": [(("w1", "w2"), ("hotspot", "坝"))],
     "a2_1951": [(("w1", "w2"), ("hotspot", "井")), (("m1", "m2"), ("hotspot", "田"))],
     "a3_1976": [(("w1", "w2"), ("hotspot", "田"))],
     "a4_2001": [(("m1", "m2"), ("hotspot", "超市"))],
-    "a5_2026": [(("w3", "m3"), ("road_cross",))],
+    # a5 环岛岛心被 192px 老槐贴图占满，两人只能站树冠东西两侧：m3 西、w3 东
+    # → 中点仍是岛心 (2048,1664)，旁听 zone 不用挪；m3 朝右、w3 朝左（面对面）。
+    "a5_2026": [(("m3", "w3"), ("road_cross",))],
 }
 
 
@@ -224,6 +233,47 @@ def frame_roads(frame):
     return rects, polys
 
 
+def frame_tree_boxes(frame):
+    """label 含「槐」的 circle 的树冠盒（世界坐标 bbox），与 world_view._prop_box 同口径：
+    底边对齐圆的底边、宽 = 直径 ⇒ 盒 = (cx-r, cy-r, 2r, 2r)。"""
+    out = []
+    for s in frame.get("shapes", []):
+        if s.get("type", "") != "circle":
+            continue
+        if "槐" not in str(s.get("label", "")):
+            continue
+        c = s.get("center", [0, 0])
+        rad = float(s.get("radius", 0))
+        if rad <= 0.0:
+            continue
+        out.append((float(c[0]) - rad, float(c[1]) - rad, rad * 2.0, rad * 2.0))
+    return out
+
+
+def tree_blocks(x, y, box):
+    """这个落点会被老槐挡吗？返回 ""（不挡）/ "tree"（绝不能站）/ "tree_side"（能站，但优先级低）。
+
+    world_view._draw_prop 画树时贴图严格填满树冠盒（x ∈ [cx-r, cx+r]，y ∈ [cy-r, cy+r]），
+    深度按 sort_y = cy + r（树干线）排。于是：
+      · 盒内           → 整个人埋在树冠里（a5 的 w3/m3 原状）；
+      · 盒北（同 x 段）→ 站在树后面，被树冠盖住，同样看不见人；
+      · 盒南           → 树干线以南 ⇒ sort_y 大于树 ⇒ 画在树前面（要的）；
+      · 盒东西两侧     → 与贴图不相交 ⇒ 看得见（只是前后关系排在树后，正确）。
+    任务书 §3.3 的优先序就是「先树干南侧，其次东西两侧」，所以东西两侧标成低优先（由
+    solve_group 的两轮扫描实现），盒内/盒北一律硬拒。
+
+    判定只在树的影响范围（树冠盒外扩一格）内生效 —— 否则同一 x 段的整条南北走廊、
+    乃至别的帧的地标都会被误伤（a2 的老井和 a2 的老槐同一个 x=2048，实测会被错杀）。
+    """
+    x0, y0, w, h = box
+    pad = CHAR_RADIUS
+    if not (x0 - TILE <= x <= x0 + w + TILE and y0 - TILE <= y <= y0 + h + TILE):
+        return ""
+    if x < x0 - pad or x > x0 + w + pad:
+        return "tree_side"
+    return "" if y >= y0 + h + pad else "tree"
+
+
 def frame_hotspots(frame, houses, year):
     """与 FrameData.hotspots 同口径：frames.json 手写 + 房屋 clue 家具（reach 68）。"""
     out = []
@@ -329,7 +379,10 @@ def ring_offsets(r):
 
 # ---------- 求解 ----------
 
-def reject_reason(x, y, solids, road_rects, road_polys, hots, keep):
+
+
+
+def reject_reason(x, y, solids, road_rects, road_polys, hots, keep, trees):
     for r in solids:
         if circle_hits_rect(x, y, r):
             return "solid"
@@ -339,6 +392,10 @@ def reject_reason(x, y, solids, road_rects, road_polys, hots, keep):
     for poly in road_polys:
         if point_in_polygon(x, y, poly):
             return "road"
+    for r in trees:
+        why = tree_blocks(x, y, r)
+        if why:
+            return why
     for hx, hy in hots:
         if (x - hx) ** 2 + (y - hy) ** 2 < HOTSPOT_CLEAR ** 2:
             return "hotspot"
@@ -370,6 +427,7 @@ def solve_group(frame, houses, spec, need, keep):
     """先锚点扫环，不足再退回房前规则；keep 是整帧共享的已选点（跨组也保持 ≥96）。"""
     solids = frame_solids(frame, houses)
     road_rects, road_polys = frame_roads(frame)
+    trees = frame_tree_boxes(frame)
     hots = frame_hotspots(frame, houses, int(frame.get("year", 0)))
 
     detail = []
@@ -380,14 +438,17 @@ def solve_group(frame, houses, spec, need, keep):
         acx = round(anchor_px[0] / TILE) * TILE
         acy = round(anchor_px[1] / TILE) * TILE
         for r in SCAN_RADII:
+            ring = []
             for dx, dy in ring_offsets(r):
+                x, y = acx + dx * TILE, acy + dy * TILE
+                ring.append((x, y))
+            for x, y in ring:
                 if len(picked) >= need:
                     break
-                x, y = acx + dx * TILE, acy + dy * TILE
-                reason = reject_reason(x, y, solids, road_rects, road_polys, hots, keep + picked)
+                reason = reject_reason(x, y, solids, road_rects, road_polys, hots, keep + picked, trees)
                 detail.append(({"house": "anchor:%s" % anchor_src, "k": 0, "x": x, "y": y,
                                 "how": "anchor", "r": r}, reason))
-                if not reason:
+                if reason in ("", "tree_side"):
                     picked.append({"house": "anchor:%s" % anchor_src, "k": 0, "x": x, "y": y,
                                    "how": "anchor", "r": r})
             if len(picked) >= need:
@@ -399,9 +460,9 @@ def solve_group(frame, houses, spec, need, keep):
         for c in house_front_candidates(frame, houses):
             if len(picked) >= need:
                 break
-            reason = reject_reason(c["x"], c["y"], solids, road_rects, road_polys, hots, keep + picked)
+            reason = reject_reason(c["x"], c["y"], solids, road_rects, road_polys, hots, keep + picked, trees)
             detail.append((c, reason))
-            if not reason:
+            if reason in ("", "tree_side"):
                 picked.append({"house": c["house"], "k": c["k"], "x": c["x"], "y": c["y"],
                                "how": "house"})
                 fallback += 1
