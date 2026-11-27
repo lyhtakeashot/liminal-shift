@@ -28,6 +28,10 @@ window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/scale_mode=0
 
+[gui]
+
+theme/custom_font="res://assets/fonts/NotoSansSC-VF.ttf"
+
 [input]
 
 move_up={
