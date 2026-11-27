@@ -28,6 +28,12 @@ CLOTH = [(61, 61, 60), (74, 74, 74), (100, 100, 99), (125, 125, 124),
 SHIRT = [(213, 200, 170), (236, 236, 227), (242, 227, 201)]
 SKIN = [(238, 193, 156), (225, 162, 143), (158, 112, 99), (170, 102, 93)]
 SKIN_HI = [(213, 200, 170), (236, 236, 227), (242, 227, 201)]   # 脸部高光（原画 W 区）
+# 原画头发其实有**两个色系**：暖褐（HAIR 那七档）和中性灰（下面这组）。
+# HAIR 只列了褐色，于是灰发像素一直原样漏过去——这就是 w2 脑袋上那块灰的来源
+# （用户 2026-11-27：头发凸起一块）。只在头部行（y<14）把灰发并进发色阶，
+# 不然会把 m2 的灰长衫、w1 的白围裙一起染掉。
+HAIR_NEUTRAL = [(61, 61, 60), (74, 74, 74), (100, 100, 99), (125, 125, 124),
+                (149, 149, 148), (197, 197, 194)]
 SKIN_HI_RAMP = [(213, 200, 170), (236, 236, 227), (242, 227, 201)]
 GOLD = [(176, 134, 24), (205, 160, 76), (236, 220, 128)]
 EYE_D = (94, 26, 52)
@@ -109,14 +115,15 @@ def hwarp(im, prof, hunch=0.0):
     return out
 
 
-def remap(im, cols, rp, ymin=0):
-    """把 cols 里的颜色按亮度映射到 rp（保留明暗阶数与形状）。"""
+def remap(im, cols, rp, ymin=0, ymax=None):
+    """把 cols 里的颜色按亮度映射到 rp（保留明暗阶数与形状）。ymax 给时只处理 ymin..ymax-1。"""
     p = im.load()
     if not rp:
         return
     ls = sorted(lum(c) for c in cols)
     lo, hi = ls[0], ls[-1]
-    for y in range(ymin, S):
+    ystop = S if ymax is None else min(ymax, S)
+    for y in range(ymin, ystop):
         for x in range(S):
             r, g, b, a = p[x, y]
             if a == 0 or (r, g, b) not in cols:
@@ -183,12 +190,21 @@ def strawhat(im, hair_ramp):
 
 
 def bun(im, rp):
+    """盘髻：贴在**后脑勺**（原画面朝右，后脑在 x21 之后）的一个小圆髻。
+
+    2026-11-27 之前这里是「x18..22 / y0..2 涂一块 5×3 的色块」——那块是凭空长在头顶上的，
+    用户一眼就看出「头发凸起了一块」。改成脑后圆髻后，头顶轮廓回到原画的弧线。
+    """
     remap(im, set(HAIR), rp)
-    for y in range(0, 3):
-        for x in range(18, 23):
-            put(im, x, y, rp[1])
-    put(im, 18, 0, rp[2])
-    put(im, 19, 0, rp[2])
+    cx, cy, r = 23.0, 8.0, 2.6
+    for y in range(4, 13):
+        for x in range(19, 28):
+            d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+            if d > r:
+                continue
+            # 左上受光、右下背光，两档就够（32px 下再多是噪点）
+            c = rp[2] if (x - cx) + (y - cy) < -0.8 else (rp[1] if (x - cx) + (y - cy) < 1.2 else rp[0])
+            put(im, x, y, c)
 
 
 def beard(im, rp):
@@ -387,7 +403,7 @@ LOOKS = {
         eye=((52, 38, 32), (168, 138, 118)),
         note="1926 农妇：靛蓝棉袄 + 灰头巾"),
     ("w2", "a1_1926"): dict(
-        cloth=IND26, hair=ramp(*HAIR_BLACK), prop="bun+apron", apron=APRON26,
+        cloth=IND26, hair=ramp(*HAIR_BLACK), prop="bun+apron", smooth_left={0: 6, 1: 5, 2: 4, 3: 3, 4: 3, 5: 2, 6: 2, 7: 2}, apron=APRON26,
         eye=((34, 26, 30), (120, 96, 110)),
         note="1926 年轻媳妇：靛蓝 + 白围裙 + 黑盘髻"),
     ("w1", "a2_1951"): dict(
@@ -395,7 +411,7 @@ LOOKS = {
         eye=((52, 38, 32), (168, 138, 118)),
         note="1951 农妇：靛蓝偏深 + 头巾灰白 + 黑裤"),
     ("w2", "a2_1951"): dict(
-        cloth=GREYBLUE, hair=ramp(*HAIR_BLACK), prop="bun+apron", apron=APRON26,
+        cloth=GREYBLUE, hair=ramp(*HAIR_BLACK), prop="bun+apron", smooth_left={0: 6, 1: 5, 2: 4, 3: 3, 4: 3, 5: 2, 6: 2, 7: 2}, apron=APRON26,
         eye=((34, 26, 30), (120, 96, 110)),
         note="1951 年轻媳妇：灰蓝列宁装 + 白围裙"),
     ("m1", "a2_1951"): dict(
@@ -416,7 +432,7 @@ LOOKS = {
         eye=((52, 38, 32), (168, 138, 118)),
         note="1976 农妇：劳动布蓝 + 补丁 + 头巾"),
     ("w2", "a3_1976"): dict(
-        cloth=WORKBLUE, hair=ramp(*HAIR_BLACK), prop="bun+apron", apron=APRON76,
+        cloth=WORKBLUE, hair=ramp(*HAIR_BLACK), prop="bun+apron", smooth_left={0: 6, 1: 5, 2: 4, 3: 3, 4: 3, 5: 2, 6: 2, 7: 2}, apron=APRON76,
         eye=((34, 26, 30), (120, 96, 110)),
         note="1976 年轻媳妇：劳动布蓝 + 的确良白围裙"),
     ("m1", "a4_2001"): dict(
@@ -491,7 +507,10 @@ def readback(im):
             r, g, b, a = p[nx, ny]
             if a == 0 or (nx, ny) in skin:
                 continue
-            if lum((r, g, b)) > 110:
+            # 阈值从 110 提到 150：暗发人物（w2 深褐）不需要这圈压暗，
+            # 压了会在脸周留一条中性灰带（用户 2026-11-27 说的"头发凸起一块"就是这个）。
+            # 白发老人（m2/w3）亮度 178 仍会被压，抠脸效果不变。
+            if lum((r, g, b)) > 150:
                 p[nx, ny] = (int(r * 0.58), int(g * 0.58), int(b * 0.58), a)
     edge = []
     for y in range(S):
@@ -644,6 +663,35 @@ def dehorn(im, band=30):
     return n
 
 
+# ------------------------------------------------- 削平头顶凸出的一块（2026-11-27）
+# 用户反馈 w2「头发凸起了一块」。实测成品左边缘：y0..5 从 x0 起、y6..7 缩到 x4、y8 又回到 x2
+# ⇒ 头顶左上一个多出来的方块（来自原画后脑那撮高光的外沿，镜像后跑到正面）。
+# 做法：按行给定左边界，左边清成透明、缺口处从右侧搬色补上、新边缘压暗一档当描边。
+# 只对 profile 里点到的行动刀，其余行（含 y8 以后本来就有描边的）不碰，免得描边叠两遍变黑。
+def smooth_left(im, profile):
+    p = im.load()
+    W, H = im.size
+    for y in sorted(profile.keys()):
+        if not (0 <= y < H):
+            continue
+        want = int(profile[y])
+        for x in range(0, min(want, W)):
+            if p[x, y][3] > 0:
+                p[x, y] = (0, 0, 0, 0)
+        first = None
+        for x in range(want, W):
+            if p[x, y][3] > 0:
+                first = x
+                break
+        if first is None:
+            continue
+        col = p[first, y]
+        for x in range(want, first):
+            p[x, y] = col
+        r, g, b, a = p[want, y]
+        p[want, y] = (int(r * 0.62), int(g * 0.62), int(b * 0.62), a)
+
+
 def build(cid, fid):
     s = SHAPE[cid]
     d = LOOKS[(cid, fid)]
@@ -682,6 +730,8 @@ def build(cid, fid):
         bun(im, ramp(*d["hair"]))
     else:
         remap(im, set(HAIR), ramp(*d["hair"]))
+    # 灰发并入发色阶：只动头部行，否则 m2 灰长衫 / w1 白围裙会被一起染色
+    remap(im, set(HAIR_NEUTRAL), ramp(*d["hair"]), ymax=14)
     if d.get("short_hair"):
         short_hair(im, hair_mask, cloth, cut_y=d.get("cut_y", 13))
     if d.get("skin"):
@@ -715,6 +765,51 @@ def build(cid, fid):
     low_collar(out, n4, cloth, d)
     redress(out, n4, cloth)
     dehorn(out)
+    if d.get("smooth_left"):
+        smooth_left(out, d["smooth_left"])
+    if d.get("cut_top"):
+        cut_top(out, d["cut_top"])
+    return out
+
+
+def cut_top(im, n, corner=2):
+    """把头顶 n 行切掉、新顶边两端削圆、重新描边（底部锚定不变）。
+
+    用户 2026-11-27：w2 头顶那块"凸起"看着奇怪。原画发型是给**三头身 chibi** 画的，
+    发量占了整个头壳 15 行（脸只有 10 行），派生到我们更瘦的体形上就成了一坨帽子。
+    切掉 n 行后头发与脸的比例回到 1:1 左右。
+    """
+    w, h = im.size
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.alpha_composite(im, (0, -n))
+    p = out.load()
+    top = None
+    for y in range(h):
+        if any(p[x, y][3] > 0 for x in range(w)):
+            top = y
+            break
+    if top is None:
+        return out
+    for i in range(corner):
+        y = top + i
+        xs = [x for x in range(w) if p[x, y][3] > 0]
+        if not xs:
+            continue
+        lim = i + 1
+        for x in range(xs[0], min(xs[0] + lim, w)):
+            p[x, y] = (0, 0, 0, 0)
+        for x in range(max(xs[-1] - lim + 1, 0), xs[-1] + 1):
+            p[x, y] = (0, 0, 0, 0)
+    snap = out.copy()
+    q = snap.load()
+    for y in range(h):
+        for x in range(w):
+            if q[x, y][3] == 0:
+                continue
+            if any(not (0 <= x + dx < w and 0 <= y + dy < h) or q[x + dx, y + dy][3] == 0
+                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                r, g, b, a = q[x, y]
+                p[x, y] = (int(r * 0.62), int(g * 0.62), int(b * 0.62), a)
     return out
 
 
