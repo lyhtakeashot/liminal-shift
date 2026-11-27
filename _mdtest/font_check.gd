@@ -17,6 +17,7 @@ extends SceneTree
 ## 是沙箱噪声，不是失败。
 
 const FONT_PATH := "res://assets/fonts/NotoSansSC-VF.ttf"
+const VAR_PATH := "res://assets/fonts/NotoSansSC-400.tres"
 const OFL_PATH := "res://assets/fonts/OFL.txt"
 const SHOT_DIR := "res://_mdtest/font_shots"
 
@@ -65,10 +66,28 @@ func _run() -> void:
 	_ok(ofl_text.find("Reserved Font Name") >= 0, "F1 OFL.txt 记了 Reserved Font Name")
 
 	# ── F2 工程设置 ────────────────────────────────────────────
+	# 全局字体是 FontVariation(wght=400) 包着那个 ttf：
+	#   ① VF 的默认实例是 Thin(100)，直接挂 ttf 全 UI 发虚（lead 已定改 400）；
+	#   ② allow_system_fallback 在 FontFile 上（FontVariation 没这个属性），
+	#      所以走 .import 的导入参数关掉，见 assets/fonts/NotoSansSC-VF.ttf.import。
 	var setting_path := str(ProjectSettings.get_setting("gui/theme/custom_font", ""))
 	print("  gui/theme/custom_font=\"%s\"" % setting_path)
-	_ok(setting_path == FONT_PATH, "F2 gui/theme/custom_font 指向 %s" % FONT_PATH)
-	_ok(ResourceLoader.exists(FONT_PATH), "F2 ResourceLoader.exists(%s)" % FONT_PATH)
+	_ok(setting_path == VAR_PATH, "F2 gui/theme/custom_font 指向 %s" % VAR_PATH)
+	_ok(ResourceLoader.exists(VAR_PATH), "F2 ResourceLoader.exists(%s)" % VAR_PATH)
+
+	var varf := load(VAR_PATH) as FontVariation
+	_ok(varf != null, "F2 %s 是 FontVariation" % VAR_PATH)
+	var base_font: Font = null
+	if varf != null:
+		base_font = varf.base_font
+		_ok(base_font != null and base_font.resource_path == FONT_PATH,
+			"F2 FontVariation.base_font 指向 %s" % FONT_PATH)
+		_ok(int(varf.variation_opentype.get(WGHT_TAG, -1)) == 400,
+			"F2 字重 wght=400（实测 %s）" % str(varf.variation_opentype.get(WGHT_TAG, null)))
+	var base_file := base_font as FontFile
+	_ok(base_file != null and not base_file.allow_system_fallback,
+		"F2 底层 FontFile 已关系统兜底（allow_system_fallback=%s）" % (
+			str(base_file.allow_system_fallback) if base_file != null else "null"))
 
 	# ── F3 字体真的含中文字形 ──────────────────────────────────
 	var font := load(FONT_PATH) as FontFile
@@ -125,8 +144,15 @@ func _run() -> void:
 		font.get_font_name(), font.get_font_style_name(), font.get_font_weight()])
 	print("  VARIATIONS=%s" % str(font.get_supported_variation_list()))
 	var fb := ThemeDB.fallback_font
-	print("  THEMEDB_FALLBACK name=%s path=%s same_file=%s" % [
-		fb.get_font_name(), fb.resource_path, str(fb.resource_path == FONT_PATH)])
+	var fb_var := fb as FontVariation
+	var fb_base := (fb_var.base_font if fb_var != null else fb) as FontFile
+	print("  THEMEDB_FALLBACK name=%s path=%s is_variation=%s wght=%s allow_system_fallback=%s" % [
+		fb.get_font_name(), fb.resource_path, str(fb_var != null),
+		str(fb_var.variation_opentype.get(WGHT_TAG, null)) if fb_var != null else "-",
+		str(fb_base.allow_system_fallback) if fb_base != null else "null"])
+	_ok(fb.resource_path == VAR_PATH, "F2 ThemeDB.fallback_font 就是 %s（HUD 的 font 变量吃它）" % VAR_PATH)
+	_ok(fb_base != null and not fb_base.allow_system_fallback,
+		"F2 引擎实际使用的字体已关系统兜底")
 
 	if want_shots:
 		await _shoot(font)

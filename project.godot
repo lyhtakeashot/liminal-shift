@@ -30,7 +30,7 @@ window/stretch/scale_mode=0
 
 [gui]
 
-theme/custom_font="res://assets/fonts/NotoSansSC-VF.ttf"
+theme/custom_font="res://assets/fonts/NotoSansSC-400.tres"
 
 [input]
 
