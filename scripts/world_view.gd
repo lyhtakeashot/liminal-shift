@@ -240,14 +240,22 @@ func _draw_back(offset: Vector2, tint: Color, alpha_mul: float, grade: bool) -> 
 				else:
 					draw_rect(Rect2(rrect.position + offset, rrect.size), c, true)
 			elif label == "坝":
-				# 石坝：一张图对应一个 rect
+				# 石坝：32×64 挡水墙瓦按世界坐标**平铺**（坝 rect 256×128 = 8×2 块整瓦，
+				# 不切边、不缩放 ⇒ 1 贴图像素仍是 1 屏幕像素）。
+				# 原来贴的 dam.png 是「水 + 一排石头 + 水」的一体图，只能整张拉伸，
+				# 坝一长石头就跟着变形；改成纯石砌瓦后水面交给底下的河 polygon。
 				var r: Array = sd.get("rect", [0, 0, 0, 0])
 				var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
-				var dtex := AssetDraw.scene_tex(frame.id, "dam")
+				var dtex := AssetDraw.dam_tex()
 				if dtex != null:
-					draw_texture_rect(dtex, Rect2(rect.position + offset, rect.size), false, sc)
+					draw_texture_rect(dtex, Rect2(rect.position + offset, rect.size), true, sc)
 				else:
-					draw_rect(Rect2(rect.position + offset, rect.size), c, true)
+					# 缺新瓦时退回旧的整张 dam.png（asset_draw_check 断言它必须存在）
+					var ot := AssetDraw.scene_tex(frame.id, "dam")
+					if ot != null:
+						draw_texture_rect(ot, Rect2(rect.position + offset, rect.size), false, sc)
+					else:
+						draw_rect(Rect2(rect.position + offset, rect.size), c, true)
 			elif label != "":
 				# 其余带 label 的 rect 是「立着的小件」→ 前景层（_draw_prop），地面层不画
 				pass
@@ -582,7 +590,7 @@ func _draw_entry(e: Dictionary, offset: Vector2, tint: Color,
 		"furniture":
 			_draw_furniture(e["f"], offset, tint, alpha_mul, grade)
 		"prop":
-			_draw_prop(e["sd"], offset, tint, alpha_mul, grade)
+			_draw_prop(e["sd"], offset, tint, alpha_mul, grade, int(e.get("si", 0)))
 		"player":
 			var p := player_ref
 			if p != null and p.has_method("draw_self"):
@@ -608,8 +616,8 @@ func _draw_entry(e: Dictionary, offset: Vector2, tint: Color,
 ##   的「sort_y 单调」断言就会红，墙/家具与玩家的相对关系也会漂。
 func _collect_front() -> Array:
 	var ents: Array = []
-	for s in frame.shapes:
-		var sd: Dictionary = s
+	for si in frame.shapes.size():
+		var sd: Dictionary = frame.shapes[si]
 		match String(sd.get("type", "")):
 			"house":
 				var sid := String(sd.get("id", ""))
@@ -676,6 +684,8 @@ func _collect_front() -> Array:
 					var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 					ents.append({
 						"kind": "prop", "sd": sd,
+						# si：路标按 shape 下标轮换变体（坐标哈希会全撞同一个值）
+						"si": si,
 						"sort_y": rect.end.y, "seq": ents.size(),
 					})
 
@@ -939,7 +949,7 @@ func _draw_furniture(f: Dictionary, offset: Vector2, tint: Color,
 ## 底边对齐圆的底边（和现有色块占位同一位置，占位大小不变）。
 ## 缺图 → 回原来的色块画法。
 func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
-		alpha_mul: float, grade: bool) -> void:
+		alpha_mul: float, grade: bool, si: int = 0) -> void:
 	var stype := String(sd.get("type", ""))
 	var label := String(sd.get("label", ""))
 	var c: Color = Color(String(sd.get("color", "#888888")))
@@ -980,6 +990,21 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 	else:
 		var r: Array = sd.get("rect", [0, 0, 0, 0])
 		var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+		# 路标：4 张 32×64 木牌按 shape 下标轮换。
+		# **1:1 原尺寸**（硬红线：贴图 1 像素 = 1 屏幕像素，绝不缩放），
+		# 落点 = 底边对齐 shape 底边、水平居中 —— 牌底那根柱子就踩在 shape 的地面线上。
+		# shape 本身只有 16×32（碰撞口子），贴图 32 宽会向两侧各溢出 8px、
+		# 向上长 32px，这是故意的：路标是一人高的立牌（主角一帧也是 32×64）。
+		if label.find("路标") >= 0:
+			var stex := AssetDraw.sign_tex(si)
+			if stex != null:
+				var tc := _scene_tex_color(tint, alpha_mul, grade)
+				var ssize := stex.get_size()
+				var spos := Vector2(rect.get_center().x - ssize.x * 0.5, rect.end.y - ssize.y)
+				draw_texture_rect(stex, Rect2(spos + offset, ssize), false, tc)
+				if label != "" and offset == Vector2.ZERO:
+					_draw_label(label, spos + offset + Vector2(ssize.x + 3, 12), c)
+				return
 		var tex := _prop_tex(frame.id, label, 0.0)
 		if tex != null:
 			var tc := _scene_tex_color(tint, alpha_mul, grade)

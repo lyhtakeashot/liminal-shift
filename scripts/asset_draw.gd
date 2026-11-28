@@ -301,6 +301,32 @@ static func cliff_lip(idx: int) -> Texture2D:
 	return load_asset("res://" + CLIFF_LIPS[absi(idx) % CLIFF_LIPS.size()])
 
 
+## 路标木牌 4 变体（32×64，透明底，一块牌 + 一根立柱）。
+## 世界坐标 1:1 绘制 —— **不许缩放**（1 贴图像素 = 1 屏幕像素），
+## 所以贴图尺寸直接决定世界里"一人高"的路标有多大（主角一帧也是 32×64）。
+## 按 shape 下标轮换，不用坐标哈希：路标 x/y 全部被 4 整除，
+## `x % 4`、`(x / 32) % 4` 这类哈希全撞同一个值，4 个路标会全用同一张牌。
+const SIGN_TEXS := [
+	"assets/village/scene/sign_a.png",
+	"assets/village/scene/sign_b.png",
+	"assets/village/scene/sign_c.png",
+	"assets/village/scene/sign_d.png",
+]
+
+## 石坝挡水墙瓦（32×64，可平铺）。32 宽 = 1 格，64 高 = 两砌层一个周期。
+## 平铺而不是整图拉伸：坝 rect 是 256×128，32 宽正好整除 8 次、64 高整除 2 次，
+## 一块瓦都不切边、一点不缩放 —— 这是"贴图 1 像素 = 1 屏幕像素"能成立的唯一前提。
+const DAM_TEX := "assets/village/scene/dam_wall.png"
+
+
+static func sign_tex(idx: int) -> Texture2D:
+	return load_asset("res://" + SIGN_TEXS[absi(idx) % SIGN_TEXS.size()])
+
+
+static func dam_tex() -> Texture2D:
+	return load_asset("res://" + DAM_TEX)
+
+
 static func polygon_tex(frame_id: String, label: String) -> Texture2D:
 	var kind := String(POLYGON_TILE_KIND.get(label, ""))
 	if kind.is_empty():
