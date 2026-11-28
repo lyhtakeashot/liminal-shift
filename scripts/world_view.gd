@@ -395,6 +395,13 @@ func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 		# 顶棱：受光的 3px 亮线（崖顶草沿下面那道）
 		if not cells.has(Vector2i(k.x, k.y - 1)):
 			draw_rect(Rect2(Vector2(x0, y0), Vector2(t, 3.0)), Color(1, 1, 1, 0.13))
+			# 北侧也是"玩家看到的那一面"：南方那道崖带，玩家站在北边面对它，
+			# 只压亮棱会读成一块地贴；在崖的内侧压一条暗棱、外侧落一条影，
+			# 才会有"墙立起来"的感觉。
+			draw_rect(Rect2(Vector2(x0, y0 + 3.0), Vector2(t, 6.0)), Color(0, 0, 0, 0.28))
+			draw_rect(Rect2(Vector2(x0, y0 - 2.0), Vector2(t, 3.0)), Color(0, 0, 0, 0.42))
+			draw_rect(Rect2(Vector2(x0, y0 - 12.0), Vector2(t, 10.0)), Color(0, 0, 0, 0.22))
+			draw_rect(Rect2(Vector2(x0, y0 - 22.0), Vector2(t, 10.0)), Color(0, 0, 0, 0.11))
 		# 崖壁侧立面：暴露边**内侧**压暗一条，模拟岩壁朝下/侧背光的面。
 		# 这一笔比外面的投影更关键 —— 没有它，崖就是一块贴在地上的色块。
 		if not cells.has(Vector2i(k.x, k.y + 1)):
