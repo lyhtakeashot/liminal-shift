@@ -259,9 +259,32 @@ static func river_tex(frame_id: String) -> Texture2D:
 
 
 ## polygon 按 label 分派瓦片（§3.2）。分派不出来回 null（调用方画纯色）。
-## `"崖"` 是全局共用瓦（不随帧变）：断崖断面上百年不变，五帧同一张，
+## `"崖"` 是全局共用瓦组（不随帧变）：断崖断面上百年不变，五帧同一套，
 ## 少三份重复文件，也避免「a1 的崖色和 a5 不一样」这种穿帮。
 const CLIFF_TEX := "assets/village/scene/cliff_rock.png"
+## 4 个岩面变体 + 3 个崖顶草沿变体。单张 32px 瓦平铺，图案每 32px 重复一次，
+## 一屏就有十几排一样的碎面；运行时按格坐标哈希轮转变体，重复周期拉到 128px 以上。
+## 崖顶草沿是"这里比村子高"的第一眼线索（星露谷的山体靠的就是这条草沿，不是岩面）。
+const CLIFF_ROCKS := [
+	"assets/village/scene/cliff_rock_1.png",
+	"assets/village/scene/cliff_rock_2.png",
+	"assets/village/scene/cliff_rock_3.png",
+	"assets/village/scene/cliff_rock_4.png",
+]
+const CLIFF_LIPS := [
+	"assets/village/scene/cliff_lip_1.png",
+	"assets/village/scene/cliff_lip_2.png",
+	"assets/village/scene/cliff_lip_3.png",
+]
+
+
+static func cliff_rock(idx: int) -> Texture2D:
+	return load_asset("res://" + CLIFF_ROCKS[absi(idx) % CLIFF_ROCKS.size()])
+
+
+static func cliff_lip(idx: int) -> Texture2D:
+	return load_asset("res://" + CLIFF_LIPS[absi(idx) % CLIFF_LIPS.size()])
+
 
 static func polygon_tex(frame_id: String, label: String) -> Texture2D:
 	var kind := String(POLYGON_TILE_KIND.get(label, ""))

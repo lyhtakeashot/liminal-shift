@@ -274,7 +274,11 @@ func _draw_back(offset: Vector2, tint: Color, alpha_mul: float, grade: bool) -> 
 			# 相位与逐格贴一致（像素相同），调用数从千级降到几十。
 			# 绝不拿 bbox 近似 —— 环道的 bbox 比真实环大一圈，会糊到内岛上。
 			var ptex := AssetDraw.polygon_tex(frame.id, label)
-			if ptex != null:
+			if label == "崖":
+				# 断崖走逐格：4 个岩面变体按格哈希轮转（把 32px 的平铺周期打散到 128px），
+				# 每列最上面那一格换「崖顶草沿」瓦 —— 草沿 + 垂下的草根是"这里比村子高"的线索。
+				_draw_cliff(_poly_rects(si, sd), offset, sc)
+			elif ptex != null:
 				for span in _poly_rects(si, sd):
 					var sr: Rect2 = span
 					draw_texture_rect(ptex, Rect2(sr.position + offset, sr.size), true, sc)
@@ -285,6 +289,42 @@ func _draw_back(offset: Vector2, tint: Color, alpha_mul: float, grade: bool) -> 
 					poly.append(Vector2(float(pa[0]), float(pa[1])) + offset)
 				if poly.size() >= 3:
 					draw_colored_polygon(poly, c)
+
+
+## 断崖：逐格贴，岩面按格哈希轮转 4 个变体，每列最上一格换崖顶草沿。
+## 段已在 `_poly_rects` 里按行升序合并好，所以「某列第一次出现的行号」就是该列顶行。
+func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
+	var tops := {}
+	var bots := {}
+	for span in spans:
+		var sr: Rect2 = span
+		var gy := int(round(sr.position.y / AssetDraw.TILE))
+		var g0 := int(round(sr.position.x / AssetDraw.TILE))
+		var g1 := int(round((sr.position.x + sr.size.x) / AssetDraw.TILE)) - 1
+		for gx in range(g0, g1 + 1):
+			if not tops.has(gx):
+				tops[gx] = gy
+			bots[gx] = gy
+	for span in spans:
+		var sr2: Rect2 = span
+		var gy2 := int(round(sr2.position.y / AssetDraw.TILE))
+		var h0 := int(round(sr2.position.x / AssetDraw.TILE))
+		var h1 := int(round((sr2.position.x + sr2.size.x) / AssetDraw.TILE)) - 1
+		for gx2 in range(h0, h1 + 1):
+			var tex: Texture2D
+			var mod := sc
+			if int(tops.get(gx2, -9999)) == gy2:
+				tex = AssetDraw.cliff_lip(gx2 * 5 + gy2)
+			else:
+				tex = AssetDraw.cliff_rock(gx2 * 7 + gy2 * 3)
+			if int(bots.get(gx2, -9999)) == gy2:
+				# 崖带最下一格压暗：崖脚和草地之间需要一道接地影，否则整面墙"浮"在地上
+				mod = Color(sc.r * 0.74, sc.g * 0.74, sc.b * 0.74, sc.a)
+			if tex == null:
+				continue
+			var dst := Rect2(Vector2(gx2, gy2) * AssetDraw.TILE + offset,
+					Vector2(AssetDraw.TILE, AssetDraw.TILE))
+			draw_texture_rect(tex, dst, false, mod)
 
 
 ## polygon → 32px 格平铺段（缓存，世界坐标、格对齐）。

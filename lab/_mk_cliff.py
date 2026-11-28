@@ -1,120 +1,143 @@
-﻿# -*- coding: utf-8 -*-
-"""断崖岩面瓦 v5：冷灰岩石，**Voronoi 小碎面**（不是砌块）。
+# -*- coding: utf-8 -*-
+"""断崖瓦组 v7：4 个岩面变体 + 3 个崖顶草沿变体。
 
-两次翻车的原因记在这，别再回头：
-- v3 底色是暖棕 `(74,66,48)` = 土的色相 ⇒ 一眼土坡（用户：「一场大雨就流失殆尽」）。
-- v4 换成冷灰但用「行 × 块」砌面 ⇒ 32px 瓦平铺后块状图案每 32px 出现一次，
-  比土坡更像砖墙。
+设计取向（v5/v6 的教训）：
+- v3 暖棕竖纹 → 像土坡；v4 等距砌块 → 像砖墙；v5/v6 Voronoi 碎面 → 32px 下太碎，
+  1:1 看成"碎石堆"，而且 4 个变体轮转仍有 128px 周期。
+- 32×32 平铺要"读得清"只能靠三件事：**低对比的底色 + 竖向水痕 + 少量横向裂口**。
+  大结构交给形状（崖带 2 格厚、顶面草沿），瓦本身不许抢戏。
 
-结论：**单块 32px 瓦上任何大于 6px 的规则形状都会变成节拍器**。
-所以这一版用 Voronoi 碎面（自由多边形、边长 4~9px、环面生成），
-眼睛锁不住周期；边缘压暗当成碎石的缝隙，面内轻微抖动当粗糙感。
+输出：
+  assets/village/scene/cliff_rock_1..4.png   岩面（底色微噪 + 竖水痕 + 横向裂口）
+  assets/village/scene/cliff_lip_1..3.png    崖顶（上草下岩；2、3 号带垂下的草根）
+  lab/_shots/cliff_preview.png               预览：草 2 行 + 草沿 1 行 + 岩面 2 行，8 格宽 ×4
 """
 import random
 from PIL import Image
 
-random.seed(31)
 S = 32
-OUT = "assets/village/scene/cliff_rock.png"
-
-# 冷灰岩石 5 阶（冷、略橄榄；整体明度低于草地，进场景里才像"石壁"）
-PAL = [
-    (58, 59, 56),
-    (68, 69, 65),
-    (78, 79, 74),
-    (88, 89, 83),
-    (97, 98, 91),
-]
+ROCK_BASE = (76, 78, 73)
+ROCK_HI = (92, 94, 88)
+ROCK_LO = (58, 60, 56)
+STREAK = (64, 66, 62)
+CRACK = (46, 48, 45)
+GRASS_TOP = (126, 138, 86)
+GRASS_MID = (104, 116, 72)
+GRASS_DARK = (76, 88, 54)
+LIP_LINE = (44, 48, 32)
 
 
 def cl(v):
     return max(0, min(255, int(v)))
 
 
-def wrap_d(ax, bx):
-    dx = abs(ax - bx)
-    return min(dx, S - dx)
+def mix(a, b, t):
+    return (cl(a[0] + (b[0] - a[0]) * t), cl(a[1] + (b[1] - a[1]) * t), cl(a[2] + (b[2] - a[2]) * t))
 
 
-img = Image.new("RGB", (S, S))
-d = img.load()
+def rock(seed):
+    """近纯色岩面 + 极少量斑点。
 
-# ---- ① Voronoi 碎面：14 个种子，环面距离（左右/上下都能接） ----
-N = 14
-seeds = []
-for _ in range(N):
-    seeds.append((random.randrange(S), random.randrange(S), random.choice(PAL)))
+    三次实测的结论：32px 的瓦在 1:1 游戏画面里，**任何规律性纹理都会暴露网格**——
+    逐点噪声→雪花；2×2 块→沥青；横向层理→砌砖；竖裂隙→每 32px 一条缝。
+    星露谷的崖面本身几乎是平色，靠的是**形状**（厚崖带 + 崖顶草沿 + 崖脚阴影）立起来的。
+    所以这里只保留 2×2 块级别的 ±3 亮度抖动和几个 2px 斑点，平铺时看不出接缝。"""
+    random.seed(seed)
+    img = Image.new("RGB", (S, S))
+    d = img.load()
+    base = (78, 80, 75)
+    for y in range(0, S, 2):
+        for x in range(0, S, 2):
+            n = random.choice((-4, -2, 0, 0, 0, 2, 4))
+            for dy in range(2):
+                for dx in range(2):
+                    d[x + dx, y + dy] = (cl(base[0] + n), cl(base[1] + n), cl(base[2] + n))
+    for _ in range(random.randint(4, 7)):
+        x0 = random.randrange(1, S - 2)
+        y0 = random.randrange(1, S - 2)
+        k = random.uniform(0.86, 0.92)
+        for dy in range(2):
+            for dx in range(2):
+                r, g, b = d[x0 + dx, y0 + dy]
+                d[x0 + dx, y0 + dy] = (cl(r * k), cl(g * k), cl(b * k))
+    return img
+    # 横向裂口：短，2~5px，压暗两档
+    for _ in range(random.randint(2, 3)):
+        y0 = random.randrange(2, S - 2)
+        x0 = random.randrange(S)
+        ln = random.randint(2, 5)
+        for i in range(ln):
+            x = (x0 + i) % S
+            d[x, y0] = CRACK
+            r, g, b = d[x, y0 + 1]
+            d[x, y0 + 1] = (cl(r * 0.88), cl(g * 0.88), cl(b * 0.88))
+    # 不画「每块顶部提亮/底部压暗」——瓦本身不知道自己在崖带里的第几行，
+    # 每条边都画就会变成 32px 一个的网格（v4 被否成"砖墙"就是这个原因）。
+    # 顶边交给草沿瓦，底边交给崖带下沿的形状，瓦内部只负责石面质感。
+    return img
 
-owner = [[0] * S for _ in range(S)]
-for y in range(S):
+
+def lip(seed, vines):
+    img = rock(seed)
+    d = img.load()
+    gy = 8  # 草层高度
+    for y in range(gy):
+        for x in range(S):
+            if y == 0:
+                c = mix(GRASS_TOP, GRASS_MID, random.uniform(0, 0.55))
+            elif y < gy - 2:
+                c = mix(GRASS_MID, GRASS_TOP, random.uniform(0, 0.25))
+            else:
+                c = GRASS_DARK
+            n = random.uniform(0.95, 1.05)
+            d[x, y] = (cl(c[0] * n), cl(c[1] * n), cl(c[2] * n))
+    # 草沿下垂的草尖：草层底边不齐
     for x in range(S):
-        best, bi = 1e9, 0
-        for i, (sx, sy, _c) in enumerate(seeds):
-            dx = wrap_d(x, sx)
-            dy = wrap_d(y, sy)
-            dd = dx * dx + dy * dy
-            if dd < best:
-                best, bi = dd, i
-        owner[y][x] = bi
-
-for y in range(S):
+        if random.random() < 0.30:
+            d[x, gy - 1] = GRASS_DARK
+            d[x, gy] = (cl(GRASS_DARK[0] * 0.8), cl(GRASS_DARK[1] * 0.8), cl(GRASS_DARK[2] * 0.8))
+    # 草投在岩面上的影
     for x in range(S):
-        base = seeds[owner[y][x]][2]
-        n = random.uniform(0.955, 1.045)
-        d[x, y] = (cl(base[0] * n), cl(base[1] * n), cl(base[2] * n))
-
-# ---- ② 碎面边缘：上缘受光、下缘压暗，左右只微压（造"碎石接触面"） ----
-for y in range(S):
+        d[x, gy] = LIP_LINE if d[x, gy] != (cl(GRASS_DARK[0] * 0.8), cl(GRASS_DARK[1] * 0.8), cl(GRASS_DARK[2] * 0.8)) else d[x, gy]
     for x in range(S):
-        o = owner[y][x]
-        up = owner[(y - 1) % S][x]
-        dn = owner[(y + 1) % S][x]
-        lf = owner[y][(x - 1) % S]
-        rt = owner[y][(x + 1) % S]
-        r, g, b = d[x, y]
-        k = 1.0
-        if up != o:
-            k *= 1.07
-        if dn != o:
-            k *= 0.92
-        if lf != o:
-            k *= 1.03
-        if rt != o:
-            k *= 0.92
-        if k != 1.0:
-            d[x, y] = (cl(r * k), cl(g * k), cl(b * k))
+        r, g, b = d[x, gy + 1]
+        d[x, gy + 1] = (cl(r * 0.68), cl(g * 0.68), cl(b * 0.68))
+    for _ in range(vines):
+        x0 = random.randrange(S)
+        ln = random.randint(3, 7)
+        for i in range(ln):
+            y = gy + 1 + i
+            if y >= S:
+                break
+            k = 0.95 if i == 0 else random.uniform(0.72, 0.88)
+            r, g, b = d[x0, y]
+            d[x0, y] = (cl(GRASS_DARK[0] * k), cl(GRASS_DARK[1] * k), cl(GRASS_DARK[2] * k))
+    return img
 
-# ---- ③ 两条竖向裂缝（断开的，跨碎面） ----
-for _ in range(2):
-    x0 = random.randrange(S)
-    for _seg in range(random.randint(2, 3)):
-        y0 = random.randrange(S)
-        for i in range(random.randint(3, 7)):
-            yy = (y0 + i) % S
-            r, g, b = d[x0 % S, yy]
-            d[x0 % S, yy] = (cl(r * 0.74), cl(g * 0.74), cl(b * 0.74))
 
-# ---- ④ 斑驳 ----
-for _ in range(18):
-    x, y2 = random.randrange(S), random.randrange(S)
-    k = random.uniform(0.90, 0.95) if random.random() < 0.55 else random.uniform(1.06, 1.12)
-    r, g, b = d[x, y2]
-    d[x, y2] = (cl(r * k), cl(g * k), cl(b * k))
+for i in range(1, 5):
+    rock(i * 17).save("assets/village/scene/cliff_rock_%d.png" % i)
+lips = [lip(501, 0), lip(502, 2), lip(503, 1)]
+for i, im in enumerate(lips, 1):
+    im.save("assets/village/scene/cliff_lip_%d.png" % i)
 
-img.save(OUT)
-
-# ---- 预览：6×3 平铺 + 顶部草地 ----
+# ---- 预览：草 2 行 + 草沿 1 行 + 岩面 2 行，8 格宽，4 倍 ----
 T = 4
-GR = 10
-prev = Image.new("RGB", (S * 6 * T, GR * T + S * 3 * T), (58, 62, 40))
-big = img.resize((S * T, S * T), Image.NEAREST)
-for ry in range(3):
-    for rx in range(6):
-        prev.paste(big, (rx * S * T, GR * T + ry * S * T))
-for yy in range(GR * T):
-    for xx in range(prev.width):
-        prev.putpixel((xx, yy), (74, 80, 52) if yy < (GR - 2) * T else (96, 104, 66))
+COLS = 8
+GW = S * COLS
+H = S * 2 + S + S * 2
+prev = Image.new("RGB", (GW * T, H * T), (0, 0, 0))
+# 上方草地（用底色代替，只为对照）
+for y in range(S * 2 * T):
+    for x in range(GW * T):
+        prev.putpixel((x, y), mix(GRASS_MID, GRASS_DARK, (y / (S * 2 * T)) * 0.5))
+rots = [rock(17), rock(34), rock(51), rock(68)]
+for c in range(COLS):
+    x = c * S * T
+    lp = lips[c % 3]
+    prev.paste(lp.resize((S * T, S * T), Image.NEAREST), (x, S * 2 * T))
+    for row in range(2):
+        rk = rots[(c * 3 + row) % 4]
+        prev.paste(rk.resize((S * T, S * T), Image.NEAREST), (x, (S * 2 + S + row * S) * T))
 prev.save("lab/_shots/cliff_preview.png")
-
-rgb = img.convert("RGB")
-print("OK colors=%d" % len(set(list(rgb.getdata()))))
+print("OK rocks=4 lips=3 preview=%dx%d" % prev.size)
