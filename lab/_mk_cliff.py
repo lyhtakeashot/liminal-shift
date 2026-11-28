@@ -1,115 +1,120 @@
 ﻿# -*- coding: utf-8 -*-
-"""岩壁瓦 v3：**竖向柱状劈理**（不是横向层理）。
+"""断崖岩面瓦 v5：冷灰岩石，**Voronoi 小碎面**（不是砌块）。
 
-为什么改：v2 用等距横向层理 + 规则竖缝，平铺后读成「砖砌墙」，
-原因是水平层界等距 = 灰缝，竖缝对齐成行 = 砌块。
-真实岩面的第一眼特征是**竖柱**（节理把岩体分成一根根），横向裂缝短而断续。
+两次翻车的原因记在这，别再回头：
+- v3 底色是暖棕 `(74,66,48)` = 土的色相 ⇒ 一眼土坡（用户：「一场大雨就流失殆尽」）。
+- v4 换成冷灰但用「行 × 块」砌面 ⇒ 32px 瓦平铺后块状图案每 32px 出现一次，
+  比土坡更像砖墙。
 
-约束：这块瓦在游戏里按 polygon 平铺，**横竖两个方向都重复**，
-所以不能有「顶部亮线/底部暗带」这类单向渐变（会让 2 格高的崖带每隔 32px 出现一条横纹）。
-可平铺做法：列宽在 32 内自洽、裂缝不跨边界、噪声用取模坐标。
+结论：**单块 32px 瓦上任何大于 6px 的规则形状都会变成节拍器**。
+所以这一版用 Voronoi 碎面（自由多边形、边长 4~9px、环面生成），
+眼睛锁不住周期；边缘压暗当成碎石的缝隙，面内轻微抖动当粗糙感。
 """
 import random
 from PIL import Image
 
-random.seed(11)
+random.seed(31)
 S = 32
-BASE = (74, 66, 48)          # 与地面 a4 采样一致
 OUT = "assets/village/scene/cliff_rock.png"
+
+# 冷灰岩石 5 阶（冷、略橄榄；整体明度低于草地，进场景里才像"石壁"）
+PAL = [
+    (58, 59, 56),
+    (68, 69, 65),
+    (78, 79, 74),
+    (88, 89, 83),
+    (97, 98, 91),
+]
 
 
 def cl(v):
     return max(0, min(255, int(v)))
 
 
+def wrap_d(ax, bx):
+    dx = abs(ax - bx)
+    return min(dx, S - dx)
+
+
 img = Image.new("RGB", (S, S))
 d = img.load()
 
-# ---- ① 竖柱：不等宽，自洽铺满 32（最后一根吸收余量，保证左右接缝自然）----
-cols = []
-x = 0
-while x < S - 6:
-    w = random.randint(4, 9)
-    if x + w > S - 4:
-        w = S - x
-    cols.append((x, w))
-    x += w
-if cols[-1][0] + cols[-1][1] < S:
-    cols.append((cols[-1][0] + cols[-1][1], S - cols[-1][0] - cols[-1][1]))
+# ---- ① Voronoi 碎面：14 个种子，环面距离（左右/上下都能接） ----
+N = 14
+seeds = []
+for _ in range(N):
+    seeds.append((random.randrange(S), random.randrange(S), random.choice(PAL)))
 
-col_shade = []
-for i, (_, w) in enumerate(cols):
-    # 相邻柱明暗要拉开，但不能一个亮一个黑
-    col_shade.append(random.uniform(0.70, 1.24))
-for i in range(len(cols)):
-    # 每根柱顶部/底部各有一块略暗的收头（岩石受风化处颜色深）
-    pass
+owner = [[0] * S for _ in range(S)]
+for y in range(S):
+    for x in range(S):
+        best, bi = 1e9, 0
+        for i, (sx, sy, _c) in enumerate(seeds):
+            dx = wrap_d(x, sx)
+            dy = wrap_d(y, sy)
+            dd = dx * dx + dy * dy
+            if dd < best:
+                best, bi = dd, i
+        owner[y][x] = bi
 
-for ci, (cx, cw) in enumerate(cols):
-    k0 = col_shade[ci]
-    # 柱内竖向分两段：上段略亮（受光），下段略暗，段界不齐
-    split = random.randint(11, 21)
-    for x in range(cx, cx + cw):
-        for y in range(S):
-            seg = 1.03 if y < split else 0.94
-            n = random.uniform(0.95, 1.05)
-            k = k0 * seg * n
-            d[x, y] = (cl(BASE[0] * k), cl(BASE[1] * k), cl(BASE[2] * k))
+for y in range(S):
+    for x in range(S):
+        base = seeds[owner[y][x]][2]
+        n = random.uniform(0.955, 1.045)
+        d[x, y] = (cl(base[0] * n), cl(base[1] * n), cl(base[2] * n))
 
-# ---- ② 柱缝：**断成 2~3 段**，不留一条通高直线 ----
-# 关键：一块 32px 瓦每 32px 重复一次，任何"通高的强线"都会变成节拍器。
-# 断缝之后眼睛拼不出周期，重复感大幅下降。
-for ci, (cx, cw) in enumerate(cols):
-    if ci == 0:
-        continue
-    hard = random.random() < 0.5
+# ---- ② 碎面边缘：上缘受光、下缘压暗，左右只微压（造"碎石接触面"） ----
+for y in range(S):
+    for x in range(S):
+        o = owner[y][x]
+        up = owner[(y - 1) % S][x]
+        dn = owner[(y + 1) % S][x]
+        lf = owner[y][(x - 1) % S]
+        rt = owner[y][(x + 1) % S]
+        r, g, b = d[x, y]
+        k = 1.0
+        if up != o:
+            k *= 1.07
+        if dn != o:
+            k *= 0.92
+        if lf != o:
+            k *= 1.03
+        if rt != o:
+            k *= 0.92
+        if k != 1.0:
+            d[x, y] = (cl(r * k), cl(g * k), cl(b * k))
+
+# ---- ③ 两条竖向裂缝（断开的，跨碎面） ----
+for _ in range(2):
+    x0 = random.randrange(S)
     for _seg in range(random.randint(2, 3)):
         y0 = random.randrange(S)
-        ln = random.randint(6, 14)
-        for i in range(ln):
+        for i in range(random.randint(3, 7)):
             yy = (y0 + i) % S
-            x = cx % S
-            r, g, b = d[x, yy]
-            k = (0.52 if hard else 0.72) * random.uniform(0.96, 1.04)
-            d[x, yy] = (cl(r * k), cl(g * k), cl(b * k))
+            r, g, b = d[x0 % S, yy]
+            d[x0 % S, yy] = (cl(r * 0.74), cl(g * 0.74), cl(b * 0.74))
 
-# ---- ③ 横向断续裂缝：短、不跨边界、不重复同一行 ----
-for _ in range(5):
-    ln = random.randint(3, 7)
-    x0 = random.randrange(0, S - ln)
-    y0 = random.randrange(S)
-    for i in range(ln):
-        x = x0 + i
-        y = (y0 + (1 if random.random() < 0.15 else 0)) % S
-        r, g, b = d[x % S, y]
-        d[x % S, y] = (cl(r * 0.60), cl(g * 0.60), cl(b * 0.60))
-
-# ---- ④ 斑驳：暗点／亮点，破掉纯色块的平 ----
-for _ in range(14):
-    x, y = random.randrange(S), random.randrange(S)
-    k = random.uniform(0.62, 0.82) if random.random() < 0.6 else random.uniform(1.20, 1.45)
-    r, g, b = d[x, y]
-    d[x, y] = (cl(r * k), cl(g * k), cl(b * k))
+# ---- ④ 斑驳 ----
+for _ in range(18):
+    x, y2 = random.randrange(S), random.randrange(S)
+    k = random.uniform(0.90, 0.95) if random.random() < 0.55 else random.uniform(1.06, 1.12)
+    r, g, b = d[x, y2]
+    d[x, y2] = (cl(r * k), cl(g * k), cl(b * k))
 
 img.save(OUT)
 
-# ---- 预览：六列 × 三行平铺 + 一条草地顶边做上下文 ----
-TILE = 4
-TOP_GRASS = 10
-prev = Image.new("RGB", (S * 6 * TILE, TOP_GRASS * TILE + S * 3 * TILE), (58, 62, 40))
-big = img.resize((S * TILE, S * TILE), Image.NEAREST)
+# ---- 预览：6×3 平铺 + 顶部草地 ----
+T = 4
+GR = 10
+prev = Image.new("RGB", (S * 6 * T, GR * T + S * 3 * T), (58, 62, 40))
+big = img.resize((S * T, S * T), Image.NEAREST)
 for ry in range(3):
     for rx in range(6):
-        prev.paste(big, (rx * S * TILE, TOP_GRASS * TILE + ry * S * TILE))
-# 崖顶：一条 2px 亮线（草沿的受光）+ 上方草地
-for y in range(TOP_GRASS * TILE):
-    for x in range(prev.width):
-        if y < (TOP_GRASS - 2) * TILE:
-            prev.putpixel((x, y), (74, 80, 52))
-        else:
-            prev.putpixel((x, y), (96, 104, 66))
+        prev.paste(big, (rx * S * T, GR * T + ry * S * T))
+for yy in range(GR * T):
+    for xx in range(prev.width):
+        prev.putpixel((xx, yy), (74, 80, 52) if yy < (GR - 2) * T else (96, 104, 66))
 prev.save("lab/_shots/cliff_preview.png")
 
 rgb = img.convert("RGB")
-cols_n = len(set(rgb.getdata()))
-print("OK colors=%d cols=%s" % (cols_n, [w for _, w in cols]))
+print("OK colors=%d" % len(set(list(rgb.getdata()))))
