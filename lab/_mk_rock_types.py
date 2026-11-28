@@ -1,14 +1,13 @@
-"""四种岩石类型的崖面瓦（512×512，无缝）。
+"""崖面岩类：闪长岩为主体，偶见花岗岩/凝灰岩/板岩斑块，斑块边缘灰阶过渡。
 
-为什么是"类型"而不是"噪声变体"：
-上一版 4 张变体只是同一张闪长岩换了随机种子，铺开后每 16 格换一次，
-颜色一模一样 ⇒ 用户的原话是"和没有变体一样没差别"。
-这一版让每种岩类有自己的**色相与明度**（闪长岩灰白 / 花岗岩偏红 /
-凝灰岩暗橄榄灰 / 板岩蓝灰），相邻 16 格方块一眼能看出换了石头。
+用户的两次否决给了两条硬约束（m04809）：
+1. 「不是在闪长岩期间加点过渡岩石后再出现花岗岩凝灰岩，而不是重新给全部岩石
+   种类划分边界」—— 主体必须是闪长岩，别的岩类是**斑块**，不是平行岩层。
+2. 上一版斑块是"圆斑 + 一圈亮点"，读起来像霉斑。这一版改成：
+   混合后在**同一套灰阶**里量化，边缘自然落到中间几档，没有亮环。
 
-做法：128×128 逻辑画布（像素画的粒度）→ NEAREST ×4 = 512。
-像素画的高频必须由同色团簇构成；512 画布逐像素撒噪点在 32px 的游戏里
-就是"默认材质球"。
+闪长岩的正确形态也不是迷彩大斑：真实闪长岩是浅灰底 + 细碎黑白斑点。
+所以降低低频起伏幅度、把斑点做小做密。
 """
 
 import os
@@ -17,22 +16,26 @@ import sys
 import numpy as np
 from PIL import Image
 
-S = 128          # 逻辑画布
-OUT = 512        # 输出
-RNG = np.random.default_rng(20261128)
+S = 128
+OUT = 512
+DIRT = os.path.join("assets", "village", "scene")
+SHOT = os.path.join("lab", "_shots")
+
+DIORITE = [(140, 140, 136), (152, 152, 147), (164, 163, 157), (176, 175, 168), (188, 187, 179)]
+GRANITE = [(146, 118, 112), (160, 130, 124), (172, 142, 135), (184, 154, 146), (196, 166, 157)]
+TUFF = [(102, 102, 92), (114, 114, 103), (126, 125, 112), (138, 137, 122), (150, 148, 132)]
+SLATE = [(116, 123, 130), (128, 135, 142), (140, 147, 154), (152, 159, 166), (164, 171, 178)]
 
 
-def value_noise(period, octaves, seed):
-    """周期值噪声：网格按模取索引，保证四边无缝。"""
-    acc = np.zeros((S, S), dtype=np.float32)
-    amp = 1.0
-    total = 0.0
+def value_noise(size, period, octaves, seed):
+    acc = np.zeros((size, size), dtype=np.float32)
+    amp, total = 1.0, 0.0
     for o in range(octaves):
         n = max(2, int(period / (2 ** o)))
         rng = np.random.default_rng(seed + o * 977)
         grid = rng.random((n, n)).astype(np.float32)
-        xs = np.linspace(0, n, S, endpoint=False)
-        ys = np.linspace(0, n, S, endpoint=False)
+        xs = np.linspace(0, n, size, endpoint=False)
+        ys = np.linspace(0, n, size, endpoint=False)
         x0 = np.floor(xs).astype(int)
         y0 = np.floor(ys).astype(int)
         fx = (xs - x0).astype(np.float32)
@@ -53,53 +56,88 @@ def value_noise(period, octaves, seed):
     return acc / total
 
 
-ROCKS = [
-    # name, ramp(5 阶，暗→亮), 暗斑点色, 亮斑点色
-    ("diorite", [(138, 138, 134), (152, 152, 146), (166, 165, 158), (180, 179, 171), (194, 193, 185)],
-     (108, 108, 104), (214, 213, 206)),
-    ("granite", [(146, 116, 110), (162, 130, 122), (176, 144, 134), (188, 158, 146), (200, 172, 159)],
-     (110, 82, 78), (222, 198, 186)),
-    ("tuff", [(98, 98, 88), (110, 110, 99), (122, 121, 108), (134, 133, 118), (148, 146, 130)],
-     (74, 74, 66), (170, 168, 150)),
-    ("slate", [(112, 119, 126), (124, 131, 138), (136, 143, 150), (150, 157, 164), (164, 171, 178)],
-     (88, 94, 100), (188, 194, 200)),
-]
-
-
-def build(name, ramp, dark, light):
-    base = value_noise(period=16, octaves=4, seed=hash(name) % 10000)
-    # 归一到 0..1 并轻微抬对比，量化成 5 阶
-    lo, hi = np.percentile(base, 6), np.percentile(base, 94)
-    t = np.clip((base - lo) / max(1e-6, hi - lo), 0, 1)
+def quantize(rgb, ramp):
+    """把浮点 RGB 按亮度量化到 5 档色板 —— 保证整张瓦只有 5 种颜色。"""
+    lum = rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
+    lo, hi = np.percentile(lum, 4), np.percentile(lum, 96)
+    t = np.clip((lum - lo) / max(1e-6, hi - lo), 0, 1)
     idx = np.clip((t * 4.999).astype(int), 0, 4)
-
-    img = np.zeros((S, S, 3), dtype=np.uint8)
+    out = np.zeros((S, S, 3), dtype=np.uint8)
     for i, c in enumerate(ramp):
-        img[idx == i] = c
+        out[idx == i] = c
+    return out
 
-    # 团簇斑点：2~3 格同色块，比逐像素噪声更像石头
-    for (color, prob) in ((dark, 0.075), (light, 0.035)):
-        mask = np.zeros((S, S), dtype=bool)
-        cells = RNG.random((S // 2, S // 2)) < prob
-        for y in range(S // 2):
-            for x in range(S // 2):
-                if cells[y, x]:
-                    h = 1 + (1 if RNG.random() < 0.35 else 0)
-                    w = 1 + (1 if RNG.random() < 0.35 else 0)
-                    mask[y * 2:y * 2 + h * 2, x * 2:x * 2 + w * 2] = True
-        img[mask] = color
 
-    # 几条断续裂缝：沿噪声等值线取极窄的一段
-    crack = (base > np.percentile(base, 88)) & (base < np.percentile(base, 89.2))
-    img[crack] = ramp[0]
+def speckle(img, ramp, seed, p_dark=0.07, p_light=0.05):
+    rng = np.random.default_rng(seed)
+    for color, prob in ((ramp[0], p_dark), (ramp[4], p_light)):
+        m = np.zeros((S, S), dtype=bool)
+        cells = rng.random((S, S)) < prob * 0.55
+        # 一半是单像素，一半是 2×2 团
+        singles = cells & (rng.random((S, S)) < 0.5)
+        m |= singles
+        pairs = cells & ~singles
+        m |= pairs
+        m[1:, :] |= pairs[:-1, :]
+        m[:, 1:] |= pairs[:, :-1]
+        img[m] = color
+    return img
 
-    out = Image.fromarray(img, "RGB").resize((OUT, OUT), Image.NEAREST)
-    out.save(os.path.join("assets/village/scene", "cliff_rock_v%d.png" % (ROCKS.index((name, ramp, dark, light)) + 1)))
-    out.save(os.path.join("lab/_shots", "rock_%s.png" % name))
-    print("OK", name, out.size)
+
+def rock_base(ramp, seed, wobble_amp=0.10):
+    """低频起伏只做很轻的明暗（±10%），主体靠斑点构成石质。"""
+    field = value_noise(S, period=20, octaves=3, seed=seed)
+    lo, hi = np.percentile(field, 5), np.percentile(field, 95)
+    t = np.clip((field - lo) / max(1e-6, hi - lo), 0, 1)
+    shade = 0.5 + (t - 0.5) * wobble_amp * 2.0
+    rgb = np.zeros((S, S, 3), dtype=np.float32)
+    mid = np.array(ramp[2], dtype=np.float32)
+    rgb[:] = mid[None, None, :] * (1.0 + (shade - 0.5)[..., None] * 1.0)
+    rgb = np.clip(rgb, 0, 255)
+    return quantize(rgb, ramp)
+
+
+def blend_patch(base_img, base_ramp, rock_ramp, seed, cx, cy, r):
+    """圆斑 + 噪声扰动轮廓，混合后量化回 base_ramp 的灰阶。"""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    wob = value_noise(S, period=9, octaves=4, seed=seed + 51)
+    dist = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) + (wob - 0.5) * (r * 0.55)
+    band = 7.0
+    a = np.clip((r - dist) / band, 0.0, 1.0)          # 1=岩斑, 0=底色
+    # 抖动阈值：让过渡带是碎的不是渐隐
+    noise = rng.random((S, S)).astype(np.float32)
+    a = (a > noise).astype(np.float32) * 0.85 + a * 0.15
+
+    rock = rock_base(rock_ramp, seed + 3)
+    mixed = base_img.astype(np.float32) * (1 - a[..., None]) + rock.astype(np.float32) * a[..., None]
+    out = quantize(np.clip(mixed, 0, 255), base_ramp)
+    # 斑块内部换成自己的色板（不跟底色板混，否则花岗岩的红会被灰吃掉）
+    core = dist < (r - band)
+    rock_q = quantize(rock.astype(np.float32), rock_ramp)
+    out[core] = rock_q[core]
+    return out
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    base = rock_base(DIORITE, 20261128)
+    base = speckle(base, DIORITE, 11)
+
+    tiles = [("v1_diorite", base)]
+    specs = [("v2_granite", GRANITE, 101, 88, 40), ("v3_tuff", TUFF, 202, 40, 86),
+             ("v4_slate", SLATE, 303, 78, 34)]
+    for name, ramp, seed, cx, cy in specs:
+        img = blend_patch(base, DIORITE, ramp, seed, cx, cy, 26)
+        img = speckle(img, DIORITE, seed + 9, 0.03, 0.02)
+        tiles.append((name, img))
+
+    for i, (name, img) in enumerate(tiles, start=1):
+        big = Image.fromarray(img, "RGB").resize((OUT, OUT), Image.NEAREST)
+        big.save(os.path.join(DIRT, "cliff_rock_v%d.png" % i))
+        big.save(os.path.join(SHOT, "rock_%s.png" % name))
+        print("OK", name, big.size)
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
-    for r in ROCKS:
-        build(*r)
+    main()
