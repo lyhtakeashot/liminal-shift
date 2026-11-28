@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpu1e2m0rla1y"
-path="res://.godot/imported/cliff_rock_3.png-e4570bf8ebbbc41a9627b0bb7d12e146.ctex"
+uid="uid://dka2yitk1djfy"
+path="res://.godot/imported/cliff_rock_big.png-cfd8dacf1ba37b33a7eab98bffd8665e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/village/scene/cliff_rock_3.png"
-dest_files=["res://.godot/imported/cliff_rock_3.png-e4570bf8ebbbc41a9627b0bb7d12e146.ctex"]
+source_file="res://assets/village/scene/cliff_rock_big.png"
+dest_files=["res://.godot/imported/cliff_rock_big.png-cfd8dacf1ba37b33a7eab98bffd8665e.ctex"]
 
 [params]
 

@@ -276,6 +276,13 @@ const CLIFF_LIPS := [
 	"assets/village/scene/cliff_lip_2.png",
 	"assets/village/scene/cliff_lip_3.png",
 ]
+## 512/1024 的无缝大瓦：崖面主体用它，周期 16~32 格，一屏看不出重复。
+## 32px 小瓦只留给崖顶草沿（草根本来就该密集重复）。
+const CLIFF_BIG := "assets/village/scene/cliff_rock_big.png"
+
+
+static func cliff_big() -> Texture2D:
+	return load_asset("res://" + CLIFF_BIG)
 
 
 static func cliff_rock(idx: int) -> Texture2D:

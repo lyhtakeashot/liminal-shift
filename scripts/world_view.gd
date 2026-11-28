@@ -105,6 +105,9 @@ var _p_time := false
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 断崖大瓦用世界坐标 uv 平铺（见 _draw_cliff），所以必须开纹理重复；
+	# 不开的话 uv>1 会被钳到边缘，整条崖面变成一根拉长的条纹。
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	# NPC 站位按帧分桶（N2 §4.3-②）：读一次就够，换年代不重读文件。
 	_npcs_by_frame = {}
 	for np in NpcData.load_all():
@@ -291,7 +294,8 @@ func _draw_back(offset: Vector2, tint: Color, alpha_mul: float, grade: bool) -> 
 					draw_colored_polygon(poly, c)
 
 
-## 断崖：逐格贴，岩面按格哈希轮转 4 个变体，每列最上一格换崖顶草沿。
+## 断崖：崖面用 1024×1024 无缝大瓦整段平铺（周期 32 格，一屏看不出重复），
+## 每列最上一格叠崖顶草沿瓦，最下一格压接地影。
 ## 段已在 `_poly_rects` 里按行升序合并好，所以「某列第一次出现的行号」就是该列顶行。
 func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 	var tops := {}
@@ -305,26 +309,60 @@ func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 			if not tops.has(gx):
 				tops[gx] = gy
 			bots[gx] = gy
+	var big := AssetDraw.cliff_big()
+	if big != null:
+		# 崖带纵向渐变：崖顶受光、崖脚沉入阴影。厚崖带（8~20 格）光靠平铺纹理
+		# 会读成"一片灰色地面"，加这层渐变才有"墙往下走"的纵深。
+		var ymin := 99999
+		var ymax := -99999
+		for gx_t in tops.keys():
+			ymin = mini(ymin, int(tops[gx_t]))
+			ymax = maxi(ymax, int(bots[gx_t]))
+		var span_h := maxi(1, ymax - ymin)
+		var per := float(big.get_width())
+		for span_b in spans:
+			var sb: Rect2 = span_b
+			var gyb := int(round(sb.position.y / AssetDraw.TILE))
+			var t := clampf(float(gyb - ymin) / float(span_h), 0.0, 1.0)
+			var f := 0.94 - 0.30 * t
+			var col := Color(sc.r * f, sc.g * f, sc.b * f, sc.a)
+			# 用世界坐标当 uv + texture_repeat：贴图相位跟着地图走，
+			# 不会因为"每段矩形各自从左上角开始铺"而在段与段之间出现竖缝。
+			var p0 := sb.position
+			var p1 := sb.position + Vector2(sb.size.x, 0)
+			var p2 := sb.position + sb.size
+			var p3 := sb.position + Vector2(0, sb.size.y)
+			var off := offset
+			draw_polygon(PackedVector2Array([p0 + off, p1 + off, p2 + off, p3 + off]),
+					PackedColorArray([col, col, col, col]),
+					PackedVector2Array([p0 / per, p1 / per, p2 / per, p3 / per]),
+					big)
 	for span in spans:
 		var sr2: Rect2 = span
 		var gy2 := int(round(sr2.position.y / AssetDraw.TILE))
 		var h0 := int(round(sr2.position.x / AssetDraw.TILE))
 		var h1 := int(round((sr2.position.x + sr2.size.x) / AssetDraw.TILE)) - 1
 		for gx2 in range(h0, h1 + 1):
-			var tex: Texture2D
-			var mod := sc
-			if int(tops.get(gx2, -9999)) == gy2:
-				tex = AssetDraw.cliff_lip(gx2 * 5 + gy2)
-			else:
-				tex = AssetDraw.cliff_rock(gx2 * 7 + gy2 * 3)
-			if int(bots.get(gx2, -9999)) == gy2:
-				# 崖带最下一格压暗：崖脚和草地之间需要一道接地影，否则整面墙"浮"在地上
-				mod = Color(sc.r * 0.74, sc.g * 0.74, sc.b * 0.74, sc.a)
-			if tex == null:
+			if int(tops.get(gx2, -9999)) != gy2:
 				continue
-			var dst := Rect2(Vector2(gx2, gy2) * AssetDraw.TILE + offset,
+			var lip := AssetDraw.cliff_lip(gx2 * 5 + gy2)
+			if lip == null:
+				continue
+			var ldst := Rect2(Vector2(gx2, gy2) * AssetDraw.TILE + offset,
 					Vector2(AssetDraw.TILE, AssetDraw.TILE))
-			draw_texture_rect(tex, dst, false, mod)
+			draw_texture_rect(lip, ldst, false, sc)
+	# 崖脚接地影：最下一格压一层半透明黑，否则整面崖"浮"在草地上
+	for span in spans:
+		var sr3: Rect2 = span
+		var gy3 := int(round(sr3.position.y / AssetDraw.TILE))
+		var k0 := int(round(sr3.position.x / AssetDraw.TILE))
+		var k1 := int(round((sr3.position.x + sr3.size.x) / AssetDraw.TILE)) - 1
+		for gx3 in range(k0, k1 + 1):
+			if int(bots.get(gx3, -9999)) != gy3:
+				continue
+			var sdst := Rect2(Vector2(gx3, gy3) * AssetDraw.TILE + offset,
+					Vector2(AssetDraw.TILE, AssetDraw.TILE))
+			draw_rect(sdst, Color(0, 0, 0, 0.22))
 
 
 ## polygon → 32px 格平铺段（缓存，世界坐标、格对齐）。
