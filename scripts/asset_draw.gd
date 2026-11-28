@@ -101,6 +101,7 @@ const POLYGON_TILE_KIND := {
 	"河": "river",
 	"路": "road",
 	"岛": "ground",   # 内岛＝草地，复用地面瓦片（原先无图 ⇒ 纯色圆盘）
+	"崖": "cliff_global",   # 断崖岩面：全局一张 32px 层理瓦，不随帧变
 }
 
 static var _tex_cache := {}
@@ -258,10 +259,16 @@ static func river_tex(frame_id: String) -> Texture2D:
 
 
 ## polygon 按 label 分派瓦片（§3.2）。分派不出来回 null（调用方画纯色）。
+## `"崖"` 是全局共用瓦（不随帧变）：断崖断面上百年不变，五帧同一张，
+## 少三份重复文件，也避免「a1 的崖色和 a5 不一样」这种穿帮。
+const CLIFF_TEX := "assets/village/scene/cliff_rock.png"
+
 static func polygon_tex(frame_id: String, label: String) -> Texture2D:
 	var kind := String(POLYGON_TILE_KIND.get(label, ""))
 	if kind.is_empty():
 		return null
+	if kind == "cliff_global":
+		return load_asset("res://" + CLIFF_TEX)
 	return tile_tex(frame_id, kind)
 
 

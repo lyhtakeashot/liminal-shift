@@ -71,3 +71,7 @@ assets/audio_raw/
 assets/npc_raw/
 assets/music_raw/
 assets/art_raw/
+
+# process screenshots & previews (regenerated locally, not shipped)
+lab/_shots/
+_mdtest/house_art_preview/

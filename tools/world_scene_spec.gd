@@ -79,6 +79,8 @@ static func classify(sd: Dictionary) -> Dictionary:
 					return {"layer": "Overlay", "kind": "island"}
 				"山":
 					return {"layer": "Overlay", "kind": "hill"}
+				"崖":
+					return {"layer": "Overlay", "kind": "cliff"}
 			return {"layer": "Overlay", "kind": "polygon"}
 	return {"layer": "", "kind": "unknown"}
 
@@ -104,6 +106,9 @@ static func kind_texture(frame_id: String, kind: String, sd: Dictionary) -> Text
 			return AssetDraw.polygon_tex(frame_id, "岛")
 		"hill":
 			return AssetDraw.polygon_tex(frame_id, "山")
+		"cliff":
+			# 断崖岩面：全局一张 32px 竖柱瓦，不随帧变（与运行时 polygon_tex 同一条路径）
+			return AssetDraw.polygon_tex(frame_id, "崖")
 		"dam":
 			return AssetDraw.scene_tex(frame_id, "dam")
 		"stele":
