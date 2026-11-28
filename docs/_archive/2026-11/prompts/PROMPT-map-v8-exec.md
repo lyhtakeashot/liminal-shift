@@ -43,7 +43,7 @@
 
 - 格 `(gx, gy)` 的格心 = `((gx+0.5)*32, (gy+0.5)*32)`；
 - 到环心距离 `d = |格心 − (2048,1664)|`；
-- `d ≤ 288` → 内岛（`label:"岛"`）；
+- `d ≤ 160` → 内岛（`label:"岛"`）；
 - `160 < d ≤ 288` → 环道（`label:"路"`）。
 
 > 注意：内岛是**实心格圆**，环道是**环带**。两者都必须是**闭合多边形**，顶点按格点边界逐个走出来（就是常见的「像素圆」算法：中点圆/Bresenham 变体，或直接沿格边界走一圈），不要用采样圆弧再取整 —— 那样会得到重复点、自交或漏格。
@@ -71,9 +71,9 @@
    - 改前打印「最长公共前后缀行号」，改后打印「只有哪几行变了」（`data/frames.json` 约 5k 行，四条 polygon 各占一行）。
 3. 重烘场景：
    ```
-   Start-Process -FilePath "<godot>" -ArgumentList '--headless','--path','.', '-s','res://tools/bake_world_scene.gd' -Wait
+   cmd /c "\"<godot>\" --headless --path . -s res://tools/bake_world_scene.gd > lab\_out_bake.txt 2>&1"
    ```
-   > 本机 `& godot ...` 抓 stdout 会 Access denied，必须用 `Start-Process -RedirectStandardOutput` 或 `-Wait` 后读文件。
+   > **2026-11-27 实测：`Start-Process -RedirectStandardOutput` 已被沙箱拒（`Access is denied`），`& godot ...` 同样不成。唯一可用姿势是 `cmd /c "..."` 加 `> lab\_out.txt 2>&1`，再 `Get-Content` 读文件。** 控制台是 GBK，中文关键字会是乱码，只认英文关键字（`fails=` / `PASS`）。godot 打印的 `user://logs` 打不开是沙箱正常噪声，忽略。
 
 ---
 
@@ -124,7 +124,7 @@ _mdtest/interior_check.gd     → ALL PASS
 
 - Godot：`D:\steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`
 - Python：`C:\Users\lyh\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`（含 numpy/Pillow）
-- 跑检查：`--headless --path . -s res://_mdtest/<name>.gd`，**看关键字不看退出码**（剧本里有 `quit(1)` 的守卫，退出码不可信）
+- 跑检查：`cmd /c "\"<godot>\" --headless --path . -s res://_mdtest/<name>.gd > lab\_out.txt 2>&1"` 然后 `Get-Content lab\_out.txt`，**看关键字不看退出码**（剧本里有 `quit(1)` 的守卫，退出码不可信）
 - `tile_wire_check` 要拿像素必须**去掉 `--headless`**
 - `git add` 只加白名单里的文件，**绝不 `git add -A`**；**不许 push**（推送由 lead 定时安排）
 - 中文提交信息：先 `write` 成 `lab/_msg_xxx.txt`，再 `git commit -F`

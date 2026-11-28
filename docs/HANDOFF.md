@@ -762,7 +762,7 @@ git push -u origin main
 	  - [ ] 旁听：2 人以上同站 → 一段对话文字（**代码增量约 5 行**，`hud.gd` 的 `_wrap` 认换行符）
 	  - [ ] 对话：单个 NPC → 主角问一句、NPC 答、转身就忘（**约 200–240 行**，新增 `dialogue.gd`）
 	  - [ ] 主角虚化：与 NPC 重叠时半透明 + 轻微色差（纯视觉，不影响任何判定）
-	        → **绘制通道 L17 已备好**：`player.gd:118` `_phase_color()` + `world_view.set_player_state()` 第 5 位 `phasing`；NPC 版本只需在重叠时置 true，别另写一套
+			→ **绘制通道 L17 已备好**：`player.gd:118` `_phase_color()` + `world_view.set_player_state()` 第 5 位 `phasing`；NPC 版本只需在重叠时置 true，别另写一套
 - [ ] **人声文案**：旁听 21 条 + 对话 5 段（`docs/npc.md` §5）
 
 ### P2 · 决定完成度
