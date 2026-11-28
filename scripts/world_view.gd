@@ -1,4 +1,4 @@
-﻿extends Control
+extends Control
 
 ## 把当前帧的 shapes 直接画出来。没有图片资源、没有场景继承 —— 全是数据。
 ##
@@ -839,8 +839,6 @@ const FAMILY := {
 	# id，三位共 15 个，全部指向 assets/village/houses/<族>/<帧>_*.png 里已有的图）。
 	# 年代缺口（位1：1976 后陆家没了；位2：2026 无周家图；位3：郑家只在 2001 有图）用
 	# 同体量的近族老楼图顶替，不另造美术 —— 三栋都不可进，观感差异写在 FEEDBACK 里。
-	"bnd_h1": ["lu", "a1"], "bnd_h2": ["lu", "a2"], "bnd_h3": ["lu", "a3"],
-	"bnd_h4": ["zheng", "a4"], "bnd_h5": ["shen", "a5"],
 }
 
 
@@ -1144,12 +1142,8 @@ func _draw_roof(data: Dictionary, hpos: Vector2, offset: Vector2, tint: Color,
 	# 玩家在 wings 内 → 屋顶整块消失（house-spec §4.8.4，娃娃屋剖视，无渐变）
 	# 2026-11-26：北侧房檐带同样让开 —— 站在房子北面（含檐下、北院）必须看得见室内，
 	# 否则从北侧只能看见一片屋顶，"进去看家具" 这条玩法在北侧完全不可达。
-	# ⚠️ 例外 `sealed`（V9 边界装饰空房）：无门、室内封死、进不去 ⇒ 没有"看进去"这回事，
-	#    屋顶必须恒画。否则站在北面 96px 檐带里，房子会露出没有屋顶的墙壳
-	#    （用户 2026-11-28 报的「为什么连房顶都没有了」正是这个观感）。
-	if not bool(data.get("sealed", false)):
-		if _player_inside(data, hpos) or _player_in_roof_apron(data, hpos):
-			return
+	if _player_inside(data, hpos) or _player_in_roof_apron(data, hpos):
+		return
 	var roof_col := _shade(ROOF_COLOR, tint, alpha_mul, grade)
 	var ridge_col := _shade(ROOF_RIDGE, tint, alpha_mul, grade)
 	var eave_col := _shade(ROOF_EAVE, tint, alpha_mul, grade)

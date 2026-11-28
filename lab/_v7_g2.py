@@ -66,7 +66,13 @@ def edge_of(s):
             if x <= 1 or x >= GW - 2 or y <= 1 or y >= GH - 2}
 
 
-old = json.load(open(os.path.join(ROOT, 'lab', '_v7_head_frames.json'), encoding='utf-8'))
+_HEAD = os.path.join(ROOT, 'lab', '_v7_head_frames.json')
+if not os.path.exists(_HEAD):
+    # 派生物，不入库：直接从 git 取 HEAD 的帧表落一份临时副本
+    import subprocess
+    open(_HEAD, 'wb').write(subprocess.run(['git', 'show', 'HEAD:data/frames.json'],
+                                           cwd=ROOT, capture_output=True).stdout)
+old = json.load(open(_HEAD, encoding='utf-8'))
 new = json.load(open(os.path.join(ROOT, 'data', 'frames.json'), encoding='utf-8'))
 old_by = {f['id']: f for f in old['frames']}
 
