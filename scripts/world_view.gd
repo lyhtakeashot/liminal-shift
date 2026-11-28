@@ -834,17 +834,15 @@ const FAMILY := {
 	"market": ["market", "a4"],
 	"shen_a4": ["shen", "a4"], "zhou_a4": ["zhou", "a4"], "zheng_a4": ["zheng", "a4"],
 	"shen_a5": ["shen", "a5"], "toyshop": ["toyshop", "a5"], "school": ["school", "a5"],
-	# V9 边界装饰房：三个固定房位（位1 陆家 / 位2 周家 / 位3 郑家），五帧同一 lot/pos，
-	# 贴图**按帧取该帧实有、且体量最接近的那一族的图**（FAMILY 是全局表 ⇒ 一位一帧一个
-	# id，三位共 15 个，全部指向 assets/village/houses/<族>/<帧>_*.png 里已有的图）。
-	# 年代缺口（位1：1976 后陆家没了；位2：2026 无周家图；位3：郑家只在 2001 有图）用
-	# 同体量的近族老楼图顶替，不另造美术 —— 三栋都不可进，观感差异写在 FEEDBACK 里。
-	"bnd_a1": ["lu", "a1"], "bnd_a2": ["lu", "a2"], "bnd_a3": ["lu", "a3"],
-	"bnd_a4": ["zheng", "a4"], "bnd_a5": ["zheng", "a4"],
-	"bnd_b1": ["zhou", "a1"], "bnd_b2": ["zhou", "a2"], "bnd_b3": ["zhou", "a3"],
-	"bnd_b4": ["zhou", "a4"], "bnd_b5": ["zhou", "a4"],
+	# V8 边界装饰房：地图东侧崖下三个固定房位，五帧同一 lot/pos，贴图按帧取
+	# **该帧真实存在的房子**（不许跨年代借图 ⇒ FAMILY 是全局表，所以一位一帧一个 id，
+	# 三个位共 15 个 id，全部指向 assets/village/houses/<族>/<帧>_*.png 里已有的图）。
+	"bnd_a1": ["zhou", "a1"], "bnd_a2": ["zhou", "a2"], "bnd_a3": ["zhou", "a3"],
+	"bnd_a4": ["zheng", "a4"], "bnd_a5": ["market", "a4"],
+	"bnd_b1": ["lu", "a1"], "bnd_b2": ["lu", "a2"], "bnd_b3": ["lu", "a3"],
+	"bnd_b4": ["zhou", "a4"], "bnd_b5": ["school", "a5"],
 	"bnd_c1": ["shen", "a1"], "bnd_c2": ["shen", "a2"], "bnd_c3": ["shen", "a3"],
-	"bnd_c4": ["zheng", "a4"], "bnd_c5": ["zheng", "a4"],
+	"bnd_c4": ["market", "a4"], "bnd_c5": ["toyshop", "a5"],
 }
 
 
@@ -1148,12 +1146,8 @@ func _draw_roof(data: Dictionary, hpos: Vector2, offset: Vector2, tint: Color,
 	# 玩家在 wings 内 → 屋顶整块消失（house-spec §4.8.4，娃娃屋剖视，无渐变）
 	# 2026-11-26：北侧房檐带同样让开 —— 站在房子北面（含檐下、北院）必须看得见室内，
 	# 否则从北侧只能看见一片屋顶，"进去看家具" 这条玩法在北侧完全不可达。
-	# ⚠️ 例外 `sealed`（V9 边界装饰空房）：无门、室内封死、进不去 ⇒ 没有"看进去"这回事，
-	#    屋顶必须恒画。否则站在北面 96px 檐带里，房子会露出没有屋顶的墙壳
-	#    （用户 2026-11-28 报的「为什么连房顶都没有了」正是这个观感）。
-	if not bool(data.get("sealed", false)):
-		if _player_inside(data, hpos) or _player_in_roof_apron(data, hpos):
-			return
+	if _player_inside(data, hpos) or _player_in_roof_apron(data, hpos):
+		return
 	var roof_col := _shade(ROOF_COLOR, tint, alpha_mul, grade)
 	var ridge_col := _shade(ROOF_RIDGE, tint, alpha_mul, grade)
 	var eave_col := _shade(ROOF_EAVE, tint, alpha_mul, grade)

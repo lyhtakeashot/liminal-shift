@@ -4082,36 +4082,6 @@
               1728
             ]
           ]
-        },
-        {
-          "type": "house",
-          "id": "bnd_a1",
-          "pos": [
-            288,
-            1888
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_b1",
-          "pos": [
-            384,
-            2176
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_c1",
-          "pos": [
-            2464,
-            2752
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
         }
       ],
       "hotspots": [
@@ -8273,36 +8243,6 @@
               1728
             ]
           ]
-        },
-        {
-          "type": "house",
-          "id": "bnd_a2",
-          "pos": [
-            288,
-            1888
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_b2",
-          "pos": [
-            384,
-            2176
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_c2",
-          "pos": [
-            2464,
-            2752
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
         }
       ],
       "hotspots": [
@@ -12292,36 +12232,6 @@
               1728
             ]
           ]
-        },
-        {
-          "type": "house",
-          "id": "bnd_a3",
-          "pos": [
-            288,
-            1888
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_b3",
-          "pos": [
-            384,
-            2176
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_c3",
-          "pos": [
-            2464,
-            2752
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
         }
       ],
       "hotspots": [
@@ -14709,36 +14619,6 @@
               1728
             ]
           ]
-        },
-        {
-          "type": "house",
-          "id": "bnd_a4",
-          "pos": [
-            288,
-            1888
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_b4",
-          "pos": [
-            384,
-            2176
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_c4",
-          "pos": [
-            2464,
-            2752
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
         }
       ],
       "hotspots": [
@@ -17140,36 +17020,6 @@
               1728
             ]
           ]
-        },
-        {
-          "type": "house",
-          "id": "bnd_a5",
-          "pos": [
-            288,
-            1888
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_b5",
-          "pos": [
-            384,
-            2176
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
-        },
-        {
-          "type": "house",
-          "id": "bnd_c5",
-          "pos": [
-            2464,
-            2752
-          ],
-          "solid": true,
-          "note": "v9 边界装饰空屋·无门·不可进入"
         }
       ],
       "hotspots": [
