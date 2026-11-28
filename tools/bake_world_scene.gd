@@ -35,6 +35,10 @@ const OUT_DIR := "res://scenes/world"
 const TILE := 32.0
 const EXTRUDE := 32.0
 const CIRCLE_SEGS := 32
+## v7 院门：烘焙静态场景时用院墙瓦压成木色（运行时 world_view 是程序化画木板门，
+## 这里只求顶视图「一眼看出是门」；两者格子覆盖完全一致，见 scene_bake_check）。
+## 数值是倒推的：院墙瓦均色 #948266 × 本色 ≈ #6a4a30（运行时门板的木色）。
+const GATE_WOOD := Color("#b79178")
 
 var _seq := 0
 var _missing: Array = []
@@ -284,7 +288,18 @@ func _bake_overlay(overlay: Node2D, f: FrameData, sd: Dictionary, kind: String) 
 		"rect":
 			var r := Spec.rect_of(sd)
 			var tex2 := Spec.kind_texture(f.id, kind, sd)
-			if tex2 != null:
+			# v7 院子：院墙是一条 31 格长墙，必须 1:1 平铺；
+			# 用 _mk_sprite 拉伸会把一张 32px 瓦扯成 992px 宽的横条（砖缝全糊）。
+			var tiled := kind == "yard_wall" or kind == "yard_gate"
+			if tex2 != null and tiled:
+				var yard_col := Color.WHITE
+				if kind == "yard_gate":
+					yard_col = GATE_WOOD
+				var tp := _mk_tiled_rect(r, tex2, yard_col, "Overlay_" + kind)
+				tp.z_index = zoff
+				overlay.add_child(tp)
+				_stat["poly"] += 1
+			elif tex2 != null:
 				var spr := _mk_sprite(tex2, r.position, r.size, r.end.y, "Overlay_" + kind)
 				spr.z_index = zoff
 				overlay.add_child(spr)
@@ -569,6 +584,25 @@ func _mk_sprite(tex: Texture2D, draw_pos: Vector2, draw_size: Vector2, sort_y: f
 	if absf(sc.x - 1.0) > 0.001:
 		spr.offset.x = 0.0  # position.x 已对齐左沿，横向不需要偏移
 	return spr
+
+
+## 世界坐标 1:1 平铺的矩形（瓦片类 rect 专用）：polygon 与 uv 都用**世界坐标**，
+## texture_repeat=ENABLED ⇒ uv(0,0) 对齐世界原点，32px 瓦每 32px 重复一次，
+## 与 Water 的 polygon 填法同一套口径（C1 单格可平铺）。
+## Overlay 层不是 y-sort，所以这里直接用绝对坐标、不设 position。
+func _mk_tiled_rect(r: Rect2, tex: Texture2D, col: Color, nm: String) -> Polygon2D:
+	var p := Polygon2D.new()
+	p.name = _nm(nm)
+	_stat["node"] += 1
+	var pts := PackedVector2Array([
+		r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y),
+	])
+	p.polygon = pts
+	p.uv = pts
+	p.texture = tex
+	p.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	p.color = col
+	return p
 
 
 ## y-sort 层里的一个实心矩形：节点 position 就是这个 rect 的**排序键 y**，

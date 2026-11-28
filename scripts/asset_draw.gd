@@ -47,8 +47,11 @@ const SCENE_FILES := {
 }
 
 ## 三帧共用的场景小件（界碑 2026-11-26 已删除，只剩坝）
+## v7：`wall_courtyard` = 东街院墙瓦（32×32 夯土+错缝砖，五帧共用一张，
+## 年代差靠帧 tint 着色 ⇒ 不新增美术、也不会出现「a1 院墙比 a5 新」的穿帮）。
 const SHARED_SCENE := {
 	"dam": "assets/village/scene/dam.png",
+	"wall_courtyard": "assets/village/scene/wall_courtyard.png",
 }
 
 ## 32px 单方格**平铺**瓦片（L8 · 地图视觉口径 C1/C3）。

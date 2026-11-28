@@ -33,6 +33,7 @@ const YSORT_LAYERS := ["Props"]
 ## 子节点用「相对偏移」把它还原成这张表里的绝对值）。
 const OVERLAY_Z := {
 	"ring_road": -86, "island": -85, "hill": -84, "signpost": -81, "dam": -80, "polygon": -84,
+	"yard_wall": -82, "yard_gate": -82,
 }
 
 ## 缺图时纯色降级用的颜色来源：优先 shape 自带的 color 字段（数据说了算）。
@@ -66,6 +67,12 @@ static func classify(sd: Dictionary) -> Dictionary:
 					return {"layer": "Props", "kind": "stele"}
 				"路标":
 					return {"layer": "Props", "kind": "signpost"}
+				# v7 东街院子：院墙 / 院门都是「背景层里一条会抬起来的墙」——
+				# 归 Overlay 而不是 Props，因为 Props 是 y-sort 立件、会被玩家踩着排序。
+				"院墙":
+					return {"layer": "Overlay", "kind": "yard_wall"}
+				"院门":
+					return {"layer": "Overlay", "kind": "yard_gate"}
 				"":
 					return {"layer": "Field", "kind": "field"}
 			return {"layer": "Props", "kind": "prop_rect"}
@@ -111,6 +118,9 @@ static func kind_texture(frame_id: String, kind: String, sd: Dictionary) -> Text
 			return AssetDraw.polygon_tex(frame_id, "崖")
 		"dam":
 			return AssetDraw.scene_tex(frame_id, "dam")
+		"yard_wall", "yard_gate":
+			# v7：院墙瓦（32px 夯土错缝砖）全局一张，院门在烘焙阶段用同一张压成木色
+			return AssetDraw.scene_tex(frame_id, "wall_courtyard")
 		"stele":
 			return AssetDraw.scene_tex(frame_id, "stele")
 		"tree", "well", "circle":
