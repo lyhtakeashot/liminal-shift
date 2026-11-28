@@ -317,7 +317,7 @@ func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 	var span_h := maxi(1, ymax - ymin)
 	# 4 张 512 变体按「512px 方块」轮换：单张大瓦只是把周期拉长，玩家贴着崖走
 	# 几十步还是会撞上同一张；按方块换变体，任意相邻方块的图案都不同 = 没有周期。
-	const BLOCK := 256.0
+	const BLOCK := 512.0
 	for span_b in spans:
 		var sb: Rect2 = span_b
 		var gyb := int(round(sb.position.y / AssetDraw.TILE))
@@ -341,8 +341,8 @@ func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 				var q3 := Vector2(x, sb.position.y + sb.size.y)
 				draw_polygon(PackedVector2Array([q0 + offset, q1 + offset, q2 + offset, q3 + offset]),
 						PackedColorArray([col, col, col, col]),
-						PackedVector2Array([(q0 - org) / BLOCK, (q1 - org) / BLOCK,
-								(q2 - org) / BLOCK, (q3 - org) / BLOCK]),
+						PackedVector2Array([(q0 - org) / float(tex.get_width()), (q1 - org) / float(tex.get_width()),
+								(q2 - org) / float(tex.get_width()), (q3 - org) / float(tex.get_width())]),
 						tex)
 			x = nx
 	for span in spans:
