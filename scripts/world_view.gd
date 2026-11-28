@@ -314,34 +314,42 @@ func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 			if not tops.has(gx):
 				tops[gx] = gy
 			bots[gx] = gy
-	var big := AssetDraw.cliff_big()
-	if big != null:
-		# 崖带纵向渐变：崖顶受光、崖脚沉入阴影。厚崖带（8~20 格）光靠平铺纹理
-		# 会读成"一片灰色地面"，加这层渐变才有"墙往下走"的纵深。
-		var ymin := 99999
-		var ymax := -99999
-		for gx_t in tops.keys():
-			ymin = mini(ymin, int(tops[gx_t]))
-			ymax = maxi(ymax, int(bots[gx_t]))
-		var span_h := maxi(1, ymax - ymin)
-		var per := float(big.get_width())
-		for span_b in spans:
-			var sb: Rect2 = span_b
-			var gyb := int(round(sb.position.y / AssetDraw.TILE))
-			var t := clampf(float(gyb - ymin) / float(span_h), 0.0, 1.0)
-			var f := 0.94 - 0.30 * t
-			var col := Color(sc.r * f, sc.g * f, sc.b * f, sc.a)
-			# 用世界坐标当 uv + texture_repeat：贴图相位跟着地图走，
-			# 不会因为"每段矩形各自从左上角开始铺"而在段与段之间出现竖缝。
-			var p0 := sb.position
-			var p1 := sb.position + Vector2(sb.size.x, 0)
-			var p2 := sb.position + sb.size
-			var p3 := sb.position + Vector2(0, sb.size.y)
-			var off := offset
-			draw_polygon(PackedVector2Array([p0 + off, p1 + off, p2 + off, p3 + off]),
-					PackedColorArray([col, col, col, col]),
-					PackedVector2Array([p0 / per, p1 / per, p2 / per, p3 / per]),
-					big)
+	var ymin := 99999
+	var ymax := -99999
+	for gx_t in tops.keys():
+		ymin = mini(ymin, int(tops[gx_t]))
+		ymax = maxi(ymax, int(bots[gx_t]))
+	var span_h := maxi(1, ymax - ymin)
+	# 4 张 512 变体按「512px 方块」轮换：单张大瓦只是把周期拉长，玩家贴着崖走
+	# 几十步还是会撞上同一张；按方块换变体，任意相邻方块的图案都不同 = 没有周期。
+	const BLOCK := 512.0
+	for span_b in spans:
+		var sb: Rect2 = span_b
+		var gyb := int(round(sb.position.y / AssetDraw.TILE))
+		var t := clampf(float(gyb - ymin) / float(span_h), 0.0, 1.0)
+		var f := 0.94 - 0.30 * t
+		var col := Color(sc.r * f, sc.g * f, sc.b * f, sc.a)
+		# 用世界坐标当 uv + texture_repeat：贴图相位跟着地图走，
+		# 不会因为"每段矩形各自从左上角开始铺"而在段与段之间出现竖缝。
+		var by := int(floor(sb.position.y / BLOCK))
+		var x := sb.position.x
+		var xend := sb.position.x + sb.size.x
+		while x < xend:
+			var bx := int(floor(x / BLOCK))
+			var nx := minf(xend, (float(bx) + 1.0) * BLOCK)
+			var tex: Texture2D = AssetDraw.cliff_var(bx * 7 + by * 13)
+			if tex != null:
+				var org := Vector2(float(bx) * BLOCK, float(by) * BLOCK)
+				var q0 := Vector2(x, sb.position.y)
+				var q1 := Vector2(nx, sb.position.y)
+				var q2 := Vector2(nx, sb.position.y + sb.size.y)
+				var q3 := Vector2(x, sb.position.y + sb.size.y)
+				draw_polygon(PackedVector2Array([q0 + offset, q1 + offset, q2 + offset, q3 + offset]),
+						PackedColorArray([col, col, col, col]),
+						PackedVector2Array([(q0 - org) / BLOCK, (q1 - org) / BLOCK,
+								(q2 - org) / BLOCK, (q3 - org) / BLOCK]),
+						tex)
+			x = nx
 	for span in spans:
 		var sr2: Rect2 = span
 		var gy2 := int(round(sr2.position.y / AssetDraw.TILE))
@@ -368,6 +376,48 @@ func _draw_cliff(spans: Array, offset: Vector2, sc: Color) -> void:
 			var sdst := Rect2(Vector2(gx3, gy3) * AssetDraw.TILE + offset,
 					Vector2(AssetDraw.TILE, AssetDraw.TILE))
 			draw_rect(sdst, Color(0, 0, 0, 0.22))
+	# 崖体投影 + 崖顶亮棱：让崖"凸起来"的两条关键线索。
+	# 做法：把崖占的格建成集合，只在**暴露的边**上画（邻格不是崖）——
+	# 逐格画一整块会把内部也糊黑，而按"列"判断在锯齿边缘会整段漏掉。
+	var t := AssetDraw.TILE
+	var cells := {}
+	for span_c in spans:
+		var rc: Rect2 = span_c
+		var cy := int(round(rc.position.y / t))
+		var cx0 := int(round(rc.position.x / t))
+		var cx1 := int(round((rc.position.x + rc.size.x) / t)) - 1
+		for cx in range(cx0, cx1 + 1):
+			cells[Vector2i(cx, cy)] = true
+	for key in cells.keys():
+		var k: Vector2i = key
+		var x0 := float(k.x) * t + offset.x
+		var y0 := float(k.y) * t + offset.y
+		# 顶棱：受光的 3px 亮线（崖顶草沿下面那道）
+		if not cells.has(Vector2i(k.x, k.y - 1)):
+			draw_rect(Rect2(Vector2(x0, y0), Vector2(t, 3.0)), Color(1, 1, 1, 0.13))
+		# 崖壁侧立面：暴露边**内侧**压暗一条，模拟岩壁朝下/侧背光的面。
+		# 这一笔比外面的投影更关键 —— 没有它，崖就是一块贴在地上的色块。
+		if not cells.has(Vector2i(k.x, k.y + 1)):
+			draw_rect(Rect2(Vector2(x0, y0 + t - 4.0), Vector2(t, 4.0)), Color(0, 0, 0, 0.30))
+			draw_rect(Rect2(Vector2(x0, y0 + t - 10.0), Vector2(t, 6.0)), Color(0, 0, 0, 0.16))
+		if not cells.has(Vector2i(k.x + 1, k.y)):
+			draw_rect(Rect2(Vector2(x0 + t - 4.0, y0), Vector2(4.0, t)), Color(0, 0, 0, 0.28))
+			draw_rect(Rect2(Vector2(x0 + t - 10.0, y0), Vector2(6.0, t)), Color(0, 0, 0, 0.15))
+		if not cells.has(Vector2i(k.x - 1, k.y)):
+			draw_rect(Rect2(Vector2(x0, y0), Vector2(4.0, t)), Color(0, 0, 0, 0.28))
+			draw_rect(Rect2(Vector2(x0 + 4.0, y0), Vector2(6.0, t)), Color(0, 0, 0, 0.15))
+		# 南侧落地投影：玩家最常走到这一侧，三段递减
+		if not cells.has(Vector2i(k.x, k.y + 1)):
+			draw_rect(Rect2(Vector2(x0, y0 + t), Vector2(t, 6.0)), Color(0, 0, 0, 0.26))
+			draw_rect(Rect2(Vector2(x0, y0 + t + 6.0), Vector2(t, 6.0)), Color(0, 0, 0, 0.18))
+			draw_rect(Rect2(Vector2(x0, y0 + t + 12.0), Vector2(t, 8.0)), Color(0, 0, 0, 0.10))
+		# 东西两侧落地投影
+		if not cells.has(Vector2i(k.x + 1, k.y)):
+			draw_rect(Rect2(Vector2(x0 + t, y0), Vector2(6.0, t)), Color(0, 0, 0, 0.22))
+			draw_rect(Rect2(Vector2(x0 + t + 6.0, y0), Vector2(6.0, t)), Color(0, 0, 0, 0.13))
+		if not cells.has(Vector2i(k.x - 1, k.y)):
+			draw_rect(Rect2(Vector2(x0 - 6.0, y0), Vector2(6.0, t)), Color(0, 0, 0, 0.22))
+			draw_rect(Rect2(Vector2(x0 - 12.0, y0), Vector2(6.0, t)), Color(0, 0, 0, 0.13))
 
 
 ## polygon → 32px 格平铺段（缓存，世界坐标、格对齐）。

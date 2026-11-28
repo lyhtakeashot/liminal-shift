@@ -264,7 +264,7 @@ static func river_tex(frame_id: String) -> Texture2D:
 ## polygon 按 label 分派瓦片（§3.2）。分派不出来回 null（调用方画纯色）。
 ## `"崖"` 是全局共用瓦组（不随帧变）：断崖断面上百年不变，五帧同一套，
 ## 少三份重复文件，也避免「a1 的崖色和 a5 不一样」这种穿帮。
-const CLIFF_TEX := "assets/village/scene/cliff_rock.png"
+const CLIFF_TEX := "assets/village/scene/cliff_rock_v1.png"
 ## 4 个岩面变体 + 3 个崖顶草沿变体。单张 32px 瓦平铺，图案每 32px 重复一次，
 ## 一屏就有十几排一样的碎面；运行时按格坐标哈希轮转变体，重复周期拉到 128px 以上。
 ## 崖顶草沿是"这里比村子高"的第一眼线索（星露谷的山体靠的就是这条草沿，不是岩面）。
@@ -279,13 +279,18 @@ const CLIFF_LIPS := [
 	"assets/village/scene/cliff_lip_2.png",
 	"assets/village/scene/cliff_lip_3.png",
 ]
-## 512/1024 的无缝大瓦：崖面主体用它，周期 16~32 格，一屏看不出重复。
-## 32px 小瓦只留给崖顶草沿（草根本来就该密集重复）。
-const CLIFF_BIG := "assets/village/scene/cliff_rock_big.png"
+## 崖面主体：4 张 512×512 无缝变体，运行时按 512px 方块随机取一张
+## （单张大瓦只能把周期拉长，贴着崖走几十步还是会撞上同一张；按方块换变体等于没有周期）。
+const CLIFF_VARS := [
+	"assets/village/scene/cliff_rock_v1.png",
+	"assets/village/scene/cliff_rock_v2.png",
+	"assets/village/scene/cliff_rock_v3.png",
+	"assets/village/scene/cliff_rock_v4.png",
+]
 
 
-static func cliff_big() -> Texture2D:
-	return load_asset("res://" + CLIFF_BIG)
+static func cliff_var(idx: int) -> Texture2D:
+	return load_asset("res://" + CLIFF_VARS[absi(idx) % CLIFF_VARS.size()])
 
 
 static func cliff_rock(idx: int) -> Texture2D:
