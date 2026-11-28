@@ -248,11 +248,6 @@ func _draw_back(offset: Vector2, tint: Color, alpha_mul: float, grade: bool) -> 
 					draw_texture_rect(dtex, Rect2(rect.position + offset, rect.size), false, sc)
 				else:
 					draw_rect(Rect2(rect.position + offset, rect.size), c, true)
-			elif label == "院墙" or label == "院门":
-				# v7 东街院子：院墙 1 格厚（40 格长的那种 rect 宽 > 1 格 ⇒ 不进
-				# _is_standing_rect、也不该走 _draw_prop 的纯色块），在这里按
-				# 32px 瓦片平铺 + 抬高 12px 的伪 3D 顶面/南立面画。
-				_draw_yard_wall(sd, offset, tint, alpha_mul, grade)
 			elif label != "":
 				# 其余带 label 的 rect 是「立着的小件」→ 前景层（_draw_prop），地面层不画
 				pass
@@ -829,6 +824,15 @@ const FAMILY := {
 	"market": ["market", "a4"],
 	"shen_a4": ["shen", "a4"], "zhou_a4": ["zhou", "a4"], "zheng_a4": ["zheng", "a4"],
 	"shen_a5": ["shen", "a5"], "toyshop": ["toyshop", "a5"], "school": ["school", "a5"],
+	# V8 边界装饰房：地图东侧崖下三个固定房位，五帧同一 lot/pos，贴图按帧取
+	# **该帧真实存在的房子**（不许跨年代借图 ⇒ FAMILY 是全局表，所以一位一帧一个 id，
+	# 三个位共 15 个 id，全部指向 assets/village/houses/<族>/<帧>_*.png 里已有的图）。
+	"bnd_a1": ["zhou", "a1"], "bnd_a2": ["zhou", "a2"], "bnd_a3": ["zhou", "a3"],
+	"bnd_a4": ["zheng", "a4"], "bnd_a5": ["market", "a4"],
+	"bnd_b1": ["lu", "a1"], "bnd_b2": ["lu", "a2"], "bnd_b3": ["lu", "a3"],
+	"bnd_b4": ["zhou", "a4"], "bnd_b5": ["school", "a5"],
+	"bnd_c1": ["shen", "a1"], "bnd_c2": ["shen", "a2"], "bnd_c3": ["shen", "a3"],
+	"bnd_c4": ["market", "a4"], "bnd_c5": ["toyshop", "a5"],
 }
 
 
@@ -984,79 +988,6 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 			draw_rect(Rect2(rect.position + offset, rect.size), c, true)
 		if label != "" and offset == Vector2.ZERO:
 			_draw_label(label, rect.position + offset + Vector2(3, 10), c)
-
-
-## v7 东街院子：院墙 / 院门（`label:"院墙"` / `label:"院门"`，1 格厚，solid:true）。
-## 画法与 `_draw_walls_row` 同一套「纯垂直抬升」：
-##   顶面 = 整块 rect 抬高 RAISE 后按 32px 瓦平铺；南立面 = rect 最南 RAISE 像素压暗。
-## 为什么墙只抬 12px：玩家半径 14 > 12 ⇒ 贴墙走时脚线永远落在墙顶之上，
-## 不会出现 house 那条「人站在墙上」的 L9 问题，所以院墙可以放心留在背景层
-## （不必像房子那样把墙行补贴回前景层排序）。
-## 院墙 rect 一律宽 > 1 格或高 > 2 格 ⇒ `_is_standing_rect()` 为假 ⇒ 不会被
-## `_collect_front()` 收进排序链、也不会走 `_draw_prop()` 的纯色块分支。
-func _draw_yard_wall(sd: Dictionary, offset: Vector2, tint: Color,
-		alpha_mul: float, grade: bool) -> void:
-	const RAISE := 12.0
-	var r: Array = sd.get("rect", [0, 0, 0, 0])
-	var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
-	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		return
-	var cap := Rect2(rect.position + offset + Vector2(0.0, -RAISE), rect.size)
-	var face := Rect2(rect.position + offset + Vector2(0.0, rect.size.y - RAISE),
-		Vector2(rect.size.x, RAISE))
-	var tc := _scene_tex_color(tint, alpha_mul, grade)
-	if String(sd.get("label", "")) == "院门":
-		_draw_yard_gate(cap, face, tc, grade)
-		return
-	var tex := AssetDraw.scene_tex(frame.id, "wall_courtyard")
-	if tex != null:
-		draw_texture_rect(tex, cap, true, tc)
-		# 南立面：**同一张瓦压暗**再平铺。第一版这里画的是纯色矩形，tc 在白帧下
-		# 就是 #9e9e9e 的一条灰带，远看像地上掉了块水泥板（见 v7 反馈"最丑三处"）。
-		draw_texture_rect(tex, face, true, _mulc(tc, 0.55))
-		draw_rect(Rect2(face.position + Vector2(0.0, face.size.y - 1.0),
-			Vector2(face.size.x, 1.0)), _mulc(tc, 0.42), true)
-		# 墙顶沿一条 2px 亮线：远看才有「这道墙有厚度」的第一眼线索
-		draw_rect(Rect2(cap.position, Vector2(cap.size.x, 2.0)), _mulc(tc, 1.10), true)
-	else:
-		# 缺图降级：夯土色块（跟 house 缺图同一个规矩，不静默当成功）
-		var c := Color(String(sd.get("color", "#8d7a5f")))
-		if grade:
-			c = _grade(c)
-		c = Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a * alpha_mul)
-		draw_rect(cap, c, true)
-		draw_rect(face, _mulc(c, 0.62), true)
-
-
-## 院门：两扇木板钉死（任务书 §3.2：没有门瓦 ⇒ 深色木板竖条 + 铁钉）。
-## 门画在墙面上（和院墙同一个抬高量），上下各留 2~3px 墙缝，看起来是嵌在墙里。
-func _draw_yard_gate(cap: Rect2, face: Rect2, tc: Color, grade: bool) -> void:
-	var wood := Color("#6a4a30")
-	if grade:
-		wood = _grade(wood)
-	wood = Color(wood.r * tc.r, wood.g * tc.g, wood.b * tc.b, tc.a)
-	var dark := _mulc(wood, 0.55)
-	var light := _mulc(wood, 1.55)
-	var door := Rect2(cap.position + Vector2(3.0, 2.0), cap.size - Vector2(6.0, 4.0))
-	if door.size.x <= 0.0 or door.size.y <= 0.0:
-		return
-	draw_rect(door, wood, true)
-	var n := 5
-	for i in range(1, n):
-		var x: float = door.position.x + door.size.x * float(i) / float(n)
-		draw_rect(Rect2(x, door.position.y, 1.0, door.size.y), dark, true)
-	for fy in [0.28, 0.72]:
-		draw_rect(Rect2(door.position.x, door.position.y + door.size.y * float(fy),
-			door.size.x, 2.0), light, true)
-	# 交叉钉条 = 「钉死」这件事唯一一眼能看出来的证据
-	draw_line(door.position + Vector2(2.0, door.size.y - 3.0),
-		door.position + Vector2(door.size.x - 2.0, 3.0), dark, 3.0)
-	draw_line(door.position + Vector2(2.0, 3.0),
-		door.position + Vector2(door.size.x - 2.0, door.size.y - 3.0), dark, 2.0)
-	for p in [Vector2(3.0, 4.0), Vector2(door.size.x - 5.0, 4.0),
-			Vector2(3.0, door.size.y - 6.0), Vector2(door.size.x - 5.0, door.size.y - 6.0)]:
-		draw_rect(Rect2(door.position + p, Vector2(2.0, 2.0)), light, true)
-	draw_rect(face, dark, true)
 
 
 ## 着色小工具：乘一个系数（>1 变亮、<1 变暗），alpha 不动，结果夹在 0..1。
