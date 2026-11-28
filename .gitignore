@@ -75,3 +75,16 @@ assets/art_raw/
 # process screenshots & previews (regenerated locally, not shipped)
 lab/_shots/
 _mdtest/house_art_preview/
+
+# ------------------------------------------------------------
+# lab/ is a scratch dir: keep the small scripts + json masks,
+# ignore everything that is generated (screenshots, dumps, raw
+# downloads, tts wavs, user:// sandboxes). 494 MB total otherwise.
+# ------------------------------------------------------------
+lab/*
+!lab/*.py
+!lab/*.cmd
+!lab/*.json
+!lab/*.md
+/lab_out_*.txt
+_mdtest/font_shots/

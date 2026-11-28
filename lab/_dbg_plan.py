@@ -1,0 +1,10 @@
+﻿import sys,subprocess,os
+sys.stdout.reconfigure(encoding="utf-8")
+tmp="lab/_planmatch"; os.makedirs(tmp,exist_ok=True)
+p=subprocess.run(["git","show","e4202ea:lab/_map_plan.py"],capture_output=True)
+open(os.path.join(tmp,"x.py"),"wb").write(p.stdout)
+src=open(os.path.join(tmp,"x.py"),encoding="utf-8",errors="replace").read()
+lines=src.splitlines()
+for i,l in enumerate(lines[:6],1): print(i,repr(l))
+try: compile(src,"x","exec")
+except SyntaxError as e: print("ERR",e.msg,"line",e.lineno,repr((lines[e.lineno-1] if e.lineno and e.lineno<=len(lines) else "")))

@@ -1,0 +1,415 @@
+{
+ "a1_1926": {
+  "polygons": [
+   {
+    "label": "河",
+    "npts": 152,
+    "bbox": [
+     0,
+     0,
+     4800,
+     416
+    ],
+    "solid": true
+   }
+  ],
+  "circles": [
+   {
+    "center": [
+     2048,
+     832
+    ],
+    "radius": 32,
+    "label": "老井",
+    "solid": true
+   },
+   {
+    "center": [
+     2048,
+     1664
+    ],
+    "radius": 32,
+    "label": "老槐",
+    "solid": false
+   }
+  ],
+  "houses": [
+   {
+    "id": "mill_a1",
+    "pos": [
+     1216,
+     512
+    ]
+   },
+   {
+    "id": "shen_a1",
+    "pos": [
+     64,
+     416
+    ]
+   },
+   {
+    "id": "zhou_house",
+    "pos": [
+     576,
+     1568
+    ]
+   },
+   {
+    "id": "lu_house",
+    "pos": [
+     2304,
+     768
+    ]
+   }
+  ]
+ },
+ "a2_1951": {
+  "polygons": [
+   {
+    "label": "河",
+    "npts": 152,
+    "bbox": [
+     0,
+     0,
+     4800,
+     416
+    ],
+    "solid": true
+   }
+  ],
+  "circles": [
+   {
+    "center": [
+     2048,
+     832
+    ],
+    "radius": 32,
+    "label": "老井 · 石板",
+    "solid": false
+   },
+   {
+    "center": [
+     2048,
+     1664
+    ],
+    "radius": 64,
+    "label": "老槐",
+    "solid": false
+   }
+  ],
+  "houses": [
+   {
+    "id": "mill_a2",
+    "pos": [
+     1216,
+     512
+    ]
+   },
+   {
+    "id": "shen_a2",
+    "pos": [
+     64,
+     416
+    ]
+   },
+   {
+    "id": "zhou_a2",
+    "pos": [
+     576,
+     1568
+    ]
+   },
+   {
+    "id": "lu_a2",
+    "pos": [
+     2304,
+     768
+    ]
+   }
+  ]
+ },
+ "a3_1976": {
+  "polygons": [
+   {
+    "label": "河",
+    "npts": 152,
+    "bbox": [
+     0,
+     0,
+     4800,
+     416
+    ],
+    "solid": true
+   }
+  ],
+  "circles": [
+   {
+    "center": [
+     2048,
+     832
+    ],
+    "radius": 32,
+    "label": "老井 · 三层水泥",
+    "solid": false
+   },
+   {
+    "center": [
+     2048,
+     1664
+    ],
+    "radius": 96,
+    "label": "老槐",
+    "solid": false
+   }
+  ],
+  "houses": [
+   {
+    "id": "mill_a3",
+    "pos": [
+     1216,
+     512
+    ]
+   },
+   {
+    "id": "shen_a3",
+    "pos": [
+     64,
+     416
+    ]
+   },
+   {
+    "id": "zhou_a3",
+    "pos": [
+     576,
+     1568
+    ]
+   },
+   {
+    "id": "lu_a3",
+    "pos": [
+     2304,
+     768
+    ]
+   }
+  ]
+ },
+ "a4_2001": {
+  "polygons": [
+   {
+    "label": "河",
+    "npts": 152,
+    "bbox": [
+     0,
+     0,
+     4800,
+     416
+    ],
+    "solid": true
+   },
+   {
+    "label": "路",
+    "npts": 4,
+    "bbox": [
+     1984,
+     288,
+     2112,
+     1376
+    ],
+    "solid": false
+   },
+   {
+    "label": "路",
+    "npts": 4,
+    "bbox": [
+     1984,
+     1952,
+     2112,
+     3600
+    ],
+    "solid": false
+   },
+   {
+    "label": "路",
+    "npts": 68,
+    "bbox": [
+     1760,
+     1376,
+     2336,
+     1952
+    ],
+    "solid": false
+   },
+   {
+    "label": "岛",
+    "npts": 21,
+    "bbox": [
+     1888,
+     1504,
+     2208,
+     1824
+    ],
+    "solid": false
+   }
+  ],
+  "circles": [
+   {
+    "center": [
+     2048,
+     832
+    ],
+    "radius": 32,
+    "label": "老井 · 沥青补丁",
+    "solid": false
+   },
+   {
+    "center": [
+     2048,
+     1664
+    ],
+    "radius": 96,
+    "label": "老槐",
+    "solid": false
+   }
+  ],
+  "houses": [
+   {
+    "id": "market",
+    "pos": [
+     2144,
+     320
+    ]
+   },
+   {
+    "id": "shen_a4",
+    "pos": [
+     64,
+     416
+    ]
+   },
+   {
+    "id": "zhou_a4",
+    "pos": [
+     576,
+     1920
+    ]
+   },
+   {
+    "id": "zheng_a4",
+    "pos": [
+     2432,
+     1856
+    ]
+   }
+  ]
+ },
+ "a5_2026": {
+  "polygons": [
+   {
+    "label": "河",
+    "npts": 152,
+    "bbox": [
+     0,
+     0,
+     4800,
+     416
+    ],
+    "solid": true
+   },
+   {
+    "label": "路",
+    "npts": 4,
+    "bbox": [
+     1984,
+     288,
+     2112,
+     1376
+    ],
+    "solid": false
+   },
+   {
+    "label": "路",
+    "npts": 4,
+    "bbox": [
+     1984,
+     1952,
+     2112,
+     3600
+    ],
+    "solid": false
+   },
+   {
+    "label": "路",
+    "npts": 68,
+    "bbox": [
+     1760,
+     1376,
+     2336,
+     1952
+    ],
+    "solid": false
+   },
+   {
+    "label": "岛",
+    "npts": 21,
+    "bbox": [
+     1888,
+     1504,
+     2208,
+     1824
+    ],
+    "solid": false
+   }
+  ],
+  "circles": [
+   {
+    "center": [
+     2048,
+     832
+    ],
+    "radius": 48,
+    "label": "老井 · 沥青补丁",
+    "solid": false
+   },
+   {
+    "center": [
+     2048,
+     1664
+    ],
+    "radius": 160,
+    "label": "老槐",
+    "solid": false
+   }
+  ],
+  "houses": [
+   {
+    "id": "shen_a5",
+    "pos": [
+     64,
+     416
+    ]
+   },
+   {
+    "id": "market",
+    "pos": [
+     2144,
+     320
+    ]
+   },
+   {
+    "id": "toyshop",
+    "pos": [
+     2176,
+     1984
+    ]
+   },
+   {
+    "id": "school",
+    "pos": [
+     576,
+     1920
+    ]
+   }
+  ]
+ }
+}
