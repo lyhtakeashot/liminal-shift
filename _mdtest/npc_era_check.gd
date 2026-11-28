@@ -358,17 +358,17 @@ func _shots() -> void:
 		_ok(false, "E7 main.tl reachable")
 		return
 	# anchor = 该帧两名 NPC 的中点附近（NPC 就摆在地标旁），站位离它 <= 96 = 3 格
+	# 2026-11-28 v6 整体右移 10 格（ΔX=+320）：下表 anchor / spot 的 x 已同步 +320，y 不变。
 	var plan: Array = [
-		{"idx": 0, "file": "era_a1.png", "tag": "a1_1926", "anchor": Vector2(464, 288)},
-		{"idx": 2, "file": "era_a3.png", "tag": "a3_1976", "anchor": Vector2(4016, 512)},
-		{"idx": 3, "file": "era_a4.png", "tag": "a4_2001", "anchor": Vector2(2800, 1184)},
-		# a5：老槐是 frames.json shape#9 —— center(2048,1664) r=160 的**纯色圆占位**，
-		# 两个 NPC (2048,1600)/(2048,1728) 整个嵌在圆里，圆按 sort_y=1824 画在所有人之后
-		# ⇒ 贴图再准也看不见。这条不改 data/npc.json / data/frames.json，无从修；
-		# 玩家只能站到圆外（南侧 1840）才不被盖，故本档锚点=地标本身、容差放宽到 200。
-		{"idx": 4, "file": "era_a5.png", "tag": "a5_2026", "anchor": Vector2(2048, 1664),
-			"spot": Vector2(2048, 1840), "tol": 200.0,
-			"note": "老槐树冠占位圆(shape#9 r=160)盖住 w3/m3，玩家须站圆外；贴图层无法解决"},
+		{"idx": 0, "file": "era_a1.png", "tag": "a1_1926", "anchor": Vector2(784, 288)},
+		{"idx": 2, "file": "era_a3.png", "tag": "a3_1976", "anchor": Vector2(4336, 512)},
+		{"idx": 3, "file": "era_a4.png", "tag": "a4_2001", "anchor": Vector2(3120, 1184)},
+		# a5：老槐是 frames.json 的 shape#9 —— center(2368,1664) r=96（v5 世界重构后从 r=160 收小），
+		# 两个 NPC m3(2240,1664)/w3(2496,1664) 站在圆心左右各 128px，已经在圆外；
+		# 锚点仍取地标本身，容差放宽到 200 是为镜头 FOLLOW 与贴图遮挡留余量。
+		{"idx": 4, "file": "era_a5.png", "tag": "a5_2026", "anchor": Vector2(2368, 1664),
+			"spot": Vector2(2368, 1840), "tol": 200.0,
+			"note": "老槐树冠占位圆(shape#9 r=96)居中，NPC 在圆外；玩家站南侧 1840 便于同框"},
 	]
 	for it in plan:
 		var want := int((it as Dictionary)["idx"])

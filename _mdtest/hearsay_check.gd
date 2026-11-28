@@ -27,15 +27,28 @@ const LINE_GAP_WANT := 0.35
 const FRAME_DT := 0.016
 
 ## 七条旁听 zone（task §7 H1 的样本面）：frame id + 圆心 + 半径。
-const ZONES := [
-	{"id": "a1_1926", "at": Vector2(464, 256), "r": 72.0},
-	{"id": "a2_1951", "at": Vector2(2048, 832), "r": 72.0},
-	{"id": "a2_1951", "at": Vector2(4032, 512), "r": 72.0},
-	{"id": "a3_1976", "at": Vector2(4032, 512), "r": 72.0},
-	{"id": "a4_2001", "at": Vector2(2816, 1184), "r": 72.0},
-	{"id": "a4_2001", "at": Vector2(4040, 512), "r": 72.0},
-	{"id": "a5_2026", "at": Vector2(2048, 1664), "r": 96.0},
-]
+## 2026-11-28 v6：改成从 data/frames.json 的 hearsay 条目现算 —— 整体右移 10 格后
+## 写死的圆心坐标全部错位，而数据里的 at/radius 本来就是唯一真源。
+var ZONES: Array = []
+
+
+func _load_zones() -> void:
+	var txt := FileAccess.get_file_as_string("res://data/frames.json")
+	var d = JSON.parse_string(txt)
+	if not (d is Dictionary):
+		push_error("frames.json parse failed")
+		return
+	ZONES.clear()
+	for f in (d as Dictionary).get("frames", []):
+		var fd: Dictionary = f
+		for h in fd.get("hearsay", []):
+			var hd: Dictionary = h
+			var at: Array = hd.get("at", [0, 0])
+			ZONES.append({
+				"id": String(fd.get("id", "")),
+				"at": Vector2(float(at[0]), float(at[1])),
+				"r": float(hd.get("radius", 72)),
+			})
 
 ## 六套回归的落盘输出（H9 只读文件，不在这里重复跑）。
 const SUITES := [
@@ -702,6 +715,7 @@ func _nospace(s: String) -> String:
 # ---- 主流程 ---------------------------------------------------------------
 
 func _initialize() -> void:
+	_load_zones()
 	call_deferred("_run")
 
 

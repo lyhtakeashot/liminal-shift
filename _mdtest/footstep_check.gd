@@ -47,21 +47,22 @@ const STEP_WAVS := {
 
 ## S1 样例表。want = 期望材质名；why = 这个点为什么值得测。
 ## 坐标全部是**世界坐标**（和 tl.char_pos 同一口径），并且都落在可站立的空地上。
+## 2026-11-28 v6 整体右移 10 格（ΔX=+320）：下表 x 已同步 +320，y 不变。
 const CASES := [
 	# —— 草地 ×2（A1 + A5）——
-	{"frame": "a1_1926", "at": Vector2(2048, 1200), "want": "grass", "why": "A1 中部空地"},
-	{"frame": "a5_2026", "at": Vector2(2048, 1664), "want": "grass", "why": "A5 环道内岛中心"},
+	{"frame": "a1_1926", "at": Vector2(2368, 1200), "want": "grass", "why": "A1 中部空地"},
+	{"frame": "a5_2026", "at": Vector2(2368, 1664), "want": "grass", "why": "A5 环道内岛中心"},
 	# —— 路 ×2（A1 + A5）——
-	{"frame": "a1_1926", "at": Vector2(2064, 1504), "want": "path", "why": "A1 主干道（road:true 的 rect）"},
-	{"frame": "a5_2026", "at": Vector2(2048, 900), "want": "path", "why": "A5 竖车道（label=路 的 polygon）"},
+	{"frame": "a1_1926", "at": Vector2(2384, 1504), "want": "path", "why": "A1 主干道（road:true 的 rect）"},
+	{"frame": "a5_2026", "at": Vector2(2368, 900), "want": "path", "why": "A5 竖车道（label=路 的 polygon）"},
 	# —— 田 ×2（A5 没有田，两个都在 A1；见反馈的已知缺口）——
-	{"frame": "a1_1926", "at": Vector2(300, 2700), "want": "field", "why": "A1 南边大片田"},
-	{"frame": "a1_1926", "at": Vector2(3712, 416), "want": "field", "why": "A1 东北田块（无 label、solid=false 的 rect）"},
+	{"frame": "a1_1926", "at": Vector2(620, 2700), "want": "field", "why": "A1 南边大片田"},
+	{"frame": "a1_1926", "at": Vector2(4032, 416), "want": "field", "why": "A1 东北田块（无 label、solid=false 的 rect）"},
 	# —— 会骗人的边界点（判类写错就会在这里红）——
-	{"frame": "a5_2026", "at": Vector2(2100, 1690), "want": "grass", "why": "内岛边上：只测 bbox 会把环道内岛判成路"},
-	{"frame": "a5_2026", "at": Vector2(2080, 1560), "want": "grass", "why": "内岛偏北（离环道只隔 70px）"},
-	{"frame": "a5_2026", "at": Vector2(1000, 1664), "want": "path", "why": "A5 西侧主路（road:true 的 rect）"},
-	{"frame": "a5_2026", "at": Vector2(2048, 1864), "want": "path", "why": "start_pos 本身落在环道上（开局第一声就是石板）"},
+	{"frame": "a5_2026", "at": Vector2(2420, 1690), "want": "grass", "why": "内岛边上：只测 bbox 会把环道内岛判成路"},
+	{"frame": "a5_2026", "at": Vector2(2400, 1560), "want": "grass", "why": "内岛偏北（离环道只隔 70px）"},
+	{"frame": "a5_2026", "at": Vector2(1320, 1664), "want": "path", "why": "A5 西侧主路（road:true 的 rect）"},
+	{"frame": "a5_2026", "at": Vector2(2368, 1864), "want": "path", "why": "start_pos 本身落在环道上（开局第一声就是石板）"},
 ]
 
 var fails := 0

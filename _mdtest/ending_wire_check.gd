@@ -23,11 +23,12 @@ const FRAMES_PATH := "res://data/frames.json"
 const MAIN_PATH := "res://scripts/main.gd"
 
 ## 三帧的「水簿」热点应该落在哪一格（= 磨坊账桌北头柜格的中心）。
-## house.pos 三帧都是 (1216, 448)，格边 32px ⇒ pos + 格坐标 × 32 + 半格。
+## house.pos 三帧 x 都是 1536（2026-11-28 v6 整体右移 10 格，原 1216），y 不变，
+## 格边 32px ⇒ pos + 格坐标 × 32 + 半格。
 const BOOK_POS := {
-	"a1_1926": Vector2(1328, 560),
-	"a2_1951": Vector2(1392, 560),
-	"a3_1976": Vector2(1392, 560),
+	"a1_1926": Vector2(1648, 560),
+	"a2_1951": Vector2(1712, 560),
+	"a3_1976": Vector2(1712, 560),
 }
 
 var fails := 0
@@ -130,7 +131,7 @@ func _can_reach_out(f, start: Vector2) -> bool:
 	while not q.is_empty() and guard < 40000:
 		guard += 1
 		var p: Vector2 = q.pop_front()
-		if absf(p.x - 1216.0) > 400.0 or absf(p.y - 448.0) > 400.0:
+		if absf(p.x - 1536.0) > 400.0 or absf(p.y - 448.0) > 400.0:
 			return true
 		for off in [Vector2(32, 0), Vector2(-32, 0), Vector2(0, 32), Vector2(0, -32)]:
 			var n: Vector2 = p + off

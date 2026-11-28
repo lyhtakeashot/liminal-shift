@@ -226,9 +226,9 @@ func _shoot(font: FontFile) -> void:
 
 	# 3) A5：换帧后中文仍在
 	tl.index = 4
-	tl.char_pos = Vector2(2304, 768)
+	tl.char_pos = Vector2(2624, 768) # 2026-11-28 v6 整体右移 10 格（原 2304）：只是取景站位
 	inst.call("_refresh_all")
-	cam.call("set_target", Vector2(2304, 768))
+	cam.call("set_target", Vector2(2624, 768))
 	hud.show_hotspot({
 		"title": "老街相册",
 		"text": "相册里夹着一张发黄的照片：磨坊还在，河湾还是弯的。2026 年，这里只剩下一条主干道。",

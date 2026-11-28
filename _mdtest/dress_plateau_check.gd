@@ -197,7 +197,8 @@ func _init() -> void:
 		ok_grid.append(row)
 
 	# 起点格取自 data/frames.json 的 start_pos（2026-11-19 拍板从 A5 开局）
-	var sp: Array = [2048, 1864]
+	# 下面只是兜底值；v6 右移 10 格后真值 [2368, 1864] 由数据现算覆盖。
+	var sp: Array = [2368, 1864]
 	var doc_txt := FileAccess.get_file_as_string("res://data/frames.json")
 	var doc = JSON.parse_string(doc_txt)
 	if typeof(doc) == TYPE_DICTIONARY:

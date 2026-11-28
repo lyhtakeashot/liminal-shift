@@ -290,7 +290,7 @@ func _check_no_collision_change() -> void:
 		_ok(n_solid > 0, "A1 有阻挡矩形 %d 个" % n_solid)
 		# 房子 solid_rects 数量与 house_shape 一致（贴图没改数据）
 		var d := HouseShape.house("lu_house")
-		var hp := Vector2(2304, 768)
+		var hp := Vector2(2624, 768) # 2026-11-28 v6 整体右移 10 格（原 2304）；只用于数阻挡矩形
 		_ok(HouseShape.solid_rects(d, hp).size() > 0, "lu_house 阻挡矩形非空")
 		break
 

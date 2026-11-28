@@ -19,29 +19,31 @@ const OUT_DIR := "res://_mdtest/greybox"
 ## 尺寸取自 houses_data.json 的 lot（格）× TILE=32。
 ## 2026-11-26 A1–A3 重排（docs/PROMPT-a1-a3-rebuild-exec.md）：环岛/车道/引道/河与 A4/A5 逐点同形，
 ## 井槐沈家周家五帧同址，磨坊抬到 y=512 让开引水湾。本文件坐标同步到实测落盘值。
+## 2026-11-28 v6 整体右移 10 格（ΔX=+320）：本表所有 x 同步 +320（y 不变）。
 const HOUSE_MAP := {
-	"mill_a1": {"pos": Vector2(1216, 512), "size": Vector2(576, 416)},
-	"shen_a1": {"pos": Vector2(64, 416), "size": Vector2(640, 416)},
-	"zhou_house": {"pos": Vector2(576, 1920), "size": Vector2(384, 224)},
-	"lu_house": {"pos": Vector2(2304, 768), "size": Vector2(640, 416)},
+	"mill_a1": {"pos": Vector2(1536, 512), "size": Vector2(576, 416)},
+	"shen_a1": {"pos": Vector2(384, 416), "size": Vector2(640, 416)},
+	"zhou_house": {"pos": Vector2(896, 1920), "size": Vector2(384, 224)},
+	"lu_house": {"pos": Vector2(2624, 768), "size": Vector2(640, 416)},
 }
 
 ## A2 1951：沈家 L 形
 const HOUSE_MAP_A2 := {
-	"mill_a2": {"pos": Vector2(1216, 512), "size": Vector2(576, 416)},
-	"shen_a2": {"pos": Vector2(64, 416), "size": Vector2(736, 544)},
-	"zhou_a2": {"pos": Vector2(576, 1920), "size": Vector2(384, 224)},
-	"lu_a2": {"pos": Vector2(2304, 768), "size": Vector2(640, 416)},
+	"mill_a2": {"pos": Vector2(1536, 512), "size": Vector2(576, 416)},
+	"shen_a2": {"pos": Vector2(384, 416), "size": Vector2(736, 544)},
+	"zhou_a2": {"pos": Vector2(896, 1920), "size": Vector2(384, 224)},
+	"lu_a2": {"pos": Vector2(2624, 768), "size": Vector2(640, 416)},
 }
 ## 2026-11-26 重排：老井从磨坊院外 (1360,848) 挪到环岛中心，与 A4/A5 五帧同址
-const WELL_POS := Vector2(2048, 832)
+## 2026-11-28 v6：改成从热点数据现算（标题「老井」），常量只作兜底。
+var WELL_POS := Vector2(2368, 832)
 
 ## A3 1976：沈家凹形最大
 const HOUSE_MAP_A3 := {
-	"mill_a3": {"pos": Vector2(1216, 512), "size": Vector2(576, 544)},
-	"shen_a3": {"pos": Vector2(64, 416), "size": Vector2(896, 768)},
-	"zhou_a3": {"pos": Vector2(576, 1920), "size": Vector2(384, 224)},
-	"lu_a3": {"pos": Vector2(2304, 768), "size": Vector2(640, 416)},
+	"mill_a3": {"pos": Vector2(1536, 512), "size": Vector2(576, 544)},
+	"shen_a3": {"pos": Vector2(384, 416), "size": Vector2(896, 768)},
+	"zhou_a3": {"pos": Vector2(896, 1920), "size": Vector2(384, 224)},
+	"lu_a3": {"pos": Vector2(2624, 768), "size": Vector2(640, 416)},
 }
 
 
@@ -51,6 +53,11 @@ func _init() -> void:
 		print("FAIL load_frames")
 		quit(1)
 		return
+
+	# 2026-11-28 v6：坐标尽量从数据现算 —— 老井位置读热点标题，别再靠常量漂移。
+	WELL_POS = _hotspot_pos(tl.frames[0], "老井", WELL_POS)
+	var mill_pos: Vector2 = HOUSE_MAP["mill_a1"]["pos"]
+	print("WELL_POS=%s (自 a1 热点「老井」现算)" % str(WELL_POS))
 
 	# --- 1. 帧表 ---
 	print("FRAMES=%d START=%s MAX=%d" % [tl.frames.size(), str(tl.char_pos), tl.frame_max()])
@@ -133,10 +140,10 @@ func _init() -> void:
 			print("  A2 LOT %s = %s (期望 %s)" % [hid, str(lr2.size), str(e2["size"])])
 			a2_ok = false
 	print("HOUSES_A2=%s" % a2_ok)
-	# 2026-11-26 重排：磨坊抬到 (1216,512)（北墙压河沿，水车贴河），井挪到环岛中心 (2048,832)。
+	# 2026-11-26 重排：磨坊抬到 (1536,512)（北墙压河沿，水车贴河），井挪到环岛中心 (2368,832)。
 	# A1 井敞开（挡路）、A2 石板封（不挡）、A3 三层水泥（不挡）。
 	print("A2_MILL_SAME_SPOT=%s (期望 true：磨坊三帧同址，不漂移)" % (
-		(HOUSE_MAP_A2["mill_a2"]["pos"] as Vector2) == Vector2(1216, 512)))
+		(HOUSE_MAP_A2["mill_a2"]["pos"] as Vector2) == (HOUSE_MAP["mill_a1"]["pos"] as Vector2)))
 	print("A2_WELL_NO_WELL_SOLID=%s (期望 true：A2 井盖石板，不再挡路)" % tl.frames[1].is_free(WELL_POS))
 	print("A2_HOTSPOTS=%d (期望 >=10：手写5 + clue家具)" % tl.frames[1].hotspots.size())
 
@@ -175,15 +182,22 @@ func _init() -> void:
 	print("A3_HOTSPOTS=%d (期望 >=10：手写5 + clue家具)" % tl.frames[2].hotspots.size())
 
 	# --- 2d. 每扇院门两侧都能站（门洞中心可站） ---
-	# 2026-11-26 重排后的门洞中心（house 数据 gate 格 + lot 原点，格心 = TILE/2 = 16）：
-	#   mill_a1  gate(7,10) → (1216+7*32+16, 512+10*32+16) = (1456, 848)
-	#   shen_a1  gate(6,10) → (64+6*32+16,   416+10*32+16) = (272, 752)
-	#   zhou     gate(2,5)  → (576+2*32+16,  1920+5*32+16) = (656, 2096)
-	#   lu       gate(6,10) → (2304+6*32+16, 768+10*32+16) = (2512, 1104)
+	# 2026-11-28 v6：门洞中心改成从 houses_data 的 gate 格 + house pos 现算（格心 = TILE/2 = 16），
+	# 不再抄一份会随平移漂移的写死坐标。
+	#   mill_a1 gate(7,10) / shen_a1 gate(6,10) / zhou gate(2,5) / lu gate(6,10)
+	var door_pts: Array = []
+	for hid in ["mill_a1", "shen_a1", "zhou_house", "lu_house"]:
+		var hd := HouseShape.house(hid)
+		var gs: Array = hd.get("gate", [])
+		if gs.is_empty() or not HOUSE_MAP.has(hid):
+			print("  NO GATE DATA %s" % hid)
+			continue
+		var g0: Array = gs[0]
+		door_pts.append((HOUSE_MAP[hid]["pos"] as Vector2)
+				+ Vector2(float(g0[0]) * 32.0 + 16.0, float(g0[1]) * 32.0 + 16.0))
+	print("DOOR_PTS=%s (自 gate 格现算)" % str(door_pts))
 	var doors_passable := true
-	for gate in [
-		Vector2(1456, 848), Vector2(272, 752),
-		Vector2(656, 2096), Vector2(2512, 1104)]:
+	for gate in door_pts:
 		if not tl.frames[0].is_free(gate):
 			print("  DOOR BLOCKED %s" % str(gate))
 			doors_passable = false
@@ -207,19 +221,21 @@ func _init() -> void:
 	tl.move_space(Vector2(40, 0))
 	print("SPACE_MOVE_DX=%.1f (期望 40)" % (tl.char_pos.x - before.x))
 
-	# --- 4. 撞墙：磨坊 lot (1216,512) 18x13 格 → 南墙行在格 10（y=832~864） ---
-	# 从 (1248, 904) 往北推：撞墙下沿 864，角色半径 14 ⇒ 停在 878 附近。
+	# --- 4. 撞墙：磨坊 lot (1536,512) 18x13 格 → 南墙行在格 10（y=832~864） ---
+	# 从 (1568, 904) 往北推：撞墙下沿 864，角色半径 14 ⇒ 停在 878 附近。
+	# 2026-11-28 v6：x 改成 mill_pos + 32 现算，别再写死。
 	tl.index = 0
-	tl.char_pos = Vector2(1248, 904)
+	tl.char_pos = mill_pos + Vector2(32, 392)
 	for i in 120:
 		tl.move_space(Vector2(0, -4))
 	print("WALL_STOP_Y=%.1f (磨坊南墙前，期望 864~880)" % tl.char_pos.y)
 	print("WALL_BLOCKED=%s" % (tl.char_pos.y >= 864.0 and tl.char_pos.y <= 880.0))
 
-	# --- 5. 从 A1 一路推到 A5（起点在主路 (1400,1120)，A2-A5 该点为空地可站） ---
+	# --- 5. 从 A1 一路推到 A5（起点在主路 (1720,1120)，A2-A5 该点为空地可站） ---
 	# L17 起 step_time 不再拒绝推进（落进实体就进虚化），所以「推得到几步」只由帧数决定；
 	# 「能不能站」改由 PHASING 断言单独盯（这里是空地，不该虚化）。
-	tl.char_pos = Vector2(1400, 1120)
+	# 2026-11-28 v6：+320 平移后为 (1720,1120)。
+	tl.char_pos = Vector2(1720, 1120)
 	tl.index = 0
 	tl.exit_phasing()
 	var reached: Array = []
@@ -239,8 +255,10 @@ func _init() -> void:
 	# 磨坊内部（账房/大厅地面）应可站：玩家能从门洞进房子。
 	# 墙体格不可站由 WALL_STOP_Y 撞墙覆盖。
 	tl.index = 0
-	print("A1_MILL_INTERIOR_FREE=%s (期望 true，屋内地面可走)" % tl.frames[0].is_free(Vector2(1400, 752)))
-	print("A1_MILL_DOOR_FREE=%s (期望 true，门洞 (1456,848) 可站)" % tl.frames[0].is_free(Vector2(1456, 848)))
+	# 2026-11-28 v6：屋内/门洞/桌前三处都改成相对 mill_pos 现算（原来写死 (1400,752)/(1456,848)/(1264,608)）。
+	var mill_door: Vector2 = door_pts[0] if door_pts.size() > 0 else mill_pos + Vector2(240, 336)
+	print("A1_MILL_INTERIOR_FREE=%s (期望 true，屋内地面可走)" % tl.frames[0].is_free(mill_pos + Vector2(184, 240)))
+	print("A1_MILL_DOOR_FREE=%s (期望 true：门洞 %s 可站)" % [tl.frames[0].is_free(mill_door), str(mill_door)])
 	# 老井：A1 敞口是实体（挡路）
 	print("A1_WELL_FREE=%s (期望 false)" % tl.frames[0].is_free(WELL_POS))
 
@@ -249,8 +267,10 @@ func _init() -> void:
 	print("HOTSPOT_A1_WELL=%s (期望 老井)" % String(tl.frames[0].hotspot_at(WELL_POS).get("title", "NONE")))
 	print("HOTSPOT_A2_WELL=%s (期望 老井 · 石板)" % String(tl.frames[1].hotspot_at(WELL_POS).get("title", "NONE")))
 	print("HOTSPOT_A3_WELL=%s (期望 老井 · 三层水泥)" % String(tl.frames[2].hotspot_at(WELL_POS).get("title", "NONE")))
-	print("HOTSPOT_A1_MILL_DESK=%s" % String(tl.frames[0].hotspot_at(Vector2(1264, 608)).get("title", "NONE")))
-	print("HOTSPOT_A1_FAR=%s (期望 empty)" % ("empty" if tl.frames[0].hotspot_at(Vector2(40, 1700)).is_empty() else "FOUND"))
+	print("HOTSPOT_A1_MILL_DESK=%s" % String(tl.frames[0].hotspot_at(mill_pos + Vector2(48, 96)).get("title", "NONE")))
+	var far: Vector2 = _far_point(tl)
+	print("HOTSPOT_A1_FAR=%s (期望 empty，探测点 %s 现算)" % [
+		"empty" if tl.frames[0].hotspot_at(far).is_empty() else "FOUND", str(far)])
 
 	# --- 9. 每帧概况 ---
 	for i in tl.frames.size():
@@ -279,6 +299,42 @@ func _init() -> void:
 	print("CLUE_CHECKS_DEFERRED=A2-A5 空帧占位，等 A1 定型后照抄重建再验三段式线索")
 
 	quit(0)
+
+
+## 2026-11-28 v6：从帧数据里按标题前缀找热点坐标（找不到就用兜底值）。
+## 平移/重排后别把热点坐标再抄一份写死，从数据现算最稳。
+func _hotspot_pos(frame, title_prefix: String, dflt: Vector2) -> Vector2:
+	for h in frame.hotspots:
+		var hh: Dictionary = h
+		if String(hh.get("title", "")).begins_with(title_prefix):
+			return hh.get("pos", dflt)
+	return dflt
+
+
+## 2026-11-28 v6：找一个「五帧都能站、且离任何热点 ≥300px」的远点，
+## 专给 HOTSPOT_A1_FAR 用。原来写死 (40,1700)，现在 x=40 已经埋进西侧山体了。
+func _far_point(tl) -> Vector2:
+	var spots: Array = []
+	for fr in tl.frames:
+		for h in fr.hotspots:
+			spots.append((h as Dictionary).get("pos", Vector2.ZERO))
+	for y in range(240, 3600, 64):
+		for x in range(640, 4200, 64):
+			var p := Vector2(x, y)
+			var ok := true
+			for k in tl.frames.size():
+				if not tl.frames[k].is_free(p):
+					ok = false
+					break
+			if not ok:
+				continue
+			for sp in spots:
+				if p.distance_to(sp) < 300.0:
+					ok = false
+					break
+			if ok:
+				return p
+	return Vector2(2800, 2400)
 
 
 ## 从目标点向外找最近的能站的点（模拟玩家走过去站定）

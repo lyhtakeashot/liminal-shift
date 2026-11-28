@@ -13,37 +13,39 @@ const HouseShape = preload("res://scripts/house_shape.gd")
 
 const TILE := 32.0
 const TILEI := 32
-const OX := 2048.0
+## 2026-11-28 v6 整体右移 10 格（ΔX=+320）：下面所有 x 常量已同步 +320，y 不变；
+## ROAD_W / ROAD_E 还额外吸收了 v6 边界环的道路截断（左端 0→320，右端 4800→4352）。
+const OX := 2368.0
 const OY := 1664.0
 const R_IN := 176.0
 const R_OUT := 304.0
-const LANE_X0 := 1984.0
-const LANE_X1 := 2112.0
+const LANE_X0 := 2304.0
+const LANE_X1 := 2432.0
 const LANE_N_BOT := 1360.0
 const LANE_S_TOP := 1968.0
 const TREE_R := 96.0
 
 ## A4 推荐落位（§2.2）
 const POS := {
-	"shen_a4": Vector2(64, 416),
-	"market": Vector2(2144, 320),
-	"zhou_a4": Vector2(576, 1920),
-	"zheng_a4": Vector2(1152, 2272),
+	"shen_a4": Vector2(384, 416),
+	"market": Vector2(2464, 320),
+	"zhou_a4": Vector2(896, 1920),
+	"zheng_a4": Vector2(1472, 2272),
 }
 ## 补山 ×4（§2.6）
 const FILL_HILLS := [
-	Rect2(1280, 1920, 512, 352),
-	Rect2(576, 2272, 576, 416),
-	Rect2(576, 2688, 1216, 192),
-	Rect2(2176, 1984, 672, 640),
+	Rect2(1600, 1920, 512, 352),
+	Rect2(896, 2272, 576, 416),
+	Rect2(896, 2688, 1216, 192),
+	Rect2(2496, 1984, 672, 640),
 ]
-const DAM := Rect2(384, 96, 256, 128)
-const FIELD := Rect2(3600, 320, 880, 384)
-const ROAD_W := Rect2(0, 1600, 1744, 128)
-const ROAD_E := Rect2(2352, 1600, 2448, 128)
+const DAM := Rect2(704, 96, 256, 128)
+const FIELD := Rect2(3920, 320, 880, 384)
+const ROAD_W := Rect2(320, 1600, 1744, 128)
+const ROAD_E := Rect2(2672, 1600, 1680, 128)
 const SIGNS := [
-	Rect2(800, 1732, 16, 32), Rect2(1600, 1732, 16, 32),
-	Rect2(2600, 1732, 16, 32), Rect2(3400, 1732, 16, 32),
+	Rect2(1120, 1732, 16, 32), Rect2(1920, 1732, 16, 32),
+	Rect2(2920, 1732, 16, 32), Rect2(3720, 1732, 16, 32),
 ]
 
 var fails := 0
@@ -219,8 +221,8 @@ func _run() -> void:
 	var tree := _circle_of(fr4, "老槐")
 	_ok(tree["radius"] <= R_IN - 16.0,
 		"老槐 radius=%.0f ≤ R_IN−16=%.0f" % [tree["radius"], R_IN - 16.0])
-	_ok(tree["center"] == Vector2(OX, OY), "老槐圆心＝环岛圆心 (2048,1664)（与 A5 同心）")
-	_ok(well["center"] == Vector2(2048, 832), "老井圆心＝(2048,832)（与 A5 同心）")
+	_ok(tree["center"] == Vector2(OX, OY), "老槐圆心＝环岛圆心 (2368,1664)（与 A5 同心）")
+	_ok(well["center"] == Vector2(2368, 832), "老井圆心＝(2368,832)（与 A5 同心）")
 
 	# ---------- 7-8. 环道 / 内岛 / 河 与 A5 帧逐点相同 ----------
 	_ok(_same_points(fr4, fr5, "路", 72), "环道 polygon 与 A5 帧 points 逐点相同")

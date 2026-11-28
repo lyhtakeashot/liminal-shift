@@ -1,0 +1,17 @@
+{
+  "_note": "NPC 站位表。frame 用 frames.json 的 frame id；pos 是脚底中心像素坐标（与 player_pos 同口径）；facing 取 left/right。坐标由 lab/_npc_place.py 按 PROMPT-npc-exec.md §4.4 确定性生成，勿手改。",
+  "npcs": [
+    {"frame": "a1_1926", "id": "w1", "pos": [512, 256], "facing": "left"},
+    {"frame": "a1_1926", "id": "w2", "pos": [416, 256], "facing": "right"},
+    {"frame": "a2_1951", "id": "w1", "pos": [2048, 768], "facing": "left"},
+    {"frame": "a2_1951", "id": "w2", "pos": [2048, 896], "facing": "right"},
+    {"frame": "a2_1951", "id": "m1", "pos": [4032, 448], "facing": "left"},
+    {"frame": "a2_1951", "id": "m2", "pos": [4032, 576], "facing": "right"},
+    {"frame": "a3_1976", "id": "w1", "pos": [4032, 448], "facing": "left"},
+    {"frame": "a3_1976", "id": "w2", "pos": [4032, 576], "facing": "right"},
+    {"frame": "a4_2001", "id": "m1", "pos": [2816, 1120], "facing": "left"},
+    {"frame": "a4_2001", "id": "m2", "pos": [2816, 1248], "facing": "right"},
+    {"frame": "a5_2026", "id": "m3", "pos": [1920, 1664], "facing": "right"},
+    {"frame": "a5_2026", "id": "w3", "pos": [2176, 1664], "facing": "left"}
+  ]
+}
