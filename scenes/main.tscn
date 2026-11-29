@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://bshiftmain01"]
+[gd_scene load_steps=8 format=3 uid="uid://bshiftmain01"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/world_view.gd" id="2_world"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/hud.gd" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/display_manager.gd" id="5_display"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="6_camera"]
+[ext_resource type="Script" path="res://scripts/map_view.gd" id="7_map"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -41,3 +42,13 @@ script = ExtResource("4_hud")
 
 [node name="DisplayManager" type="Node" parent="."]
 script = ExtResource("5_display")
+
+[node name="MapView" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("7_map")

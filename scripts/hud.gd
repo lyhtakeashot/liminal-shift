@@ -44,6 +44,23 @@ const MINIMAP_W := 100.0 * UI    # 设计值 100×75 → 实际 200×150（与 4
 const MINIMAP_H := 75.0 * UI
 const MINIMAP_MARGIN := 8.0 * UI # 与顶条/右缘的间隙
 
+## 烘焙好的小地图底图（400×300，48 世界像素 / 1 图像素），由 lab/_mk_minimap.py
+## 从 `git show HEAD:data/frames.json` + `_ref/houses/houses_data.json` 生成。
+## 键 = frames.json 的 frame id。**HUD 仍然不读 frames.json**：这里只有五张贴图。
+## 换帧 / 切时代只换这一张底图，几何一律走 minimap_rect()/minimap_point()。
+const MINIMAP_TEX := {
+	"a1_1926": preload("res://assets/ui/minimap_a1_1926.png"),
+	"a2_1951": preload("res://assets/ui/minimap_a2_1951.png"),
+	"a3_1976": preload("res://assets/ui/minimap_a3_1976.png"),
+	"a4_2001": preload("res://assets/ui/minimap_a4_2001.png"),
+	"a5_2026": preload("res://assets/ui/minimap_a5_2026.png"),
+}
+
+## 朝向线：不新增「喂朝向」的接口（那要改 main/player），而是拿这一次画图时的
+## 玩家位置和上一次比 —— 差值就是「上一次移动增量」，静止时保持上一次的朝向。
+var _mm_face := Vector2.UP
+var _mm_prev_pos := Vector2.ZERO
+
 
 ## 小地图几何的唯一出处：绘制与测试断言共用，防止两处写歪。
 ## 落位＝右上角：顶条（36px）下沿 + 16px 间隙；右缘留 16px。
@@ -136,15 +153,38 @@ func _draw() -> void:
 	_draw_minimap()
 
 
-## 小地图：世界框 + 玩家点。不画 houses/roads/地标（HUD 不读 frames.json，
-## 且那是 L11 的单写者域 —— 任务书 §3.3 与 §7.3）。
-## §3.4 采纳：时间轴模式下底板 alpha 0.62→0.45，与时间轴收起风格一致。
+## 小地图：烘焙底图 + 玩家点 + 朝向线。底图来自 MINIMAP_TEX（见上面的常量表），
+## 几何仍由 minimap_rect()/minimap_point() 单独决定 —— 贴图只是「铺满这个框」。
+## §3.4 采纳：时间轴模式下整体压暗（alpha 0.88 → 0.72），与时间轴收起风格一致。
 func _draw_minimap() -> void:
 	var r := minimap_rect()
-	var bg_a := 0.45 if time_mode else 0.62
-	draw_rect(r, Color(0.06, 0.05, 0.04, bg_a), true)
-	draw_rect(r, Color(0.55, 0.48, 0.38, 0.55), false, 1.0 * UI)
-	draw_circle(minimap_point(player_pos), 3.0 * UI, Color(0.95, 0.85, 0.60))
+
+	# 朝向 = 这一次画图和上一次画图之间的位移（静止时不更新，保持上一次朝向）
+	var step := player_pos - _mm_prev_pos
+	if step.length_squared() > 0.25:
+		_mm_face = step.normalized()
+	_mm_prev_pos = player_pos
+
+	var a := 0.72 if time_mode else 0.88
+	var tex: Texture2D = null
+	if MINIMAP_TEX.has(frame_id):
+		tex = MINIMAP_TEX[frame_id]
+	elif not MINIMAP_TEX.is_empty():
+		# 启动早期 frame_id 还是空串：退回第一帧底图，别画成一块空白
+		tex = MINIMAP_TEX[MINIMAP_TEX.keys()[0]]
+	if tex != null:
+		draw_texture_rect(tex, r, false, Color(1.0, 1.0, 1.0, a))
+	else:
+		draw_rect(r, Color(0.06, 0.05, 0.04, 0.45 if time_mode else 0.62), true)
+	draw_rect(r, Color(0.55, 0.48, 0.38, 0.85), false, 1.0 * UI)
+
+	# 年代：左上角（右下角留给玩家点，右上角是操作提示的地盘）
+	draw_string(font, r.position + Vector2(3.0 * UI, 9.0 * UI), str(year),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, int(9.0 * UI), Color(0.85, 0.81, 0.68))
+
+	var p := minimap_point(player_pos)
+	draw_circle(p, 3.0 * UI, Color(0.95, 0.85, 0.60))
+	draw_line(p, p + _mm_face * 4.0 * UI, Color(0.95, 0.85, 0.60, 0.9), 1.0 * UI)
 
 
 func _draw_top_bar() -> void:
