@@ -246,8 +246,16 @@ func _wiring_checks() -> void:
 		return
 	_ok(outro is Control, "O0 收束层是 Control")
 	_ok(outro.name == "EndingOutro", "O0 收束层节点名 = EndingOutro")
-	_ok(main.get_child(main.get_child_count() - 1) == outro,
-			"O0 收束层是 Main 的最后一个孩子（画在归档表 / HUD 上面）")
+	# 真正的意图是「收束层画在 HUD / 归档表 / 日记 / 结局表单之上」，
+	# 不是字面上的「必须是最后一个孩子」——H1/H3 之后 Main 末尾是 Hearsay。
+	var idx_outro := outro.get_index()
+	var behind: Array = []
+	for nm in ["HUD", "EvidenceArchive", "DiaryView", "EndingForm"]:
+		var n: Node = main.get_node_or_null(NodePath(nm))
+		if n != null and n.get_index() > idx_outro:
+			behind.append(nm)
+	_ok(behind.is_empty(),
+			"O0 收束层画在 HUD/归档表/日记/结局表单之上（被它盖住的有 %s）" % str(behind))
 	_ok(outro.phase_name() == "idle" and not outro.is_playing(), "O0 启动时收束层是空的（不抢画面）")
 
 	# exit_chosen 必须真的连到这层（全仓库在这之前零监听者）

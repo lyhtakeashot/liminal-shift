@@ -30,6 +30,9 @@ const WORLD := Vector2(4800, 3600)
 ## 已知美术缺口：这些 label 现在只能画纯色（缺 32×32 瓦片），登记进 GAP 行。
 const KNOWN_GAP := ["山"]
 
+## 故意画纯色的形状：隧道洞是刻意的一格纯黑（伪装洞口），不铺贴图是正确的。
+const INTENTIONAL_COLOR := ["隧道"]
+
 const WATER_PROBE := Color("#3f5f6e")   # river_tiles_l8 的主色（判「这里是水」）
 const GROUND_A4_PROBE := Color("#6f6a52")
 
@@ -186,6 +189,9 @@ func _check_dispatch_coverage() -> void:
 					continue
 				if label in KNOWN_GAP:
 					gap_shapes += 1
+					continue
+				if label in INTENTIONAL_COLOR:
+					# 隧道洞：一格纯黑，本来就不该有贴图。
 					continue
 				no_tex.append("%s polygon[label=%s]" % [fid, label])
 			elif stype == "rect":
