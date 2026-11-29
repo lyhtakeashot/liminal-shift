@@ -54,19 +54,6 @@ var phase_origin: Vector2 = Vector2.ZERO   # 进入虚化时的坐标，对外�
 ## 生命周期：只在 load_frames() 里清空 —— 帧表重载是唯一会让它失效的事件。
 var _furn_layers: Dictionary = {}
 
-## 门洞走廊缓存：帧下标 → Array[Rect2]（门格矩形向外各放 DOOR_SLACK）。
-## 与 _furn_layers 同一生命周期（只在 load_frames() 里清空）。
-var _door_zones: Dictionary = {}
-
-## 门洞「贴身家具」豁免缓存：帧下标 → Array[Rect2]（门格矩形向外各放 DOOR_SLACK + 一格）。
-## 只用于 solid_free() 里放行家具，**不改 furniture_free() 自己的语义**——
-## _mdtest/furniture_solid_check.gd 的 [1] 就是拿 frames[].is_free 和 furniture_free
-## 逐点对比来证明「家具差异全部可解释」，一旦把豁免塞进 furniture_free 它就整片变红。
-var _door_near: Dictionary = {}
-
-## 拆墙豁口缓存：帧下标 → Array[Rect2]（demolished 墙格放 DOOR_SLACK）。
-var _rubble_zones: Dictionary = {}
-
 ## —— A1 · 推帧音效的两个回调（由 main.gd 在 _ready 里注入）——
 ## 为什么不在这里直接写 `Aud.play("shift_fwd")`：`-s` 单测（greybox_check / phasing_check）
 ## 在 autoload 注册**之前**就 preload 本文件并调 step_time()，写 autoload 全局名会
@@ -98,9 +85,6 @@ func load_frames() -> bool:
 
 	frames.clear()
 	_furn_layers.clear()   # 帧表重建 ⇒ 旧帧的家具层全部作废
-	_door_zones.clear()    # 同上：门洞走廊也是按帧展开的
-	_door_near.clear()     # 同上：门洞贴身家具豁免
-	_rubble_zones.clear()  # 同上：拆墙豁口同理
 	for item in d.get("frames", []):
 		var fd = FrameData.new()
 		fd.setup(item)
@@ -215,148 +199,22 @@ func is_walkable(at: Vector2) -> bool:
 ## 可复用、不认时间轴；家具层要跟着「当前第几帧 + 缓存」走，塞过去会让 FrameData
 ## 反过来依赖时间轴。留在这里，FrameData 的语义（墙）一点没动。
 ##
-## 2026-11-29 门洞豁免（用户实测「明明门在那儿，就是进不去」）：
-## 门洞只有 **1 格 = 32px**，而人身是 28px ⇒ 中线左右各只剩 **2px** 容错。
-## 玩家必须精确踩在门格中线上才过得去，稍微偏一点就被两侧墙体卡住
-## （`is_free()` 是 28×28 方框求交，偏 3px 就已经压进邻格墙）。
-## 这不是「门被堵住」，而是「门太窄、判定太硬」——全图 103 个门格都有这个问题，
-## 只是玩家先去试了陆家和磨坊。
-## 解法：门格矩形向外各放 DOOR_SLACK=8px 做成**走廊白名单**，落在走廊里的点
-## 跳过**墙**判定；家具判定照旧（桌子摆门口照样挡人）。
-## 效果：32px 门洞的实际可站带宽 32 → 48px，人身 28px ⇒ 容错 ±10px。
-## 只放宽「门口这一小段」，地图其它几何一格未动，五帧实心集合不受影响。
-const DOOR_SLACK := 8.0
-
-## 门洞「贴身家具」豁免半径：门格矩形再向外放一格（32px）。
-## 为什么需要：沈家 a1 (10,2)、a4 (10,16)/(10,20)/(10,24) 这几道门，
-## 家具（柜/床）紧贴着门内侧摆，家具矩形内收 4px 后仍把门洞整条横截堵死——
-## 探针窗口里门洞西侧 v=-24..+24 整片是家具，人从门里出不去。
-## 处理方式按用户口径：**给门洞附近 1 格开豁免**，而不是关掉整层家具判定。
-const DOOR_FURN_REACH := 32.0
-
-
+## 2026-11-29 用户口径（这次是**做减法**）：「画面上画出来的才有碰撞体积，
+## 画面上没有的一律不做碰撞。」于是这里恢复最朴素的一行判定，历史上那几层
+## 「门口白名单」全部删除：
+##   · DOOR_SLACK 门洞走廊（门格矩形外放 8px 绕过墙判定）
+##   · DOOR_FURN_REACH 门洞贴身家具豁免（门格矩形外放一格绕过家具判定）
+##   · 拆墙豁口白名单（demolished 墙格放行）
+## 为什么删得掉：① 拆墙格现在**既不画也不挡**（house_shape.gd 的 is_demolished
+## 在 solid_rects 与 _classify_walls 两处同源生效），不再需要碰撞侧开洞；
+## ② 人身从 28px 缩到 22px（FrameData.CHAR_RADIUS=11），1 格门 32px 左右各留 5px，
+## 不需要「走廊」来补容错。豁免层一旦留着，人就能贴着看不见的墙走进去 ——
+## 那正是「看得见的才挡路」的反面。
 func solid_free(at: Vector2) -> bool:
-	if not current().is_free(at) and not in_door_corridor(at) and not in_rubble(at):
-		return false
-	if not furniture_free(at):
-		return in_door_near(at)
-	return true
+	return current().is_free(at) and furniture_free(at)
 
 
-## 是否落在「门洞贴身家具豁免」里（门格矩形放 DOOR_SLACK + 一格）。
-func in_door_near(at: Vector2) -> bool:
-	for zone in _door_near_of(index):
-		if (zone as Rect2).has_point(at):
-			return true
-	return false
-
-
-## 是否落在「门洞走廊」里（门格矩形放 DOOR_SLACK 后的白名单）。
-func in_door_corridor(at: Vector2) -> bool:
-	for zone in _door_zones_of(index):
-		if (zone as Rect2).has_point(at):
-			return true
-	return false
-
-
-## 是否落在「拆墙豁口」里（houses_data.json 的 `demolished` 墙格）。
-##
-## 为什么这一层必须存在（2026-11-29 用户实测两条）：
-##   · a3 陆家「墙都已经消失了不少，但还是没法进去，这里的墙的实体没处理好」
-##     —— A3 陆家南墙 (1,10)(2,10)(7,10)(8,10)(9,10) 等 20 格进了 `demolished`，
-##     美术画成**半高的残砖**；而 house_shape.gd 的口径是「拆墙只改渲染高度、碰撞恒为整格」，
-##     于是玩家看着一片塌掉的墙走过去，却被看不见的整格 AABB 挡住。
-##   · a3 磨坊「门应该被挡住了」—— A2 磨坊在 (8,5) 有一道门，A3 改成
-##     `demolished` 的 (8,5)..(13,5) 一整排（粮站改建、墙塌了），但碰撞仍按整格挡，
-##     结果「粮站账房 / 收购厅」两间从院门一步都进不去（探针：室内可达 0/16、0/24）。
-## 所以这一层只做一件事：**把「画成残垣的墙格」在碰撞上真的打开**，
-## 让「看得见的豁口」＝「走得过去的豁口」。家具判定照旧。
-## 覆盖范围刻意与渲染口径一致（同一个 `demolished` 表），不另设一套几何。
-func in_rubble(at: Vector2) -> bool:
-	for zone in _rubble_zones_of(index):
-		if (zone as Rect2).has_point(at):
-			return true
-	return false
-
-
-## 取第 fi 帧的门洞走廊（首次查询时展开，之后命中缓存）。
-## 门洞几何只有一处真相来源：HouseShape.door_rects()（'D' 房门 + 'G' 院门）。
-func _door_zones_of(fi: int) -> Array:
-	if _door_zones.has(fi):
-		return _door_zones[fi]
-
-	var zones: Array = []
-	var near: Array = []
-	if fi >= 0 and fi < frames.size():
-		for s in frames[fi].shapes:
-			var sd: Dictionary = s
-			if String(sd.get("type", "")) != "house":
-				continue
-			var data := HouseShape.house(String(sd.get("id", "")))
-			if data.is_empty():
-				continue
-			var sp: Array = sd.get("pos", [0, 0])
-			var hpos := Vector2(float(sp[0]), float(sp[1]))
-			for item in HouseShape.door_rects(data, hpos):
-				var dd: Dictionary = item
-				var base: Rect2 = dd["rect"]
-				zones.append(base.grow(DOOR_SLACK))
-				near.append(base.grow(DOOR_SLACK + DOOR_FURN_REACH))
-	_door_zones[fi] = zones
-	_door_near[fi] = near
-	return zones
-
-
-## 取第 fi 帧的「门洞贴身家具豁免」矩形（与 _door_zones_of 同一次展开，共用缓存）。
-func _door_near_of(fi: int) -> Array:
-	if not _door_near.has(fi):
-		_door_zones_of(fi)
-	return _door_near.get(fi, [])
-
-
-## 取第 fi 帧的「拆墙豁口」矩形（demolished 表里**确实是墙格**的那些）。
-## 只收 grid 里是 '#' 的格：demolished 里偶尔会写上室内 / 院子的格子（历史遗留），
-## 那些地方本来就能走，收进来只会白白扩大白名单。
-func _rubble_zones_of(fi: int) -> Array:
-	if _rubble_zones.has(fi):
-		return _rubble_zones[fi]
-
-	var zones: Array = []
-	if fi >= 0 and fi < frames.size():
-		for s in frames[fi].shapes:
-			var sd: Dictionary = s
-			if String(sd.get("type", "")) != "house":
-				continue
-			if not bool(sd.get("solid", false)):
-				continue   # 不挡人的房子，墙格本来就不进 solid_rects
-			var data := HouseShape.house(String(sd.get("id", "")))
-			if data.is_empty():
-				continue
-			var demo: Array = data.get("demolished", [])
-			if demo.is_empty():
-				continue
-			var sp: Array = sd.get("pos", [0, 0])
-			var hpos := Vector2(float(sp[0]), float(sp[1]))
-			var lot: Array = data.get("lot", [0, 0, 0, 0])
-			var grid := HouseShape.grid_of(data)
-			for item in demo:
-				var cell: Array = item
-				var gx := int(cell[0]) - int(lot[0])
-				var gy := int(cell[1]) - int(lot[1])
-				if gy < 0 or gy >= grid.size():
-					continue
-				var row := String(grid[gy])
-				if gx < 0 or gx >= row.length() or row[gx] != "#":
-					continue
-				zones.append(Rect2(
-					hpos.x + float(cell[0]) * HouseShape.TILE,
-					hpos.y + float(cell[1]) * HouseShape.TILE,
-					HouseShape.TILE, HouseShape.TILE).grow(DOOR_SLACK))
-	_rubble_zones[fi] = zones
-	return zones
-
-
-## 家具实体判定：脚下 28×28 的方框（CHAR_RADIUS=14，与撞墙同一套 probe）碰到
+## 家具实体判定：脚下 22×22 的方框（CHAR_RADIUS=11，与撞墙同一套 probe）碰到
 ## 任何一件家具就算撞 —— 只判中心点会让贴边穿模（人半个身子插进桌子里）。
 ##
 ## 两级判定（用户任务书 §2 的性能要求：不要每帧遍历 22 栋 × 661 件）：
