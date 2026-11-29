@@ -1,0 +1,15 @@
+# greybox 扫描基线（只算墙层）：由 _mdtest/furniture_solid_check.gd 的 [1b] 复算口径产生
+# 口径：frames[0].is_free 网格 y in [240,3600) step 32、x in [40,4800) step 32；
+#       to_a5 = 每一帧都 is_free 的点；blocked_at_step[k] = 在第 k+1 帧首次被挡的点数；
+#       band = 主路活动带 |y-1664|<=40 内的 (可全程通过, 可站) 格数。
+# 2026-11-29「画面上画出来的才有碰撞」那次：拆墙格（demolished）退出 solid_rects，
+# 于是 to_a5 8177 → 8237、blocked_at_step [145,155,793,395] → [145,118,768,397]；
+# 身体 28→22 只改探针、不改格心采样，standable 仍是 9665。
+standable=9665
+to_a5=8237
+blocked_at_step=[145, 118, 768, 397]
+band=240/240
+# 由 _mdtest/door_check.gd 维护：逐帧 solid_rects 数量 + 32px 格心 bitmap sha256 前 12 位。
+# 数量变化 = 实心格被合并/拆开；a3 -50、a4 -32、a5 -32 个实心格正是 demolished 那批。
+solids=[626, 687, 717, 1021, 1206]
+solids_sha12=[a7ea5b1c304c, ab7903a79444, 19437c7bc5b4, 9f6090cbc52e, a7719cc25e94]

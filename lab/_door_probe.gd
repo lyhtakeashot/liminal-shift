@@ -19,7 +19,7 @@ const FrameData = preload("res://scripts/frame_data.gd")
 const HouseShape = preload("res://scripts/house_shape.gd")
 
 const TILE := 32.0
-const R := 14.0   # FrameData.CHAR_RADIUS
+var R := FrameData.CHAR_RADIUS   # 2026-11-29：身体 28×28 → 22×22，直读常量别再写死
 
 var tl
 
@@ -236,14 +236,16 @@ func _scan_doors(hid: String) -> void:
 				var raw_ok: bool = frame.is_free(at)
 				tl.index = _fi("a3_1976")
 				var fu_ok: bool = tl.furniture_free(at)
-				var f_ok: bool = tl.is_walkable(at)   # 实际生效判定（含门洞/拆墙豁免）
+				var f_ok: bool = tl.is_walkable(at)   # 实际生效判定（2026-11-29 起无任何豁免）
 				var door_hit := _door_rect_hit(frame, at)
 				if f_ok:
 					free_n += 1
 				var tag := "可走"
 				var blk := {}
+				# 2026-11-29 语义简化：solid_free() 不再有门洞 / 拆墙豁免分支，
+				# 「墙层挡但实际可走」这种情况理论上是 0 —— 保留一层保险打印。
 				if not raw_ok and f_ok:
-					tag = "墙层挡→已豁免(%s)" % ("门洞" if tl.in_door_corridor(at) else "拆墙")
+					tag = "墙层挡但 walk 为真（不该出现）"
 				elif not raw_ok:
 					blk = _blocker(frame, at)
 					tag = "墙挡 %s %s" % [str(blk.get("id", "?")), str(blk.get("rect", ""))]
