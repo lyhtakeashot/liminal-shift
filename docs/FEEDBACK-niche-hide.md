@@ -297,3 +297,28 @@ mill_a3：furniture_rects 19 → 20（差 1）、hotspots 5 → 6（差 1）
    所以**运行时没有绕过这两处的读取口**。但 `_archive/lab-2026-11-26/_l4_coverage_check.gd:48`
    这类**历史脚本**是直接遍历 `hd.get("furniture")` 的（不在现役门禁里，没跑），
    将来若有人把它复活，会把藏起来的暗龛当「已存在」算进去。
+
+---
+
+## 6. 环境说明（为什么 `git status` 里会看到两个跟这次改动无关的文件）
+
+我跑门禁期间（16:23:42–16:23:59）有**另一条并发的回归批**在同一个工作区里跑
+（写出的是 `lab/_out_camera_check.txt` / `lab/_out_diary_check.txt` / `lab/_out_ending_*.txt` 这批，
+不是我用的文件名）。它留下两样东西：
+
+- `_mdtest/_evidence_test.json` 被改（账桌那条 observation 的 `text` 同步成了新的 clue 全文，
+  因为 `_mdtest/evidence_archive_check.gd:216` 会 `EvidenceStore.save()`）；
+- `res://.evidence_archive.json` 被创建（gitignore 第 61 行，不进版本库）。
+
+这两样**不是我的提交物**，我也没有去还原它们（那是别人正在跑的中间产物）。
+我的 `niche_hidden_check` 最后一次跑（16:24:21）是在它们已经存在的情况下做的，
+指纹「前 / 后」一致 ⇒ 本套本身确实不写盘：
+
+```
+PASS N5c res://_mdtest/_evidence_test.json 未被改动（1592B md5=2efd7cbcd39a1d12521126bb44adf879 → 1592B md5=2efd7cbcd39a1d12521126bb44adf879）
+PASS N5d res://.evidence_archive.json 未被创建 / 未被改动（2193B md5=4aa4dc51530af2c50eb20d9f5025a61d → ...）
+NICHE_HIDDEN_DONE fails=0 total=21
+```
+
+（这份 `_out_niche_final.txt` 留在 `lab/` 里。更早那一次 16:14:56 的跑，两个文件都还是
+`absent` / `1430B md5=e8c2…`，与 §2.1 贴的一致。）
