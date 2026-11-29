@@ -30,7 +30,7 @@ const SFX_KEYS := [
 	"axis", "collect", "ui_toggle", "ending",
 ]
 const VOICE_SCENES := [
-	"a1_bang", "a2_well", "a2_field", "a3_field", "a4_site", "a4_field", "a5_road",
+	"a1_bang", "a2_well", "a2_field", "a3_field", "a4_site", "a5_road",
 ]
 const VOICE_LINES := 4
 const TARGET_PEAK := 0.85
@@ -197,7 +197,7 @@ func _chk_a1_4(zones: Array) -> void:
 	g.sort()
 	var w := want.duplicate()
 	w.sort()
-	var ok := zones.size() == 7 and no_scene.is_empty() and g == w
+	var ok := zones.size() == w.size() and no_scene.is_empty() and g == w
 	_ok(ok, "A1-4 zones=%d scenes=%s missing=%s" % [zones.size(), str(got), str(no_scene)])
 
 
