@@ -500,11 +500,23 @@ func _l5() -> void:
 
 	_ok(missing.is_empty(), "L5a 八套回归都跑到了（缺 %d 套）" % missing.size())
 	_ok(red.is_empty(), "L5b 回归与基线一致（新红 %d 条）" % red.size())
-	# greybox 打的是 JSON 形式的 REACH_MAP，别按 k=v 找
-	_ok(txt.contains("\"standable\": 9665"), "L5c 几何基线 standable=9665 未变")
-	_ok(txt.contains("\"to_a5\": 8177"), "L5d 几何基线 to_a5=8177 未变")
-	_ok(txt.contains("\"blocked_at_step\": [145, 155, 793, 395]"),
-		"L5e 几何基线 blocked_at_step=[145,155,793,395] 未变")
+	# greybox 打的是 JSON 形式的 REACH_MAP，别按 k=v 找。
+	# 2026-11-29：三条几何基线不再写死在门禁里，改成读 lab/_greybox_baseline.txt
+	# （拆墙格退出碰撞把 to_a5 从 8177 抬到 8237、blocked_at_step 也随之变；身体 28→22
+	# 让 blocked 各步计数再变一次。硬数字写在门禁里必然过期，改读基线文件逐位比。）
+	var base := _greybox_baseline()
+	if base.is_empty():
+		_ok(false, "L5c 缺 lab/_greybox_baseline.txt（先跑 _mdtest/furniture_solid_check.gd 生成）")
+	else:
+		var b_stand := int(base.get("standable", -1))
+		var b_a5 := int(base.get("to_a5", -1))
+		var b_steps := String(base.get("blocked_at_step", ""))
+		_ok(txt.contains("\"standable\": %d" % b_stand),
+			"L5c 几何基线 standable=%d 未变（读 lab/_greybox_baseline.txt）" % b_stand)
+		_ok(txt.contains("\"to_a5\": %d" % b_a5),
+			"L5d 几何基线 to_a5=%d 未变（读 lab/_greybox_baseline.txt）" % b_a5)
+		_ok(txt.contains("\"blocked_at_step\": %s" % b_steps),
+			"L5e 几何基线 blocked_at_step=%s 未变（读 lab/_greybox_baseline.txt）" % b_steps)
 	for m2 in missing:
 		report.append("L5 缺 | %s" % m2)
 	for r in red:
@@ -582,6 +594,25 @@ func _json(path: String) -> Variant:
 	var txt := f.get_as_text()
 	f.close()
 	return JSON.parse_string(txt)
+
+
+## lab/_greybox_baseline.txt → {standable, to_a5, blocked_at_step, band}（全是字符串，
+## 调用方自己转）。文件不存在返回空字典，由 L5c 报红并提示先跑 furniture_solid_check。
+func _greybox_baseline() -> Dictionary:
+	var out: Dictionary = {}
+	var f := FileAccess.open("res://lab/_greybox_baseline.txt", FileAccess.READ)
+	if f == null:
+		return out
+	while not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		if line.is_empty() or line.begins_with("#"):
+			continue
+		var eq := line.find("=")
+		if eq <= 0:
+			continue
+		out[line.substr(0, eq).strip_edges()] = line.substr(eq + 1).strip_edges()
+	f.close()
+	return out
 
 
 ## house id → 门牌名（`磨坊 · A1 1926（…）· 加害方根` 这种）。
