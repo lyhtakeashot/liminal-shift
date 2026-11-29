@@ -1,6 +1,6 @@
 extends SceneTree
 
-## H10 · 字幕单行不溢出：把 frames.json 里 7 个旁听 zone 的全部台词，用**运行时真实字体**
+## H10 · 字幕单行不溢出：把 frames.json 里 6 个旁听 zone 的全部台词，用**运行时真实字体**
 ## （`ThemeDB.fallback_font`，即 project.godot 里配的那个 Noto 400 变体）按 `hearsay.gd`
 ## 的字号与内宽量一遍。`draw_string` 单行不换行，超了就直接画出框外——这是 H3 改单行框后
 ## 唯一没被断言兜住的缺口，由子代理自己在反馈里点名。
@@ -92,10 +92,10 @@ func _check_lines() -> void:
 					_fail("H10b 溢出 %.1fpx > %.1fpx: %s" % [w, inner, t])
 	print("H10b zones=%d lines=%d worst=%.1fpx inner=%.1fpx (%.0f%%)" %
 		[zones, total, worst, inner, 100.0 * worst / inner])
-	if zones != 7:
-		_fail("H10b 期望 7 个 zone，实得 %d" % zones)
-	if total != 28:
-		_fail("H10b 期望 28 行台词，实得 %d" % total)
+	if zones != 6:
+		_fail("H10b 期望 6 个 zone，实得 %d" % zones)
+	if total != 24:
+		_fail("H10b 期望 24 行台词，实得 %d" % total)
 	if worst > inner * 0.95:
 		_warn("H10c 最长一句已占 %.0f%%，再加字就会溢出: %s" % [100.0 * worst / inner, worst_s])
 

@@ -50,6 +50,39 @@ func _load_zones() -> void:
 				"r": float(hd.get("radius", 72)),
 			})
 
+## H10（2026-11-29）：每个旁听 zone 旁边必须站着人。
+## 2026-11-29 之前 a4_2001 东侧那条 zone 落在山体里、附近一个 NPC 都没有，
+## 玩家会听到两个人吵架却看不见人（"有声无人"）。这条门禁就是为了不让它再回来：
+## 「至少有一个同帧 NPC 落在 zone 圆心 radius + 1 格（32px）以内」。
+func _h10() -> void:
+	var txt := FileAccess.get_file_as_string("res://data/npc.json")
+	var nd = JSON.parse_string(txt)
+	if not (nd is Dictionary):
+		_ok(false, "H10 data/npc.json parse failed")
+		return
+	var raw: Array = (nd as Dictionary).get("npcs", [])
+	var by_frame := {}
+	for e in raw:
+		var ed: Dictionary = e
+		var fid := String(ed.get("frame", ""))
+		if not by_frame.has(fid):
+			by_frame[fid] = []
+		var pos: Array = ed.get("pos", [0, 0])
+		(by_frame[fid] as Array).append(Vector2(float(pos[0]), float(pos[1])))
+	var bad: Array = []
+	for z in ZONES:
+		var zd: Dictionary = z
+		var fid := String(zd["id"])
+		var at: Vector2 = zd["at"]
+		var lim: float = float(zd["r"]) + 32.0
+		var near := 0
+		for p in (by_frame.get(fid, []) as Array):
+			if (p as Vector2).distance_to(at) <= lim:
+				near += 1
+		if near == 0:
+			bad.append("%s@%s" % [fid, str(at)])
+	_ok(bad.is_empty(), "H10 every zone has a speaker nearby (zones=%d bad=%s)" % [ZONES.size(), str(bad)])
+
 ## 六套回归的落盘输出（H9 只读文件，不在这里重复跑）。
 const SUITES := [
 	{"name": "npc", "path": "res://lab/_h3_npc.txt", "done": "NPC_CHECK_DONE fails=0"},
@@ -182,7 +215,7 @@ func _h1() -> void:
 		_info("%s @%s state=%s open=%s line_started=%d" %
 			[ZONES[i]["id"], str(ZONES[i]["at"]), h.state_name(),
 			str(h.is_open()), w.voice.size()])
-	_ok(bad == 0, "7/7 zones PROMPT, 0 line_started (bad=%d)" % bad)
+	_ok(bad == 0, "%d/%d zones PROMPT, 0 line_started (bad=%d)" % [ZONES.size(), ZONES.size(), bad] % bad)
 
 
 # ---- H2 ------------------------------------------------------------------
@@ -212,7 +245,7 @@ func _h2() -> void:
 			bad += 1
 		_info("%s lines=%d drawn=%d wait=%s drawn_wait=%d box_h=%.1f" %
 			[ZONES[i]["id"], n, drawn_line, wait_state, drawn_wait, box_h])
-	_ok(bad == 0, "7/7 zones: data 4 lines, drawn 1, box_h 52 (bad=%d)" % bad)
+	_ok(bad == 0, "%d/%d zones: data 4 lines, drawn 1, box_h 52 (bad=%d)" % [ZONES.size(), ZONES.size(), bad] % bad)
 
 
 # ---- H3 ------------------------------------------------------------------
@@ -746,6 +779,7 @@ func _run() -> void:
 		await _frames(2)
 
 	_h5()
+	_h10()
 	_h9()
 
 	print("HEARSAY_CHECK_DONE fails=%d warns=%d" % [fails, warns])
