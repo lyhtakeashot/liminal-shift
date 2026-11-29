@@ -297,7 +297,10 @@ func _check_pixels() -> void:
 			var info := "格(%.0f,%.0f) 采样色=%s 数据色=%s" % [
 				(cell as Vector2).x, (cell as Vector2).y,
 				(pc["c"] as Color).to_html(false), String(sd.get("color", "?"))]
-			if label in KNOWN_GAP:
+			if label in INTENTIONAL_COLOR:
+				# 隧道洞：刻意的一格纯黑（伪装洞口），颜色数 = 1 是设计，不是降级。
+				print("  .. %s polygon[%s] 故意纯色，跳过颜色数判定" % [fid, label])
+			elif label in KNOWN_GAP:
 				_gap("%s polygon[%s] 32×32 格内颜色数 = %d（缺 32×32 瓦片 ⇒ 纯色降级）%s"
 					% [fid, label, pc["n"], info])
 			else:
