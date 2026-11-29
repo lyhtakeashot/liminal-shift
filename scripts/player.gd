@@ -38,7 +38,7 @@ const WALK_FREQ := 6.0
 ##   0-3   朝下走   4-7  朝左走   8-11 朝右走   12-15 朝上走（背面）
 ##   16-20 朝下站   21-25 朝左站   26-30 朝右站   31-35 朝上站（背面）
 ## 每组 4 帧是行走循环、5 帧是站立循环。
-const HERO_SHEET := "res://美术资产/主角/Sprite-主角-Sheet-64.png"
+const HERO_SHEET := "res://assets/player/hero_sheet_64.png"
 const HERO_FRAME := 32
 const HERO_FRAME_H := 64   # 一帧高 2 格；src.x 的步进仍是 HERO_FRAME
 const HERO_WALK := {
