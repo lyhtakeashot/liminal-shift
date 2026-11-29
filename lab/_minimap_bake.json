@@ -1,0 +1,81 @@
+{
+  "alpha": {
+    "mapbig_a1_1926.png": 1.0,
+    "mapbig_a2_1951.png": 1.0,
+    "mapbig_a3_1976.png": 1.0,
+    "mapbig_a4_2001.png": 1.0,
+    "mapbig_a5_2026.png": 1.0,
+    "minimap_a1_1926.png": 1.0,
+    "minimap_a2_1951.png": 1.0,
+    "minimap_a3_1976.png": 1.0,
+    "minimap_a4_2001.png": 1.0,
+    "minimap_a5_2026.png": 1.0
+  },
+  "altered": {
+    "mapbig_a1_1926.png": 0.9285,
+    "mapbig_a2_1951.png": 0.9285,
+    "mapbig_a3_1976.png": 0.9285,
+    "mapbig_a4_2001.png": 0.9285,
+    "mapbig_a5_2026.png": 0.9285,
+    "minimap_a1_1926.png": 0.9275,
+    "minimap_a2_1951.png": 0.9275,
+    "minimap_a3_1976.png": 0.9275,
+    "minimap_a4_2001.png": 0.9276,
+    "minimap_a5_2026.png": 0.9276
+  },
+  "files": {
+    "mapbig_a1_1926.png": "b70308334706506cdb98d5461d7c5060",
+    "mapbig_a2_1951.png": "2af695f40aba5d64b3fbd55a2704f115",
+    "mapbig_a3_1976.png": "03d57f1bdfebef8ef6f8372d07243bea",
+    "mapbig_a4_2001.png": "3a45bf82c0e559b73dc742cddcce67f1",
+    "mapbig_a5_2026.png": "a8ae5e97e3c734b3387bf13800b43d0b",
+    "minimap_a1_1926.png": "5c30d7f4fe2dcdec958740359bf9b6a6",
+    "minimap_a2_1951.png": "8a8ba713bd5dd79fd1effc4c31576c08",
+    "minimap_a3_1976.png": "6a2ad28fdf334dbdfd293fa0c961627c",
+    "minimap_a4_2001.png": "427640f93d45513823461941fffdfeb1",
+    "minimap_a5_2026.png": "130c031badf4c1bef035a7930e9cf287"
+  },
+  "idempotent": true,
+  "sizes": {
+    "mapbig_a1_1926.png": [
+      1200,
+      900
+    ],
+    "mapbig_a2_1951.png": [
+      1200,
+      900
+    ],
+    "mapbig_a3_1976.png": [
+      1200,
+      900
+    ],
+    "mapbig_a4_2001.png": [
+      1200,
+      900
+    ],
+    "mapbig_a5_2026.png": [
+      1200,
+      900
+    ],
+    "minimap_a1_1926.png": [
+      400,
+      300
+    ],
+    "minimap_a2_1951.png": [
+      400,
+      300
+    ],
+    "minimap_a3_1976.png": [
+      400,
+      300
+    ],
+    "minimap_a4_2001.png": [
+      400,
+      300
+    ],
+    "minimap_a5_2026.png": [
+      400,
+      300
+    ]
+  }
+}
