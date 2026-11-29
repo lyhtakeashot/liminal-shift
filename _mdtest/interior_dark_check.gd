@@ -243,17 +243,30 @@ func _report_niche() -> void:
 		_ck("O8_NICHE_INDOOR", false, "house=mill_a3 missing")
 		return
 	var wings := _wings_of("mill_a3")
-	for f in HouseShape.furniture_rects(d, MILL_POS):
-		if String(f["name"]) != "暗龛":
+	# 2026-11-29 修 O8（原来一直是红的，而且这串门禁要开窗口才跑、不在 headless 批量里，
+	# 红点一直没人看见）：改读**原始数据** d["furniture"]，不走 furniture_rects()。
+	# 两个原因：① 数据里这件叫「墙基暗龛」（short 才是「暗龛」），精确名对不上；
+	# ② 它带 hidden_until="mill::账桌"，开局没收集证物时 furniture_rects() 会整件滤掉
+	#    ——「不画/不挡路」是设计，但 O8 验的是**坐标在不在屋体里**，跟可见性无关。
+	# 断言口径不变：暗龛矩形必须被某个 wings 矩形 encloses。
+	for f in d.get("furniture", []):
+		var fd: Dictionary = f
+		var nm := "%s|%s" % [String(fd.get("name", "")), String(fd.get("short", ""))]
+		if not nm.contains("暗龛"):
 			continue
-		var r: Rect2 = f["rect"]
+		var r0: Array = fd.get("rect", [0, 0, 1, 1])
+		var r := Rect2(MILL_POS.x + float(r0[0]) * TILE, MILL_POS.y + float(r0[1]) * TILE,
+			float(r0[2]) * TILE, float(r0[3]) * TILE)
 		var inside := false
 		for wr in wings:
 			if (wr as Rect2).encloses(r):
 				inside = true
-		print("NICHE rect=%s wings[0]=%s" % [str(r), str(wings[0] as Rect2)])
+		print("NICHE name=%s short=%s hidden_until=%s rect=%s wings[0]=%s" % [
+			String(fd.get("name", "")), String(fd.get("short", "")),
+			String(fd.get("hidden_until", "")), str(r), str(wings[0] as Rect2)])
 		_ck("O8_NICHE_INDOOR", inside,
-			"暗龛%s屋体" % ("在" if inside else "不在（坐标有问题！报告，不改地图数据）"))
+			"%s%s屋体（数据坐标，不看见性）" % [String(fd.get("name", "")),
+			"在" if inside else "不在（坐标有问题！报告，不改地图数据）"])
 		return
 	print("NICHE mill_a3 里没找到「暗龛」家具")
 	_ck("O8_NICHE_INDOOR", false, "mill_a3 没有「暗龛」家具")
