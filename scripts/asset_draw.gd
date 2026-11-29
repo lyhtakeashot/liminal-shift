@@ -10,6 +10,8 @@ extends RefCounted
 
 ## manifest 路径（美术资产索引，只读）
 const MANIFEST_PATH := "res://_ref/art/_assets_a1a3/_a1a3_assets.json"
+## 扩展家具 manifest（本轮新增，格式与主 manifest 一致；缺文件时静默跳过）
+const EXTRA_MANIFEST_PATH := "res://_ref/art/_assets_extra/props_extra.json"
 
 ## 一格 = 32px，与 house_shape.gd 的 TILE 一致（不要写第二份常量）
 const TILE := 32.0
@@ -109,6 +111,7 @@ const POLYGON_TILE_KIND := {
 
 static var _tex_cache := {}
 static var _manifest_cache := {}
+static var _extra_cache := {}
 static var _prop_index := {}      # short → Array[Dictionary]
 
 
@@ -143,6 +146,27 @@ static func manifest() -> Dictionary:
 	return _manifest_cache
 
 
+## 补充 manifest（只读，缓存）：本轮扩展的家具贴图，与主 manifest 形状一致。
+## 主 manifest 保持原样（91 条）不动，两份只在 _prop_index 里合并。
+static func extra_manifest() -> Dictionary:
+	if not _extra_cache.is_empty():
+		return _extra_cache
+	if not FileAccess.file_exists(EXTRA_MANIFEST_PATH):
+		return {}
+	var f := FileAccess.open(EXTRA_MANIFEST_PATH, FileAccess.READ)
+	if f == null:
+		push_warning("读不到扩展 manifest：%s" % EXTRA_MANIFEST_PATH)
+		return {}
+	var raw := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if parsed == null or typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("扩展 manifest 不是合法 JSON：%s" % EXTRA_MANIFEST_PATH)
+		return {}
+	_extra_cache = parsed
+	return _extra_cache
+
+
 ## short → 候选 prop 条目。
 ## ⚠️ 同一个 short 可能有多条（凳 1×1 / 1×3、粮囤 2×2 / 1×1 …），
 ## 所以**不能只按 short 取第一条**，必须再拿占地筛。
@@ -156,6 +180,15 @@ static func props_by_short(short: String) -> Array:
 			if not _prop_index.has(s):
 				_prop_index[s] = []
 			(_prop_index[s] as Array).append(pd)
+		# 扩展条目排在主条目之后：占地完全相同时仍优先用原作者贴图。
+		for p2 in extra_manifest().get("props", []):
+			var pe: Dictionary = p2
+			var se := String(pe.get("short", pe.get("name", "")))
+			if se.is_empty():
+				continue
+			if not _prop_index.has(se):
+				_prop_index[se] = []
+			(_prop_index[se] as Array).append(pe)
 	return _prop_index.get(short, [])
 
 

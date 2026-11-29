@@ -170,7 +170,7 @@ func _check_prop_matching() -> void:
 	_ok(String(e4.get("id", "")) == "baxianzhuo_2x3", "八仙桌 2×3 → baxianzhuo_2x3")
 
 	# 3b. manifest 没有的 short → 空字典（回色块，不报错）
-	_ok(AssetDraw.prop_match("跑道", 1, 1).is_empty(), "manifest 没有的 short 回空字典")
+	_ok(AssetDraw.prop_match("绝不会存在的家具", 1, 1).is_empty(), "manifest 没有的 short 回空字典")
 
 	# 3c. 全量：贴图尺寸 = 占地宽×32 × (占地高×32 + 32)（D6）
 	var mism := 0

@@ -1,0 +1,5067 @@
+{
+ "shell": {},
+ "props": [
+  {
+   "id": "shangmopan_2x1",
+   "name": "上磨盘",
+   "short": "上磨盘",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shangmopan_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：millstone"
+   ],
+   "code": "F01"
+  },
+  {
+   "id": "zhuxitai_8x2",
+   "name": "主席台",
+   "short": "主席台",
+   "w": 8,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhuxitai_8x2.png",
+   "notes": [
+    "art-furn 参数化生成：stage"
+   ],
+   "code": "F02"
+  },
+  {
+   "id": "shubaijia_1x1",
+   "name": "书包架",
+   "short": "书包架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shubaijia_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：shelf"
+   ],
+   "code": "F03"
+  },
+  {
+   "id": "shubaijia_1x2",
+   "name": "书包架",
+   "short": "书包架",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shubaijia_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：shelf"
+   ],
+   "code": "F04"
+  },
+  {
+   "id": "shuzhuo_wide_3x1",
+   "name": "书桌",
+   "short": "书桌",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 8,
+   "houses": [
+    "shen_a1",
+    "shen_a2",
+    "shen_a3",
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuzhuo_wide_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F05"
+  },
+  {
+   "id": "sanjia_1x1",
+   "name": "伞架",
+   "short": "伞架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/sanjia_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：stand"
+   ],
+   "code": "F06"
+  },
+  {
+   "id": "baoxiangui_1x2",
+   "name": "保险柜",
+   "short": "保险柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/baoxiangui_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：safe"
+   ],
+   "code": "F07"
+  },
+  {
+   "id": "baoxiangui_1x3",
+   "name": "保险柜",
+   "short": "保险柜",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/baoxiangui_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：safe"
+   ],
+   "code": "F08"
+  },
+  {
+   "id": "baoxianxiang_1x1",
+   "name": "保险箱",
+   "short": "保险箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/baoxianxiang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：safe"
+   ],
+   "code": "F09"
+  },
+  {
+   "id": "xinbaoxiang_1x1",
+   "name": "信报箱",
+   "short": "信报箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/xinbaoxiang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：mailbox"
+   ],
+   "code": "F10"
+  },
+  {
+   "id": "chuwugui_1x1",
+   "name": "储物柜",
+   "short": "储物柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuwugui_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F11"
+  },
+  {
+   "id": "chuwugui_1x2",
+   "name": "储物柜",
+   "short": "储物柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuwugui_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F12"
+  },
+  {
+   "id": "ertongzixingche_2x1",
+   "name": "儿童自行车",
+   "short": "儿童自行车",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/ertongzixingche_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：bike"
+   ],
+   "code": "F13"
+  },
+  {
+   "id": "gonggaoban_1x2",
+   "name": "公告板",
+   "short": "公告板",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/gonggaoban_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F14"
+  },
+  {
+   "id": "qitalajitong_1x1",
+   "name": "其他垃圾桶",
+   "short": "其他垃圾桶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/qitalajitong_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：bin"
+   ],
+   "code": "F15"
+  },
+  {
+   "id": "bingxiang_1x1",
+   "name": "冰箱",
+   "short": "冰箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/bingxiang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F16"
+  },
+  {
+   "id": "jiancaitai_2x1",
+   "name": "剪彩台",
+   "short": "剪彩台",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiancaitai_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：counter"
+   ],
+   "code": "F17"
+  },
+  {
+   "id": "bangongzhuo_2x1",
+   "name": "办公桌",
+   "short": "办公桌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/bangongzhuo_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F18"
+  },
+  {
+   "id": "bangongzhuo_3x1",
+   "name": "办公桌",
+   "short": "办公桌",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/bangongzhuo_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F19"
+  },
+  {
+   "id": "bangongyi_1x1",
+   "name": "办公椅",
+   "short": "办公椅",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/bangongyi_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F20"
+  },
+  {
+   "id": "shengqitai_2x2",
+   "name": "升旗台",
+   "short": "升旗台",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shengqitai_2x2.png",
+   "notes": [
+    "art-furn 参数化生成：stage"
+   ],
+   "code": "F21"
+  },
+  {
+   "id": "chuyulajitong_1x1",
+   "name": "厨余垃圾桶",
+   "short": "厨余垃圾桶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuyulajitong_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：bin"
+   ],
+   "code": "F22"
+  },
+  {
+   "id": "shuangrenchuang_wide_3x2",
+   "name": "双人床",
+   "short": "双人床",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 10,
+   "houses": [
+    "lu_a2",
+    "lu_house",
+    "shen_a1",
+    "shen_a2",
+    "shen_a3",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuangrenchuang_wide_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：bed"
+   ],
+   "code": "F23"
+  },
+  {
+   "id": "kehuishoulajitong_1x1",
+   "name": "可回收垃圾桶",
+   "short": "可回收垃圾桶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/kehuishoulajitong_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：bin"
+   ],
+   "code": "F24"
+  },
+  {
+   "id": "tuzhizhuo_4x1",
+   "name": "图纸桌",
+   "short": "图纸桌",
+   "w": 4,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tuzhizhuo_4x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F25"
+  },
+  {
+   "id": "yuanzhuo_2x2",
+   "name": "圆桌",
+   "short": "圆桌",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/yuanzhuo_2x2.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F26"
+  },
+  {
+   "id": "zuobianqi_1x1",
+   "name": "坐便器",
+   "short": "坐便器",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zuobianqi_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：toilet"
+   ],
+   "code": "F27"
+  },
+  {
+   "id": "dachuang_2x2",
+   "name": "大床",
+   "short": "大床",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dachuang_2x2.png",
+   "notes": [
+    "art-furn 参数化生成：bed"
+   ],
+   "code": "F28"
+  },
+  {
+   "id": "dagui_1x2",
+   "name": "大柜",
+   "short": "大柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dagui_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F29"
+  },
+  {
+   "id": "anquanmaojia_1x2",
+   "name": "安全帽架",
+   "short": "安全帽架",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/anquanmaojia_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：stand"
+   ],
+   "code": "F30"
+  },
+  {
+   "id": "xuanchuanlan_1x3",
+   "name": "宣传栏",
+   "short": "宣传栏",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/xuanchuanlan_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F31"
+  },
+  {
+   "id": "xuanchuanlan_3x1",
+   "name": "宣传栏",
+   "short": "宣传栏",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/xuanchuanlan_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F32"
+  },
+  {
+   "id": "gongjuxiang_2x1",
+   "name": "工具箱",
+   "short": "工具箱",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/gongjuxiang_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：crate"
+   ],
+   "code": "F33"
+  },
+  {
+   "id": "gongpengpu_3x1",
+   "name": "工棚铺",
+   "short": "工棚铺",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/gongpengpu_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：bed"
+   ],
+   "code": "F34"
+  },
+  {
+   "id": "chuangtoudeng_1x1",
+   "name": "床头灯",
+   "short": "床头灯",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuangtoudeng_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：lamp"
+   ],
+   "code": "F35"
+  },
+  {
+   "id": "tingshushiliu_1x2",
+   "name": "庭树石榴",
+   "short": "庭树石榴",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tingshushiliu_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：tree"
+   ],
+   "code": "F36"
+  },
+  {
+   "id": "jiancaidui_3x2",
+   "name": "建材堆",
+   "short": "建材堆",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiancaidui_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F37"
+  },
+  {
+   "id": "caidian_1x1",
+   "name": "彩电",
+   "short": "彩电",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/caidian_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F38"
+  },
+  {
+   "id": "caidiangui_1x1",
+   "name": "彩电柜",
+   "short": "彩电柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/caidiangui_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F39"
+  },
+  {
+   "id": "shoutuiche_2x1",
+   "name": "手推车",
+   "short": "手推车",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shoutuiche_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：cart"
+   ],
+   "code": "F40"
+  },
+  {
+   "id": "dayinji_1x1",
+   "name": "打印机",
+   "short": "打印机",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dayinji_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F41"
+  },
+  {
+   "id": "saozhou_1x1",
+   "name": "扫帚",
+   "short": "扫帚",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/saozhou_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：broom"
+   ],
+   "code": "F42"
+  },
+  {
+   "id": "saoba_1x1",
+   "name": "扫把",
+   "short": "扫把",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/saoba_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：broom"
+   ],
+   "code": "F43"
+  },
+  {
+   "id": "chaifengyangpin_2x1",
+   "name": "拆封样品",
+   "short": "拆封样品",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/chaifengyangpin_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：crate"
+   ],
+   "code": "F44"
+  },
+  {
+   "id": "tuoba_1x1",
+   "name": "拖把",
+   "short": "拖把",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tuoba_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：mop"
+   ],
+   "code": "F45"
+  },
+  {
+   "id": "zhaopaixiaozi_2x1",
+   "name": "招牌小字",
+   "short": "招牌小字",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhaopaixiaozi_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：sign"
+   ],
+   "code": "F46"
+  },
+  {
+   "id": "zhishipai_1x1",
+   "name": "指示牌",
+   "short": "指示牌",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhishipai_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：sign"
+   ],
+   "code": "F47"
+  },
+  {
+   "id": "juanjianpaibian_4x1",
+   "name": "捐建牌匾",
+   "short": "捐建牌匾",
+   "w": 4,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/juanjianpaibian_4x1.png",
+   "notes": [
+    "art-furn 参数化生成：plaque"
+   ],
+   "code": "F48"
+  },
+  {
+   "id": "juankuanxiang_1x1",
+   "name": "捐款箱",
+   "short": "捐款箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/juankuanxiang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：crate"
+   ],
+   "code": "F49"
+  },
+  {
+   "id": "yaoyaoma_1x1",
+   "name": "摇摇马",
+   "short": "摇摇马",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/yaoyaoma_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：rocking"
+   ],
+   "code": "F50"
+  },
+  {
+   "id": "motuoche_2x1",
+   "name": "摩托车",
+   "short": "摩托车",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/motuoche_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：bike"
+   ],
+   "code": "F51"
+  },
+  {
+   "id": "shouyintai_3x1",
+   "name": "收银台",
+   "short": "收银台",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shouyintai_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：counter"
+   ],
+   "code": "F52"
+  },
+  {
+   "id": "wenjiangui_1x1",
+   "name": "文件柜",
+   "short": "文件柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "market",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/wenjiangui_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F53"
+  },
+  {
+   "id": "wenjiangui_1x2",
+   "name": "文件柜",
+   "short": "文件柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "market",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/wenjiangui_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F54"
+  },
+  {
+   "id": "wenjiangui_2x1",
+   "name": "文件柜",
+   "short": "文件柜",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "market",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/wenjiangui_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F55"
+  },
+  {
+   "id": "shigonggonggaolan_3x1",
+   "name": "施工公告栏",
+   "short": "施工公告栏",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shigonggonggaolan_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F56"
+  },
+  {
+   "id": "shigongweidang_1x1",
+   "name": "施工围挡",
+   "short": "施工围挡",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shigongweidang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：hazard"
+   ],
+   "code": "F57"
+  },
+  {
+   "id": "qigan_1x1",
+   "name": "旗杆",
+   "short": "旗杆",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/qigan_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：flagpole"
+   ],
+   "code": "F58"
+  },
+  {
+   "id": "jiutaideng_1x1",
+   "name": "旧台灯",
+   "short": "旧台灯",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiutaideng_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：lamp"
+   ],
+   "code": "F59"
+  },
+  {
+   "id": "jiuzhaopaiban_2x1",
+   "name": "旧招牌板",
+   "short": "旧招牌板",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiuzhaopaiban_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：sign"
+   ],
+   "code": "F60"
+  },
+  {
+   "id": "jiuzhaopaijia_2x1",
+   "name": "旧招牌架",
+   "short": "旧招牌架",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiuzhaopaijia_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：sign"
+   ],
+   "code": "F61"
+  },
+  {
+   "id": "jiuguazhong_1x1",
+   "name": "旧挂钟",
+   "short": "旧挂钟",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiuguazhong_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：clock"
+   ],
+   "code": "F62"
+  },
+  {
+   "id": "liangyijia_1x1",
+   "name": "晾衣架",
+   "short": "晾衣架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/liangyijia_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：stand"
+   ],
+   "code": "F63"
+  },
+  {
+   "id": "nuanshuiping_1x1",
+   "name": "暖水瓶",
+   "short": "暖水瓶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/nuanshuiping_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：thermos"
+   ],
+   "code": "F64"
+  },
+  {
+   "id": "youhailajitong_1x1",
+   "name": "有害垃圾桶",
+   "short": "有害垃圾桶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/youhailajitong_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：bin"
+   ],
+   "code": "F65"
+  },
+  {
+   "id": "mugongtai_2x1",
+   "name": "木工台",
+   "short": "木工台",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/mugongtai_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F66"
+  },
+  {
+   "id": "muliaodui_4x1",
+   "name": "木料堆",
+   "short": "木料堆",
+   "w": 4,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/muliaodui_4x1.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F67"
+  },
+  {
+   "id": "muxiang_wide_2x1",
+   "name": "木箱",
+   "short": "木箱",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 21,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/muxiang_wide_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：crate"
+   ],
+   "code": "F68"
+  },
+  {
+   "id": "weichaifengfenghuojia_1x3",
+   "name": "未拆封货架",
+   "short": "未拆封货架",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 18,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/weichaifengfenghuojia_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：shelfwrap"
+   ],
+   "code": "F69"
+  },
+  {
+   "id": "weichaifengfenghuojia_1x4",
+   "name": "未拆封货架",
+   "short": "未拆封货架",
+   "w": 1,
+   "h": 4,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 18,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/weichaifengfenghuojia_1x4.png",
+   "notes": [
+    "art-furn 参数化生成：shelfwrap"
+   ],
+   "code": "F70"
+  },
+  {
+   "id": "tiaoji_2x1",
+   "name": "条几",
+   "short": "条几",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tiaoji_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F71"
+  },
+  {
+   "id": "tiaoan_wide_3x1",
+   "name": "条案",
+   "short": "条案",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 5,
+   "houses": [
+    "shen_a2",
+    "shen_a3",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tiaoan_wide_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F72"
+  },
+  {
+   "id": "banche_2x1",
+   "name": "板车",
+   "short": "板车",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/banche_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：cart"
+   ],
+   "code": "F73"
+  },
+  {
+   "id": "biaoyupai_6x1",
+   "name": "标语牌",
+   "short": "标语牌",
+   "w": 6,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/biaoyupai_6x1.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F74"
+  },
+  {
+   "id": "dangangui_1x1",
+   "name": "档案柜",
+   "short": "档案柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dangangui_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F75"
+  },
+  {
+   "id": "shuzhuangtai_1x1",
+   "name": "梳妆台",
+   "short": "梳妆台",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuzhuangtai_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F76"
+  },
+  {
+   "id": "shuzhuangtai_2x1",
+   "name": "梳妆台",
+   "short": "梳妆台",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuzhuangtai_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F77"
+  },
+  {
+   "id": "louti_2x3",
+   "name": "楼梯",
+   "short": "楼梯",
+   "w": 2,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/louti_2x3.png",
+   "notes": [
+    "art-furn 参数化生成：stairs"
+   ],
+   "code": "F78"
+  },
+  {
+   "id": "shuichongdunbianqi_1x1",
+   "name": "水冲蹲便器",
+   "short": "水冲蹲便器",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuichongdunbianqi_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：toilet"
+   ],
+   "code": "F79"
+  },
+  {
+   "id": "shuichongdunbianqi_1x2",
+   "name": "水冲蹲便器",
+   "short": "水冲蹲便器",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuichongdunbianqi_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：toilet"
+   ],
+   "code": "F80"
+  },
+  {
+   "id": "shuitong_1x1",
+   "name": "水桶",
+   "short": "水桶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuitong_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：bucket"
+   ],
+   "code": "F81"
+  },
+  {
+   "id": "shuiniku_3x2",
+   "name": "水泥库",
+   "short": "水泥库",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuiniku_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：shed"
+   ],
+   "code": "F82"
+  },
+  {
+   "id": "shuinidaidui_3x2",
+   "name": "水泥袋堆",
+   "short": "水泥袋堆",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuinidaidui_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F83"
+  },
+  {
+   "id": "shuigang_wide_1x3",
+   "name": "水缸",
+   "short": "水缸",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 10,
+   "houses": [
+    "lu_a2",
+    "lu_house",
+    "shen_a1",
+    "shen_a2",
+    "toyshop",
+    "zhou_a2",
+    "zhou_a3",
+    "zhou_a4",
+    "zhou_house"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuigang_wide_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：tub"
+   ],
+   "code": "F84"
+  },
+  {
+   "id": "shafa_2x1",
+   "name": "沙发",
+   "short": "沙发",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shafa_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：sofa"
+   ],
+   "code": "F85"
+  },
+  {
+   "id": "xiyiji_1x1",
+   "name": "洗衣机",
+   "short": "洗衣机",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/xiyiji_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F86"
+  },
+  {
+   "id": "linyu_1x1",
+   "name": "淋浴",
+   "short": "淋浴",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/linyu_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：shower"
+   ],
+   "code": "F87"
+  },
+  {
+   "id": "linyu_1x3",
+   "name": "淋浴",
+   "short": "淋浴",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/linyu_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：shower"
+   ],
+   "code": "F88"
+  },
+  {
+   "id": "huijiangcao_2x1",
+   "name": "灰浆槽",
+   "short": "灰浆槽",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huijiangcao_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：tub"
+   ],
+   "code": "F89"
+  },
+  {
+   "id": "meiyoudeng_1x1",
+   "name": "煤油灯",
+   "short": "煤油灯",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/meiyoudeng_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：lamp"
+   ],
+   "code": "F90"
+  },
+  {
+   "id": "meiqiudui_1x3",
+   "name": "煤球堆",
+   "short": "煤球堆",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/meiqiudui_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F91"
+  },
+  {
+   "id": "cizhuandui_2x1",
+   "name": "瓷砖堆",
+   "short": "瓷砖堆",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/cizhuandui_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F92"
+  },
+  {
+   "id": "dianbingxiang_1x1",
+   "name": "电冰箱",
+   "short": "电冰箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dianbingxiang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F93"
+  },
+  {
+   "id": "diannao_1x1",
+   "name": "电脑",
+   "short": "电脑",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/diannao_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F94"
+  },
+  {
+   "id": "dianshigui_1x1",
+   "name": "电视柜",
+   "short": "电视柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dianshigui_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F95"
+  },
+  {
+   "id": "dianhua_1x1",
+   "name": "电话",
+   "short": "电话",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dianhua_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F96"
+  },
+  {
+   "id": "dianzuantai_1x2",
+   "name": "电钻台",
+   "short": "电钻台",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/dianzuantai_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：stand"
+   ],
+   "code": "F97"
+  },
+  {
+   "id": "shiliaodui_3x2",
+   "name": "石料堆",
+   "short": "石料堆",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shiliaodui_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F98"
+  },
+  {
+   "id": "shadui_3x1",
+   "name": "砂堆",
+   "short": "砂堆",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shadui_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F99"
+  },
+  {
+   "id": "shadui_3x2",
+   "name": "砂堆",
+   "short": "砂堆",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shadui_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F100"
+  },
+  {
+   "id": "shajiangjiaobanji_2x1",
+   "name": "砂浆搅拌机",
+   "short": "砂浆搅拌机",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shajiangjiaobanji_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F101"
+  },
+  {
+   "id": "shajiangjiaobanji_3x2",
+   "name": "砂浆搅拌机",
+   "short": "砂浆搅拌机",
+   "w": 3,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/shajiangjiaobanji_3x2.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F102"
+  },
+  {
+   "id": "zhuanduo_2x1",
+   "name": "砖垛",
+   "short": "砖垛",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhuanduo_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F103"
+  },
+  {
+   "id": "wangui_narrow_1x1",
+   "name": "碗柜",
+   "short": "碗柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/wangui_narrow_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F104"
+  },
+  {
+   "id": "lishikongtiao_1x1",
+   "name": "立式空调",
+   "short": "立式空调",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/lishikongtiao_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F105"
+  },
+  {
+   "id": "tongchezhaoshi_2x1",
+   "name": "童车展示",
+   "short": "童车展示",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tongchezhaoshi_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：bike"
+   ],
+   "code": "F106"
+  },
+  {
+   "id": "suanpan_1x1",
+   "name": "算盘",
+   "short": "算盘",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/suanpan_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：abacus"
+   ],
+   "code": "F107"
+  },
+  {
+   "id": "suanpanhe_1x1",
+   "name": "算盘盒",
+   "short": "算盘盒",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/suanpanhe_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：abacus"
+   ],
+   "code": "F108"
+  },
+  {
+   "id": "hongchou_8x1",
+   "name": "红绸横幅",
+   "short": "红绸横幅",
+   "w": 8,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/hongchou_8x1.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F109"
+  },
+  {
+   "id": "zhixiang_1x1",
+   "name": "纸箱",
+   "short": "纸箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhixiang_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：crate"
+   ],
+   "code": "F110"
+  },
+  {
+   "id": "zhixiangdui_2x1",
+   "name": "纸箱堆",
+   "short": "纸箱堆",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhixiangdui_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：cratestack"
+   ],
+   "code": "F111"
+  },
+  {
+   "id": "laohuogui_3x1",
+   "name": "老货柜",
+   "short": "老货柜",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/laohuogui_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F112"
+  },
+  {
+   "id": "jiaoshoujia_1x5",
+   "name": "脚手架",
+   "short": "脚手架",
+   "w": 1,
+   "h": 5,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiaoshoujia_1x5.png",
+   "notes": [
+    "art-furn 参数化生成：scaffold"
+   ],
+   "code": "F113"
+  },
+  {
+   "id": "jiaoshoujia_1x6",
+   "name": "脚手架",
+   "short": "脚手架",
+   "w": 1,
+   "h": 6,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiaoshoujia_1x6.png",
+   "notes": [
+    "art-furn 参数化生成：scaffold"
+   ],
+   "code": "F114"
+  },
+  {
+   "id": "lianpenjia_1x1",
+   "name": "脸盆架",
+   "short": "脸盆架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/lianpenjia_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：stand"
+   ],
+   "code": "F115"
+  },
+  {
+   "id": "zixingche_2x1",
+   "name": "自行车",
+   "short": "自行车",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zixingche_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：bike"
+   ],
+   "code": "F116"
+  },
+  {
+   "id": "huatan_2x1",
+   "name": "花坛",
+   "short": "花坛",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huatan_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：flowerbed"
+   ],
+   "code": "F117"
+  },
+  {
+   "id": "rongyubang_1x3",
+   "name": "荣誉榜",
+   "short": "荣誉榜",
+   "w": 1,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/rongyubang_1x3.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F118"
+  },
+  {
+   "id": "fengwomeilu_1x2",
+   "name": "蜂窝煤炉",
+   "short": "蜂窝煤炉",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/fengwomeilu_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：stove"
+   ],
+   "code": "F119"
+  },
+  {
+   "id": "fengwomeilu_1x4",
+   "name": "蜂窝煤炉",
+   "short": "蜂窝煤炉",
+   "w": 1,
+   "h": 4,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/fengwomeilu_1x4.png",
+   "notes": [
+    "art-furn 参数化生成：stove"
+   ],
+   "code": "F120"
+  },
+  {
+   "id": "yimaojia_1x1",
+   "name": "衣帽架",
+   "short": "衣帽架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/yimaojia_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：stand"
+   ],
+   "code": "F121"
+  },
+  {
+   "id": "yigui_narrow_1x1",
+   "name": "衣柜",
+   "short": "衣柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 19,
+   "houses": [
+    "lu_house",
+    "shen_a1",
+    "shen_a2",
+    "shen_a3",
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4",
+    "zhou_a2",
+    "zhou_a3",
+    "zhou_house"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/yigui_narrow_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：cabinet"
+   ],
+   "code": "F122"
+  },
+  {
+   "id": "beiru_2x1",
+   "name": "被褥",
+   "short": "被褥",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/beiru_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：quilt"
+   ],
+   "code": "F123"
+  },
+  {
+   "id": "jingshipai_1x1",
+   "name": "警示牌",
+   "short": "警示牌",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jingshipai_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：sign"
+   ],
+   "code": "F124"
+  },
+  {
+   "id": "jiangtai_4x1",
+   "name": "讲台",
+   "short": "讲台",
+   "w": 4,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiangtai_4x1.png",
+   "notes": [
+    "art-furn 参数化生成：podium"
+   ],
+   "code": "F125"
+  },
+  {
+   "id": "kezhuo_2x1",
+   "name": "课桌",
+   "short": "课桌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 48,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/kezhuo_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F126"
+  },
+  {
+   "id": "kechengbiao_2x1",
+   "name": "课程表",
+   "short": "课程表",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/kechengbiao_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F127"
+  },
+  {
+   "id": "zhangbendui_1x1",
+   "name": "账本堆",
+   "short": "账本堆",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhangbendui_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：books"
+   ],
+   "code": "F128"
+  },
+  {
+   "id": "zhangzhuo_wide_3x1",
+   "name": "账桌",
+   "short": "账桌",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 7,
+   "houses": [
+    "mill_a1",
+    "mill_a2",
+    "mill_a3",
+    "shen_a4",
+    "shen_a5",
+    "zhou_a3",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/zhangzhuo_wide_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F129"
+  },
+  {
+   "id": "huojia_1x2",
+   "name": "货架",
+   "short": "货架",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 22,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huojia_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：shelf"
+   ],
+   "code": "F130"
+  },
+  {
+   "id": "huojia_2x1",
+   "name": "货架",
+   "short": "货架",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 22,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huojia_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：shelf"
+   ],
+   "code": "F131"
+  },
+  {
+   "id": "huojia_3x1",
+   "name": "货架",
+   "short": "货架",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 22,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huojia_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：shelf"
+   ],
+   "code": "F132"
+  },
+  {
+   "id": "huoxiang_2x1",
+   "name": "货箱",
+   "short": "货箱",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "market",
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huoxiang_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：crate"
+   ],
+   "code": "F133"
+  },
+  {
+   "id": "huoxiangdui_2x1",
+   "name": "货箱堆",
+   "short": "货箱堆",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/huoxiangdui_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：cratestack"
+   ],
+   "code": "F134"
+  },
+  {
+   "id": "paodao_1x1",
+   "name": "跑道",
+   "short": "跑道",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 56,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/paodao_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：decal"
+   ],
+   "code": "F135"
+  },
+  {
+   "id": "yunliaodou_2x1",
+   "name": "运料斗",
+   "short": "运料斗",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/yunliaodou_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：tub"
+   ],
+   "code": "F136"
+  },
+  {
+   "id": "jiutan_wide_1x2",
+   "name": "酒坛",
+   "short": "酒坛",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 14,
+   "houses": [
+    "shen_a3",
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiutan_wide_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：tub"
+   ],
+   "code": "F137"
+  },
+  {
+   "id": "gangjindui_4x1",
+   "name": "钢筋堆",
+   "short": "钢筋堆",
+   "w": 4,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/gangjindui_4x1.png",
+   "notes": [
+    "art-furn 参数化生成：pile"
+   ],
+   "code": "F138"
+  },
+  {
+   "id": "tiepigui_1x2",
+   "name": "铁皮柜",
+   "short": "铁皮柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/tiepigui_1x2.png",
+   "notes": [
+    "art-furn 参数化生成：metal"
+   ],
+   "code": "F139"
+  },
+  {
+   "id": "changdeng_wide_3x1",
+   "name": "长凳",
+   "short": "长凳",
+   "w": 3,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 12,
+   "houses": [
+    "school",
+    "shen_a2",
+    "shen_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/changdeng_wide_3x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F140"
+  },
+  {
+   "id": "menfangzhuo_2x1",
+   "name": "门房桌",
+   "short": "门房桌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/menfangzhuo_2x1.png",
+   "notes": [
+    "art-furn 参数化生成：desk"
+   ],
+   "code": "F141"
+  },
+  {
+   "id": "yinshuiji_1x1",
+   "name": "饮水机",
+   "short": "饮水机",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/yinshuiji_1x1.png",
+   "notes": [
+    "art-furn 参数化生成：appliance"
+   ],
+   "code": "F142"
+  },
+  {
+   "id": "heiban_4x1",
+   "name": "黑板",
+   "short": "黑板",
+   "w": 4,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props2/heiban_4x1.png",
+   "notes": [
+    "art-furn 参数化生成：board"
+   ],
+   "code": "F143"
+  },
+  {
+   "id": "chuang_3x3",
+   "name": "床",
+   "short": "床",
+   "w": 3,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 0,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuang_3x3.png",
+   "notes": [
+    "art-furn 参数化生成：bed"
+   ],
+   "code": "F144"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "会客椅",
+   "short": "会客椅",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yi_1x1.png",
+   "notes": [
+    "art-furn 别名复用：椅（1x1）"
+   ],
+   "code": "A145"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "便民服务台",
+   "short": "便民服务台",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/bianmin_tai_2x1.png",
+   "notes": [
+    "art-furn 别名复用：服务台（2x1）"
+   ],
+   "code": "A146"
+  },
+  {
+   "id": "al_al_1x4",
+   "name": "倒塌的灶台残砖",
+   "short": "倒塌的灶台残砖",
+   "w": 1,
+   "h": 4,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "lu_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/daota_zaotai_1x4.png",
+   "notes": [
+    "art-furn 别名复用：灶台残砖（1x4）"
+   ],
+   "code": "A147"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "单据柜+算盘",
+   "short": "单据柜+算盘",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/danjuji_suanpan_2x1.png",
+   "notes": [
+    "art-furn 别名复用：单据柜（2x1）"
+   ],
+   "code": "A148"
+  },
+  {
+   "id": "al_al_1x2",
+   "name": "图书角",
+   "short": "图书角",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/shujia_1x2.png",
+   "notes": [
+    "art-furn 别名复用：书架（1x2）"
+   ],
+   "code": "A149"
+  },
+  {
+   "id": "al_al_2x2",
+   "name": "图书角",
+   "short": "图书角",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/shujia_2x2.png",
+   "notes": [
+    "art-furn 别名复用：书架（2x2）"
+   ],
+   "code": "A150"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "土坯灶台",
+   "short": "土坯灶台",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/tupi_zaotai_2x1.png",
+   "notes": [
+    "art-furn 别名复用：灶台（2x1）"
+   ],
+   "code": "A151"
+  },
+  {
+   "id": "al_al_2x3",
+   "name": "堂屋地基痕迹",
+   "short": "堂屋地基痕迹",
+   "w": 2,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "lu_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/tangwu_diji_2x3.png",
+   "notes": [
+    "art-furn 别名复用：堂屋地基（2x3）"
+   ],
+   "code": "A152"
+  },
+  {
+   "id": "al_al_1x4",
+   "name": "墙基暗龛",
+   "short": "墙基暗龛",
+   "w": 1,
+   "h": 4,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "mill_a2",
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/qiangji_ankan_1x4.png",
+   "notes": [
+    "art-furn 别名复用：暗龛（1x4）"
+   ],
+   "code": "A153"
+  },
+  {
+   "id": "al_al_1x2",
+   "name": "大衣柜",
+   "short": "大衣柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 5,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yigui_1x2.png",
+   "notes": [
+    "art-furn 别名复用：衣柜（1x2）"
+   ],
+   "code": "A154"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "太师椅",
+   "short": "太师椅",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 8,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yi_1x1.png",
+   "notes": [
+    "art-furn 别名复用：椅（1x1）"
+   ],
+   "code": "A155"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "小板凳",
+   "short": "小板凳",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/deng_1x1.png",
+   "notes": [
+    "art-furn 别名复用：凳（1x1）"
+   ],
+   "code": "A156"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "工地椅",
+   "short": "工地椅",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yi_1x1.png",
+   "notes": [
+    "art-furn 别名复用：椅（1x1）"
+   ],
+   "code": "A157"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "床头柜",
+   "short": "床头柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 5,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/_classmate/props/gui_1x1.png",
+   "notes": [
+    "art-furn 别名复用：矮柜（1x1）"
+   ],
+   "code": "A158"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "废纸篓",
+   "short": "废纸篓",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/luokuang_1x1.png",
+   "notes": [
+    "art-furn 别名复用：箩筐（1x1）"
+   ],
+   "code": "A159"
+  },
+  {
+   "id": "al_al_2x2",
+   "name": "庭树",
+   "short": "庭树",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "shen_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/tingshu_2x2.png",
+   "notes": [
+    "art-furn 别名复用：树（2x2）"
+   ],
+   "code": "A160"
+  },
+  {
+   "id": "al_al_2x2",
+   "name": "弃置石磨",
+   "short": "弃置石磨",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/qizhi_shimo_2x2.png",
+   "notes": [
+    "art-furn 别名复用：石磨（2x2）"
+   ],
+   "code": "A161"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "折椅",
+   "short": "折椅",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "market"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yi_1x1.png",
+   "notes": [
+    "art-furn 别名复用：椅（1x1）"
+   ],
+   "code": "A162"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "搪瓷盆",
+   "short": "搪瓷盆",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "shen_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/tangcipen_1x1.png",
+   "notes": [
+    "art-furn 别名复用：瓷盆（1x1）"
+   ],
+   "code": "A163"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "文件箱",
+   "short": "文件箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/muxiang_1x1.png",
+   "notes": [
+    "art-furn 别名复用：木箱（1x1）"
+   ],
+   "code": "A164"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "方凳",
+   "short": "方凳",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/deng_1x1.png",
+   "notes": [
+    "art-furn 别名复用：凳（1x1）"
+   ],
+   "code": "A165"
+  },
+  {
+   "id": "al_al_1x2",
+   "name": "旧木床",
+   "short": "旧木床",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/jiu_muchuang_1x2.png",
+   "notes": [
+    "art-furn 别名复用：木床（1x2）"
+   ],
+   "code": "A166"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "旧木箱",
+   "short": "旧木箱",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "lu_house",
+    "zhou_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/muxiang_1x1.png",
+   "notes": [
+    "art-furn 别名复用：木箱（1x1）"
+   ],
+   "code": "A167"
+  },
+  {
+   "id": "al_al_1x2",
+   "name": "旧衣柜",
+   "short": "旧衣柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yigui_1x2.png",
+   "notes": [
+    "art-furn 别名复用：衣柜（1x2）"
+   ],
+   "code": "A168"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "木跳板+记码牌",
+   "short": "木跳板+记码牌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/mutiaoban_jimapai_2x1.png",
+   "notes": [
+    "art-furn 别名复用：跳板（2x1）"
+   ],
+   "code": "A169"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "椅子",
+   "short": "椅子",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 3,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yi_1x1.png",
+   "notes": [
+    "art-furn 别名复用：椅（1x1）"
+   ],
+   "code": "A170"
+  },
+  {
+   "id": "al_al_1x2",
+   "name": "橱柜",
+   "short": "橱柜",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/wangui_1x2.png",
+   "notes": [
+    "art-furn 别名复用：碗柜（1x2）"
+   ],
+   "code": "A171"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "水泥封层",
+   "short": "水泥封层",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/shuini_fengceng_1x1.png",
+   "notes": [
+    "art-furn 别名复用：封层（1x1）"
+   ],
+   "code": "A172"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "洗手台",
+   "short": "洗手台",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/xishoupen_1x1.png",
+   "notes": [
+    "art-furn 别名复用：洗手盆（1x1）"
+   ],
+   "code": "A173"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "煤气灶",
+   "short": "煤气灶",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/chaihuozao_1x1.png",
+   "notes": [
+    "art-furn 别名复用：柴火灶（1x1）"
+   ],
+   "code": "A174"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "煤气灶",
+   "short": "煤气灶",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/tupi_zaotai_2x1.png",
+   "notes": [
+    "art-furn 别名复用：灶台（2x1）"
+   ],
+   "code": "A175"
+  },
+  {
+   "id": "al_al_2x3",
+   "name": "祖宗牌位",
+   "short": "祖宗牌位",
+   "w": 2,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "lu_house",
+    "shen_a1"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/zuzong_paiwei_2x3.png",
+   "notes": [
+    "art-furn 别名复用：牌位（2x3）"
+   ],
+   "code": "A176"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "签到处",
+   "short": "签到处",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/zhangzhuo_2x1.png",
+   "notes": [
+    "art-furn 别名复用：账桌（2x1）"
+   ],
+   "code": "A177"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "算盘柜",
+   "short": "算盘柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/_classmate/props/gui_1x1.png",
+   "notes": [
+    "art-furn 别名复用：矮柜（1x1）"
+   ],
+   "code": "A178"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "老板椅",
+   "short": "老板椅",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yi_1x1.png",
+   "notes": [
+    "art-furn 别名复用：椅（1x1）"
+   ],
+   "code": "A179"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "花篮",
+   "short": "花篮",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/huapen_1x1.png",
+   "notes": [
+    "art-furn 别名复用：花盆（1x1）"
+   ],
+   "code": "A180"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "茶几",
+   "short": "茶几",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 8,
+   "houses": [
+    "shen_a4",
+    "shen_a5",
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/_classmate/props/xiaozhuo_1x1.png",
+   "notes": [
+    "art-furn 别名复用：方桌（1x1）"
+   ],
+   "code": "A181"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "茶水柜",
+   "short": "茶水柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/_classmate/props/gui_1x1.png",
+   "notes": [
+    "art-furn 别名复用：矮柜（1x1）"
+   ],
+   "code": "A182"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "讲义筐",
+   "short": "讲义筐",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 4,
+   "houses": [
+    "school"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/luokuang_1x1.png",
+   "notes": [
+    "art-furn 别名复用：箩筐（1x1）"
+   ],
+   "code": "A183"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "账柜",
+   "short": "账柜",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/danjuji_suanpan_2x1.png",
+   "notes": [
+    "art-furn 别名复用：单据柜（2x1）"
+   ],
+   "code": "A184"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "鞋架",
+   "short": "鞋架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "shen_a4",
+    "shen_a5"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/zhiwutai_1x1.png",
+   "notes": [
+    "art-furn 别名复用：置物台（1x1）"
+   ],
+   "code": "A185"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "鞋柜",
+   "short": "鞋柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "zheng_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/_classmate/props/gui_1x1.png",
+   "notes": [
+    "art-furn 别名复用：矮柜（1x1）"
+   ],
+   "code": "A186"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "饭桌",
+   "short": "饭桌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/xiaozhuo_2x1.png",
+   "notes": [
+    "art-furn 别名复用：小桌（2x1）"
+   ],
+   "code": "A187"
+  },
+  {
+   "id": "al_al_2x2",
+   "name": "饭桌",
+   "short": "饭桌",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 2,
+   "houses": [
+    "zheng_a4",
+    "zhou_a4"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/baxianzhuo_2x2.png",
+   "notes": [
+    "art-furn 别名复用：八仙桌（2x2）"
+   ],
+   "code": "A188"
+  },
+  {
+   "id": "al_al_1x1",
+   "name": "马扎",
+   "short": "马扎",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "toyshop"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/deng_1x1.png",
+   "notes": [
+    "art-furn 别名复用：凳（1x1）"
+   ],
+   "code": "A189"
+  },
+  {
+   "id": "al_al_2x1",
+   "name": "验粮台+取样铁管",
+   "short": "验粮台+取样铁管",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [
+    "mill_a3"
+   ],
+   "clue_houses": [],
+   "path": "assets/village/props/yanliangtai_2x1.png",
+   "notes": [
+    "art-furn 别名复用：验粮台（2x1）"
+   ],
+   "code": "A190"
+  },
+  {
+   "id": "rt_00_1x1",
+   "name": "便器",
+   "short": "便器",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuichongdunbianqi_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R01"
+  },
+  {
+   "id": "rt_01_1x1",
+   "name": "储物",
+   "short": "储物",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuwugui_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R02"
+  },
+  {
+   "id": "rt_02_2x1",
+   "name": "单床",
+   "short": "单床",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props/danrenchuang_2x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R03"
+  },
+  {
+   "id": "rt_03_2x2",
+   "name": "大床",
+   "short": "大床",
+   "w": 2,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/dachuang_2x2.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R04"
+  },
+  {
+   "id": "rt_04_3x3",
+   "name": "大床",
+   "short": "大床",
+   "w": 3,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuang_3x3.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R05"
+  },
+  {
+   "id": "rt_05_2x1",
+   "name": "妆台",
+   "short": "妆台",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/shuzhuangtai_2x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R06"
+  },
+  {
+   "id": "rt_06_3x3",
+   "name": "床",
+   "short": "床",
+   "w": 3,
+   "h": 3,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/chuang_3x3.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R07"
+  },
+  {
+   "id": "rt_07_1x1",
+   "name": "手台",
+   "short": "手台",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props/xishoupen_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R08"
+  },
+  {
+   "id": "rt_08_1x1",
+   "name": "手盆",
+   "short": "手盆",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props/xishoupen_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R09"
+  },
+  {
+   "id": "rt_09_2x1",
+   "name": "招牌",
+   "short": "招牌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/jiuzhaopaiban_2x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R10"
+  },
+  {
+   "id": "rt_10_2x1",
+   "name": "摩托",
+   "short": "摩托",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/motuoche_2x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R11"
+  },
+  {
+   "id": "rt_11_1x1",
+   "name": "柜",
+   "short": "柜",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/yigui_narrow_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R12"
+  },
+  {
+   "id": "rt_12_2x1",
+   "name": "桌",
+   "short": "桌",
+   "w": 2,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props/xiaozhuo_2x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R13"
+  },
+  {
+   "id": "rt_13_1x2",
+   "name": "煤炉",
+   "short": "煤炉",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/fengwomeilu_1x2.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R14"
+  },
+  {
+   "id": "rt_14_1x2",
+   "name": "石榴",
+   "short": "石榴",
+   "w": 1,
+   "h": 2,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/tingshushiliu_1x2.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R15"
+  },
+  {
+   "id": "rt_15_1x1",
+   "name": "空调",
+   "short": "空调",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/lishikongtiao_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R16"
+  },
+  {
+   "id": "rt_16_1x1",
+   "name": "衣架",
+   "short": "衣架",
+   "w": 1,
+   "h": 1,
+   "px": [
+    32,
+    32
+   ],
+   "layer": "props",
+   "zone": "house",
+   "yard_building": false,
+   "uses": 1,
+   "houses": [],
+   "clue_houses": [],
+   "path": "assets/village/props2/liangyijia_1x1.png",
+   "notes": [
+    "art-furn 运行时短名对齐：houses_data 的 short 字段"
+   ],
+   "code": "R17"
+  }
+ ],
+ "scene": {},
+ "note": "art-furn 追加清单：别名复用 + props2 参数化生成。asset_draw.gd 的 props_by_short() 会与主清单合并。"
+}

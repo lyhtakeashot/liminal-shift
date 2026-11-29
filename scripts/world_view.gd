@@ -39,6 +39,7 @@ extends Control
 ##   拆成「一行墙 = 一个条目」之后，玩家能和每一行墙各自比深度，
 ##   站在墙南边 → 玩家挡住墙；站在墙北边 → 墙挡住玩家。这才是俯视游戏的正确遮挡。
 
+const SHOW_DEBUG_LABELS := false
 const FONT_SIZE := 9
 
 const FrameData = preload("res://scripts/frame_data.gd")
@@ -1193,6 +1194,9 @@ func _shade(col: Color, tint: Color, alpha_mul: float, grade: bool) -> Color:
 
 
 func _draw_label(text: String, at: Vector2, bg: Color) -> void:
+	# 调试用的名字浮字：正式包里一律不画（室内 offset 恒为 0，会把家具/房屋名糊在画面上）
+	if not SHOW_DEBUG_LABELS:
+		return
 	var lum := bg.get_luminance()
 	var col := Color(0.05, 0.05, 0.05, 0.75) if lum > 0.45 else Color(0.95, 0.95, 0.9, 0.7)
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, col)
