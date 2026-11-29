@@ -24,16 +24,16 @@
     "minimap_a5_2026.png": 0.9276
   },
   "files": {
-    "mapbig_a1_1926.png": "b70308334706506cdb98d5461d7c5060",
-    "mapbig_a2_1951.png": "2af695f40aba5d64b3fbd55a2704f115",
-    "mapbig_a3_1976.png": "03d57f1bdfebef8ef6f8372d07243bea",
-    "mapbig_a4_2001.png": "3a45bf82c0e559b73dc742cddcce67f1",
-    "mapbig_a5_2026.png": "a8ae5e97e3c734b3387bf13800b43d0b",
-    "minimap_a1_1926.png": "5c30d7f4fe2dcdec958740359bf9b6a6",
-    "minimap_a2_1951.png": "8a8ba713bd5dd79fd1effc4c31576c08",
-    "minimap_a3_1976.png": "6a2ad28fdf334dbdfd293fa0c961627c",
-    "minimap_a4_2001.png": "427640f93d45513823461941fffdfeb1",
-    "minimap_a5_2026.png": "130c031badf4c1bef035a7930e9cf287"
+    "mapbig_a1_1926.png": "579a756b89e445ac675f2bc439434051",
+    "mapbig_a2_1951.png": "0f07bed92af3450f2f03ea8f23d0ddc7",
+    "mapbig_a3_1976.png": "2e666ee9fce57c5204e2c29311e76b18",
+    "mapbig_a4_2001.png": "1b563b05b6ab603cea297fc63b063830",
+    "mapbig_a5_2026.png": "4eca4996885c7ead9be286e324ac3a54",
+    "minimap_a1_1926.png": "dd42fa35c2eaf0100dc797395e561c63",
+    "minimap_a2_1951.png": "c3fbcd8952ab7835e34f691418a8bed0",
+    "minimap_a3_1976.png": "9af11aa823b721f0590e9880cd5a2ba6",
+    "minimap_a4_2001.png": "61a0838c13bd92ed02841b0f81b10ec2",
+    "minimap_a5_2026.png": "58ca20835319e3f63c4805221285d340"
   },
   "idempotent": true,
   "sizes": {

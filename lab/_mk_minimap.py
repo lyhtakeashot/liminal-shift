@@ -37,7 +37,7 @@ import os
 import subprocess
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "assets", "ui")
@@ -46,9 +46,9 @@ MANIFEST = os.path.join(ROOT, "lab", "_minimap_bake.json")
 
 WORLD_W, WORLD_H = 4800, 3600
 
-COL_BASE = (0x3A, 0x35, 0x2C)
+COL_BASE = (0x40, 0x3A, 0x2E)      # 2026-11-29 提亮一档（改前 3A352C 在小图上发闷）
 COL_WATER = (0x38, 0x50, 0x6B)
-COL_ROAD = (0x6D, 0x63, 0x50)
+COL_ROAD = (0x8A, 0x7A, 0x5E)      # 米色，与 hud 小地图的框线同族；改前 6D6350 几乎看不见
 COL_FIELD = (0x5D, 0x5B, 0x3B)
 COL_MOUNT = (0x4A, 0x45, 0x3C)
 COL_HOUSE = (0x24, 0x1F, 0x1A)
@@ -57,22 +57,9 @@ COL_LAND = (0xC9, 0xA4, 0x5C)
 COL_DAM = (0x4F, 0x44, 0x38)
 COL_TUNNEL = (0x0B, 0x0A, 0x08)
 COL_ISLAND = (0x6B, 0x7A, 0x4A)
-COL_LABEL = (0xCF, 0xC4, 0xA8)
 
 # 地标：按热点标题里的关键字认（标题本身会带年代后缀，不能整串匹配）
 LANDMARK_WORDS = ["井", "坝", "槐", "超市", "学校"]
-
-# 房屋名的显示口径：houses_data 的 name 形如
-#   "陆家（一字形）· A1 1926 · 受害方"
-# 地图上只留第一段（户型），后面两段是给档案/结案表看的。
-NAME_SEP = "·"
-
-FONT_CANDIDATES = [
-    "C:/Windows/Fonts/msyh.ttc",      # 微软雅黑
-    "C:/Windows/Fonts/msyhbd.ttc",
-    "C:/Windows/Fonts/simhei.ttf",    # 黑体
-    "C:/Windows/Fonts/simsun.ttc",    # 宋体
-]
 
 
 # ---------------------------------------------------------------- data --------
@@ -100,24 +87,6 @@ def lot_px(house):
     return (x0 * 32, y0 * 32, (x1 - x0 + 1) * 32, (y1 - y0 + 1) * 32)
 
 
-def short_name(house):
-    name = str(house.get("name", ""))
-    head = name.split(NAME_SEP)[0].strip()
-    return head or name
-
-
-# --------------------------------------------------------------- fonts --------
-
-def pick_font(size):
-    for path in FONT_CANDIDATES:
-        if os.path.exists(path):
-            try:
-                return ImageFont.truetype(path, size)
-            except OSError:
-                continue
-    return None
-
-
 # ------------------------------------------------------------- drawing --------
 
 class Canvas:
@@ -131,6 +100,8 @@ class Canvas:
         self.d = ImageDraw.Draw(self.img)
         # 线宽按比例取：12:1 时 1px，4:1 时 2px —— 直接放大 400 的图拿不到这个
         self.lw = 1 if scale >= 8 else 2
+        # 道路最小 2px：12:1 下 32 世界像素只剩 2.67px，再被 box() 的 -1 收边就发丝了
+        self.road_min = 2
         self.big = scale < 8
 
     def p(self, x, y):
@@ -142,6 +113,19 @@ class Canvas:
         x1, y1 = self.p(x + w, y + h)
         # rect 在世界里是 [x, y, w, h]，右下角那一像素要算进来
         return [x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)]
+
+    def road_box(self, rect):
+        """道路专用：细到看不清就撑到 road_min（宁可略粗，也要能看出有路）。"""
+        b = self.box(rect)
+        if b[2] - b[0] + 1 < self.road_min:
+            mid = (b[0] + b[2]) / 2
+            b[0] = mid - (self.road_min - 1) / 2
+            b[2] = b[0] + self.road_min - 1
+        if b[3] - b[1] + 1 < self.road_min:
+            mid = (b[1] + b[3]) / 2
+            b[1] = mid - (self.road_min - 1) / 2
+            b[3] = b[1] + self.road_min - 1
+        return b
 
     def poly(self, pts, fill, outline=None):
         ring = [self.p(x, y) for x, y in pts]
@@ -177,7 +161,7 @@ def draw_frame(canvas, frame, houses):
     # 3) 路：a1-a3 是 32x64 的小 rect（road:true），a4-a5 是大 rect + 多边形
     for s in shapes:
         if s.get("type") == "rect" and s.get("road"):
-            cv.d.rectangle(cv.box(s["rect"]), fill=COL_ROAD)
+            cv.d.rectangle(cv.road_box(s["rect"]), fill=COL_ROAD)
         elif s.get("type") == "polygon" and s.get("label", "") == "路":
             cv.poly(s.get("points", []), COL_ROAD)
 
@@ -187,7 +171,6 @@ def draw_frame(canvas, frame, houses):
             cv.d.rectangle(cv.box(s["rect"]), fill=COL_DAM)
 
     # 5) 房屋：按 houses_data 的 lot 画（wings 会重叠加粗，但 lot 外框更准）
-    placed = []
     for s in shapes:
         if s.get("type") != "house":
             continue
@@ -202,10 +185,10 @@ def draw_frame(canvas, frame, houses):
             lx, ly, lw, lh = lot_px(house)
             b = cv.box([ox + lx, oy + ly, lw, lh])
         cv.d.rectangle(b, fill=COL_HOUSE, outline=COL_EDGE, width=cv.lw)
-        placed.append((hid, house, b))
 
     # 6) 地标点（井 / 坝 / 老槐 / 超市 / 学校）：坐标取 frames.json 的热点
-    font = pick_font(9) if cv.big else None
+    #    2026-11-29：**烘焙里一个字都不写**。9px 中文字在 660 高的显示尺寸下只剩 ~5px，
+    #    既糊又不会跟着语言变 —— 文字全部改到 map_view.gd 运行时画（15px + l10n）。
     marks = []
     for hs in frame.get("hotspots", []):
         title = str(hs.get("title", ""))
@@ -219,37 +202,8 @@ def draw_frame(canvas, frame, houses):
     for title, x, y, _w in marks:
         cx, cy = cv.p(x, y)
         cv.d.rectangle([cx - r / 2, cy - r / 2, cx + r / 2, cy + r / 2], fill=COL_LAND)
-        if font is not None:
-            _label(cv.d, font, _word(title), cx + r, cy - 5)
-
-    # 7) 大图才写名字（400x300 上这些字会糊成一片，所以小图不写）
-    if font is not None:
-        for hid, house, b in placed:
-            txt = short_name(house)
-            if not txt:
-                continue
-            tw = cv.d.textlength(txt, font=font)
-            tx = (b[0] + b[2]) / 2 - tw / 2
-            ty = b[3] + 1
-            if tx < 0 or ty + 10 > cv.h:
-                continue
-            _label(cv.d, font, txt, tx, ty)
 
     return cv.img
-
-
-def _word(title):
-    for w in LANDMARK_WORDS:
-        if w in title:
-            return w
-    return title
-
-
-def _label(draw, font, txt, x, y):
-    # 先描一层底色再写字：不然压在深色地块上看不清（PIL 没有描边，用 offset 影子）
-    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        draw.text((x + dx, y + dy), txt, font=font, fill=(0x1A, 0x18, 0x14))
-    draw.text((x, y), txt, font=font, fill=COL_LABEL)
 
 
 # ----------------------------------------------------------------- bake -------
