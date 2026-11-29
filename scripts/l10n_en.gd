@@ -12,18 +12,24 @@ extends RefCounted
 ##   · 语气：克制的账本口吻。不写形容词堆叠，不写"令人战栗"这类文学腔；
 ##     该冷的地方冷到底（结局归档表尤其如此）。
 const EN := {
-	# ==== 标题页 / 通用 UI ====
-	"SHIFT · 换班": "SHIFT",
-	"开始新游戏": "New Game",
-	"退出": "Quit",
+	# ==== 标题页 / 设置浮层 / 通用 UI ====
+	# 主标题「SHIFT」不翻（它是招牌，中英都一样）；中文名「阈限迁移」翻成 LIMINAL SHIFT。
+	"SHIFT · 阈限迁移": "SHIFT",
+	"阈限迁移": "LIMINAL SHIFT",
+	"开始游戏": "Start Game",
 	"设置": "Settings",
+	"退出": "Quit",
 	"语言": "Language",
-	"Language · 中文 / English": "Language · English",
-	"中文": "Chinese",
+	# 语言行：中文态是「语言：简体中文 ▼」，英文态换成「Language: English ▼」。
+	# 冒号必须用 ASCII ":"——L2 门禁禁止英文值里出现中文标点（：）。▼ 用 U+25BC，
+	# 因为 NotoSansSC 没有 U+25BE（▾ 会画成豆腐块）。
+	"语言：简体中文 ▼": "Language: English ▼",
+	"简体中文": "Simplified Chinese",
 	"English": "English",
 	"返回": "Back",
 	"时间轴": "TIMELINE",
 	"↑ ↓ 选择 · Enter 确认 · 鼠标点击也可以": "↑ ↓ select · Enter confirm · mouse works too",
+	"↑ ↓ 选择 · Enter 确认 · Esc 返回": "↑ ↓ select · Enter confirm · Esc back",
 	"五个年份，一条时间轴，一桩埋了百年的案子。": "Five years, one timeline, a case buried for a century.",
 
 	# ==== 走 / 交互 ====

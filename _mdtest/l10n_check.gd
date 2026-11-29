@@ -255,8 +255,17 @@ func _cases_ui(out: Array) -> void:
 	out.append(["title.HINT", String(TitleScreen.HINT), false])
 	out.append(["title.LANG_LABEL", String(TitleScreen.LANG_LABEL), false])
 	out.append(["title.axis", "时间轴", false])
-	out.append(["title.start", "开始新游戏", false])
-	out.append(["title.quit", "退出", false])
+	# 2026-11-29 重做后的标题页 + 设置浮层：常量改了名，这里跟着点一遍
+	out.append(["title.MAIN", String(TitleScreen.TITLE_MAIN), false])
+	out.append(["title.NAME", String(TitleScreen.TITLE_NAME), false])
+	out.append(["title.start", String(TitleScreen.MENU_START), false])
+	out.append(["title.settings", String(TitleScreen.MENU_SETTINGS), false])
+	out.append(["title.quit", String(TitleScreen.MENU_QUIT), false])
+	out.append(["settings.TITLE", String(TitleScreen.SETTINGS_TITLE), false])
+	out.append(["settings.LANG_OPT_ZH", String(TitleScreen.LANG_OPT_ZH), false])
+	out.append(["settings.LANG_OPT_EN", String(TitleScreen.LANG_OPT_EN), false])
+	out.append(["settings.HINT", String(TitleScreen.SETTINGS_HINT), false])
+	out.append(["settings.BACK", String(TitleScreen.BACK), false])
 	out.append(["diary_view.HINT", String(DiaryView.HINT), false])
 
 
@@ -412,17 +421,16 @@ func _l4(cases: Array) -> void:
 ## L5：八套回归全绿 + 三个几何基线没动。
 ## 数据来自 `lab/_l10n_l5.txt`（八套各自 tail 的拼接，由 lab\_l10n_l5.ps1 现跑现写）。
 ## 文件不在 / 有 fails>0 / 基线数字变了 ⇒ 红。
-## L5 认的八套，以及**跑之前就已经红**的那几条。
-## `ending_wire_check` 在 HEAD bca1423 上就是 fails=2：a5_2026 的书热点在 3f1d864 里换成了
-## 「校史室 · 旧账册」，而该套件仍按旧口径找 a5 的「水簿」。在 HEAD 的干净 worktree 里复跑
-## 同样是 fails=2 —— 与本任务无关的既有红。基线钉死在这里：多红一条立刻变红。
+## L5 认的八套。**全部套件基线都是 fails=0**：一条 FAIL 都不许有。
+## 历史备注：`ending_wire_check` 在 bca1423 上曾是 fails=2（a5_2026 的书热点在 3f1d864 里
+## 换成了「校史室 · 旧账册」，套件却仍按旧口径找「水簿」）。后续提交把热点口径对齐了，
+## 现在日志里是 `PASS a5_2026 水簿热点在账桌北头柜格 (1200.0, 2320.0)` /
+## `PASS a5_2026 书热点标题 = 校史室 · 旧账册`，套件本身 fails=0。
+## 所以基线由 2 收紧到 0（是收紧，不是放宽）：那两条若再次出现，就是新红。
 const L5_SUITES := ["greybox_check", "diary_check", "hearsay_check", "ending_wire_check",
 	"npc_check", "sort_check", "asset_draw_check", "scene_bake_check"]
-const L5_KNOWN_FAILS := {"ending_wire_check": 2}
-const L5_KNOWN_FAIL_PREFIX := [
-	"FAIL a5_2026 水簿热点在账桌北头柜格",
-	"FAIL a5_2026 书热点标题 = 水簿",
-]
+const L5_KNOWN_FAILS := {}
+const L5_KNOWN_FAIL_PREFIX: Array = []
 
 
 func _l5() -> void:

@@ -1,23 +1,26 @@
 extends SceneTree
 
-## 标题界面自检（F1 / 2026-11-27，F1b 去掉「继续」后同步）
+## 标题界面自检（2026-11-29 重做后同步：封面美术 + 设置浮层 + 语言下拉）
 ##
-## 验六件事：
-##   T1a 标题场景能 load，三个入口节点（开始新游戏 / 语言 / 退出）存在且文案对；
-##       树里**不许再出现名为「继续」的按钮**（F1b：那个入口承诺了它做不到的事）
-##   T1b 「开始新游戏」始终可用（没有需要置灰的入口了）
-##   T1c 字体：标题/子标题/按钮解析到的字体就是 assets/fonts/NotoSansSC-400.tres，
-##       且底层 FontFile 关着系统兜底；标题里每个字都在字体的字形表里（豆腐块的正面判据）
-##   T1d 键盘：↑↓ 能在两个入口之间移动焦点，不依赖鼠标
-##   T1e 布局：标题/副标题/按钮块水平居中，整块垂直居中，且不压年份轴
-##   T2  真走一遍「开始新游戏」：造存档 → 点入口 → 场景真的换成 Main，
-##       且 user://evidence_archive.json 不存在、EvidenceStore.count()==0
+## 验这些事：
 ##   T3  项目设置 run/main_scene 指向标题场景
-##   T5  --shots 模式（**不带 --headless**）截 lab/_shots/title.png，并数标题区的墨量
+##   T1a 场景能 load；三个入口（开始游戏 / 设置 / 退出）+ 设置浮层五个控件都在，文案对；
+##       树里**不许出现名为「继续」的按钮**（F1b：那个入口承诺了它做不到的事）
+##   T1b 「开始游戏」始终可用；浮层打开时三个入口的焦点被摘掉（focus_mode=NONE）
+##   T1c 字体：标题/按钮解析到的就是项目主题字体（同一族 NotoSansSC-VF），
+##       底层 FontFile 关着系统兜底；中英两套文案里每个字都有字形（豆腐块的正面判据）
+##   T1d 键盘：↑↓ 在三个入口之间移动焦点，不依赖鼠标
+##   T1e 布局：标题块水平居中且在中上部安全区；按钮块水平居中、贴着屏幕中线；
+##       标题块和按钮块不重叠
+##   T1f 设置浮层：打开 → 语言行 → 下拉 → 选 English，整页立刻变英文；
+##       再选回简体中文，逐字还原；Esc 先收下拉、再关浮层
+##   T1g 中英往返切 3 次，L10n 的内存态与 user://settings.cfg 的落盘值始终一致
+##   T2  真走一遍「开始游戏」：造存档 → 点入口 → 场景真的换成 Main，存档被清空
+##   T5  --shots 模式（**不带 --headless**）截图并数标题区墨量
 ##
 ## 跑法（只跑断言）：
 ##   godot --headless --path . -s res://_mdtest/title_check.gd
-## 跑法（额外截标题图，要开窗口）：
+## 跑法（额外截图，要开窗口）：
 ##   godot --path . -s res://_mdtest/title_check.gd -- --shots
 ##
 ## 日志里 `Failed to open user://logs` / `Failed to read the root certificate store`
@@ -27,9 +30,11 @@ const TITLE_SCENE := "res://scenes/title.tscn"
 const MAIN_SCENE := "res://scenes/main.tscn"
 const SHOT_PATH := "res://lab/_shots/title.png"
 const THEME_FONT := "res://assets/fonts/NotoSansSC-400.tres"
+const FONT_FILE := "res://assets/fonts/NotoSansSC-VF.ttf"
 
 const EvidenceStore = preload("res://scripts/evidence_store.gd")
 const EndingStore = preload("res://scripts/ending_store.gd")
+const L10nS = preload("res://scripts/l10n.gd")
 
 var fails := 0
 var want_shots := false
@@ -66,17 +71,39 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	var start := inst.get_node_or_null("Stack/Menu/StartButton") as Button
-	var quitb := inst.get_node_or_null("Stack/Menu/QuitButton") as Button
-	_ok(start != null, "T1a 存在 Stack/Menu/StartButton")
-	_ok(quitb != null, "T1a 存在 Stack/Menu/QuitButton")
-	if start == null or quitb == null:
+	var start := inst.get_node_or_null("Menu/StartButton") as Button
+	var setb := inst.get_node_or_null("Menu/SettingsButton") as Button
+	var quitb := inst.get_node_or_null("Menu/QuitButton") as Button
+	var title_label := inst.get_node_or_null("Header/TitleLabel") as Label
+	var name_label := inst.get_node_or_null("Header/NameLabel") as Label
+	var subtitle_label := inst.get_node_or_null("Header/SubtitleLabel") as Label
+	var hint_label := inst.get_node_or_null("HintLabel") as Label
+	var layer := inst.get_node_or_null("SettingsLayer") as Control
+	var panel := inst.get_node_or_null("SettingsLayer/Panel") as PanelContainer
+	var stab := inst.get_node_or_null("SettingsLayer/Panel/Margin/Body/HeadRow/SettingsTitle") as Label
+	var langb := inst.get_node_or_null("SettingsLayer/Panel/Margin/Body/LangButton") as Button
+	var drop := inst.get_node_or_null("SettingsLayer/Panel/Margin/Body/Dropdown") as Control
+	var zhb := inst.get_node_or_null("SettingsLayer/Panel/Margin/Body/Dropdown/DropdownBox/ZhButton") as Button
+	var enb := inst.get_node_or_null("SettingsLayer/Panel/Margin/Body/Dropdown/DropdownBox/EnButton") as Button
+	var backb := inst.get_node_or_null("SettingsLayer/Panel/Margin/Body/FootRow/BackButton") as Button
+	var bg := inst.get_node_or_null("Background") as TextureRect
+
+	_ok(start != null and setb != null and quitb != null, "T1a 三个入口节点齐（开始游戏/设置/退出）")
+	_ok(title_label != null and name_label != null and subtitle_label != null,
+		"T1a 标题块齐（SHIFT / 中名 / 副标题）")
+	_ok(layer != null and panel != null and stab != null and langb != null and drop != null
+		and zhb != null and enb != null and backb != null,
+		"T1a 设置浮层节点齐（面板/标题/语言行/下拉/两项/返回）")
+	if start == null or setb == null or quitb == null or langb == null or enb == null \
+		or zhb == null or panel == null or title_label == null or name_label == null:
 		print("TITLE_CHECK_DONE fails=%d" % fails)
 		quit(1)
 		return
-	print("  BUTTON_TEXTS=[%s, %s]" % [start.text, quitb.text])
-	_ok(start.text == "开始新游戏", "T1a 入口 1 文案=开始新游戏")
-	_ok(quitb.text == "退出", "T1a 入口 2 文案=退出")
+
+	print("  BUTTON_TEXTS=[%s, %s, %s]" % [start.text, setb.text, quitb.text])
+	_ok(start.text == "开始游戏", "T1a 入口 1 文案=开始游戏（实测 %s）" % start.text)
+	_ok(setb.text == "设置", "T1a 入口 2 文案=设置（实测 %s）" % setb.text)
+	_ok(quitb.text == "退出", "T1a 入口 3 文案=退出（实测 %s）" % quitb.text)
 	_ok(not (OS.has_feature("web") and quitb.visible),
 		"T1a 非 Web 下「退出」可见 / Web 下隐藏（实测 visible=%s）" % str(quitb.visible))
 
@@ -84,85 +111,118 @@ func _run() -> void:
 	var stale: Array[String] = []
 	_collect_named_buttons(inst, "继续", stale)
 	_ok(stale.size() == 0, "T1a 不存在名为「继续」的按钮（实测 %d 个）" % stale.size())
+
 	var btns: Array[String] = []
 	_collect_buttons(inst, btns)
-	print("  ALL_BUTTONS=%s" % str(btns))
-	_ok(btns.size() == 3, "T1a 标题页一共 3 个按钮：开始新游戏 / 语言 / 退出（实测 %d 个）" % btns.size())
-	# 语言按钮是 title_screen.gd 用代码建的（不进 .tscn），排在新游戏之后、退出之前
-	var langb := inst.get_node_or_null("Stack/Menu/LanguageButton") as Button
-	_ok(langb != null, "T1a 存在 Stack/Menu/LanguageButton（代码建，不在 .tscn 里）")
-	if langb != null:
-		print("  LANG_BUTTON_TEXT=%s index=%d" % [langb.text, langb.get_index()])
-		_ok(langb.text == "Language · 中文 / English",
-			"T1a 语言按钮文案 = Language · 中文 / English（实测 %s）" % langb.text)
-		_ok(langb.get_index() == start.get_index() + 1 and langb.get_index() == quitb.get_index() - 1,
-			"T1a 语言按钮夹在「开始新游戏」和「退出」之间")
-		_ok(not langb.disabled, "T1a 语言按钮可点（不用 disabled 表达当前语言）")
+	print("  ALL_BUTTONS=%d %s" % [btns.size(), str(btns)])
+	# 3 个标题入口 + 浮层 4 个（语言行 / 简体中文 / English / 返回）
+	_ok(btns.size() == 7, "T1a 全树 7 个按钮（3 入口 + 4 浮层控件，实测 %d 个）" % btns.size())
 
-	var title_label := inst.get_node_or_null("Stack/TitleLabel") as Label
-	_ok(title_label != null and title_label.text == "SHIFT · 换班",
-		"T1a 游戏名 =「SHIFT · 换班」")
+	_ok(title_label.text == "SHIFT", "T1a 主标题 = SHIFT（实测 %s）" % title_label.text)
+	_ok(name_label.text == "阈限迁移", "T1a 中文名 = 阈限迁移（实测 %s）" % name_label.text)
+	_ok(langb.text == "语言：简体中文 ▼", "T1a 语言行 = 语言：简体中文 ▼（实测 %s）" % langb.text)
+	_ok(stab.text == "设置", "T1a 浮层标题 = 设置（实测 %s）" % stab.text)
+	_ok(zhb.text == "简体中文" and enb.text == "English",
+		"T1a 下拉两项 = 简体中文 / English（实测 %s / %s）" % [zhb.text, enb.text])
+	# 浮层默认关着：进游戏先看到封面和三个入口
+	_ok(not layer.visible, "T1a 设置浮层默认不可见")
+	_ok(not drop.visible, "T1a 语言下拉默认不可见")
+
+	# 背景 = 正式美术封面（等比铺满，不留黑边）
+	_ok(bg != null and bg.texture != null
+		and String(bg.texture.resource_path).ends_with("cover_plain_1260x1000.png"),
+		"T1a 背景用 assets/art/cover_plain_1260x1000.png（实测 %s）" % (
+			str(bg.texture.resource_path) if bg != null and bg.texture != null else "null"))
+	if bg != null:
+		_ok(bg.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED,
+			"T1a 背景等比铺满（STRETCH_KEEP_ASPECT_COVERED，实测 %d）" % bg.stretch_mode)
 
 	# ── T1c 字体（豆腐块的正面判据）─────────────────────────────
-	var f_label := title_label.get_theme_font("font") if title_label != null else null
-	_ok(f_label != null and f_label.resource_path == THEME_FONT,
-		"T1c 标题字体 = %s（实测 %s）" % [THEME_FONT,
-			f_label.resource_path if f_label != null else "null"])
+	var f_title := title_label.get_theme_font("font")
+	var f_theme := name_label.get_theme_font("font")
 	var f_btn := start.get_theme_font("font")
+	_ok(f_theme != null and f_theme.resource_path == THEME_FONT,
+		"T1c 主题字体 = %s（实测 %s）" % [THEME_FONT,
+			f_theme.resource_path if f_theme != null else "null"])
 	_ok(f_btn != null and f_btn.resource_path == THEME_FONT,
 		"T1c 按钮字体 = %s（实测 %s）" % [THEME_FONT,
 			f_btn.resource_path if f_btn != null else "null"])
-	var base := f_label as FontVariation
-	var base_file := (base.base_font if base != null else f_label) as FontFile
-	_ok(base_file != null and not base_file.allow_system_fallback,
+	# 标题是同一个 FontFile 派的 FontVariation（只加字距）—— 不许引入新字体
+	var fv_title := f_title as FontVariation
+	var fv_theme := f_theme as FontVariation
+	var base_title := (fv_title.base_font if fv_title != null else null) as FontFile
+	var base_theme := (fv_theme.base_font if fv_theme != null else null) as FontFile
+	_ok(base_title != null and base_theme != null and base_title == base_theme,
+		"T1c 标题变体与主题字体同源（同一个 FontFile，实测 %s / %s）" % [
+			base_title.resource_path if base_title != null else "null",
+			base_theme.resource_path if base_theme != null else "null"])
+	_ok(base_title != null and base_title.resource_path == FONT_FILE,
+		"T1c 底层字体文件 = %s" % FONT_FILE)
+	_ok(base_theme != null and not base_theme.allow_system_fallback,
 		"T1c 底层 FontFile 关着系统兜底（没有系统字体可补 ⇒ Web 上也不会假绿）")
+	# 语言行那个箭头：项目字体**没有** U+25BE（▾），只有 U+25BC（▼）——
+	# 用 ▾ 会画成豆腐块。这里把「用的就是 ▼」钉死。
+	_ok(base_theme != null and base_theme.has_char(0x25BC),
+		"T1c 字体有 U+25BC ▼（下拉箭头）")
+	_ok(base_theme != null and not base_theme.has_char(0x25BE),
+		"T1c 字体确实没有 U+25BE ▾（所以语言行故意用 ▼）")
+
 	var missing: Array[String] = []
-	# 采样串直接从节点实际文案拼出来（改文案就自动跟着变），再补上 _draw() 里
-	# 手画的「时间轴」+ 五个年份 + 箭头符号 —— 屏幕上会出现多少种字，就验多少种。
-	var subtitle_label := inst.get_node_or_null("Stack/SubtitleLabel") as Label
-	var hint_label := inst.get_node_or_null("Stack/HintLabel") as Label
-	var samples := ""
-	for lab in [title_label, subtitle_label, hint_label]:
-		if lab != null:
-			samples += (lab as Label).text
-	samples += start.text + quitb.text + (langb.text if langb != null else "") + "时间轴" + "1926 1951 1976 2001 2026" + "↑↓·"
-	for i in samples.length():
-		var ch := samples[i]
-		if ch == " " or ch == "\n":
-			continue
-		if base_file == null or not base_file.has_char(ch.unicode_at(0)):
-			missing.append(ch)
-	print("  TITLE_CJK_SAMPLED=%d MISSING=%d" % [samples.length(), missing.size()])
+	var samples := _sample_texts(inst)
+	print("  TITLE_CJK_SAMPLED_ZH=%d" % samples.length())
+	_check_glyphs(base_theme, samples, "中文态", missing)
+
+	# 英文态再来一遍：英文值也不许出现字体里没有的字（比如全角标点混进来）
+	L10nS.l10n_set_lang("en")
+	inst.call("_refresh_text")
+	await process_frame
+	var samples_en := _sample_texts(inst)
+	print("  TITLE_CJK_SAMPLED_EN=%d" % samples_en.length())
+	_ok(name_label.text == "LIMINAL SHIFT", "T1c 英文态中名 = LIMINAL SHIFT（实测 %s）" % name_label.text)
+	_check_glyphs(base_theme, samples_en, "英文态", missing)
+	print("  TITLE_MISSING_GLYPHS=%d" % missing.size())
 	_ok(missing.size() == 0, "T1c 标题界面用到的字都有字形（缺 %s）" % "".join(missing))
+	L10nS.l10n_set_lang("zh")
+	inst.call("_refresh_text")
+	await process_frame
 
 	# ── T1b 入口可用性 ─────────────────────────────────────────
 	var cleaned := _wipe_saves()
 	print("  SAVE_CLEANUP 删掉 %d 个存档文件" % cleaned)
 	_ok(not start.disabled and start.focus_mode != Control.FOCUS_NONE,
-		"T1b 「开始新游戏」始终可点、可聚焦（disabled=%s focus_mode=%d）" % [
+		"T1b 「开始游戏」始终可点、可聚焦（disabled=%s focus_mode=%d）" % [
 			str(start.disabled), start.focus_mode])
 
-	# ── T1e 布局：水平居中 + 垂直居中 + 不压年份轴 ───────────────
+	# ── T1e 布局：标题在中上部，按钮块贴中线，两块不重叠 ─────────
 	var vp := root.get_visible_rect().size
 	var cx := vp.x * 0.5
-	var cy := vp.y * 0.5
-	var tl_c := title_label.get_global_rect().get_center()
-	var sl_c := subtitle_label.get_global_rect().get_center()
-	var menu_r := (inst.get_node("Stack/Menu") as Control).get_global_rect()
-	print("  VIEWPORT=%s title_cx=%.1f subtitle_cx=%.1f menu_cx=%.1f" % [
-		str(vp), tl_c.x, sl_c.x, menu_r.get_center().x])
-	_ok(absf(tl_c.x - cx) <= 2.0, "T1e 标题水平居中（cx=%.1f，屏幕中线=%.1f）" % [tl_c.x, cx])
-	_ok(absf(sl_c.x - cx) <= 2.0, "T1e 副标题水平居中（cx=%.1f）" % sl_c.x)
-	_ok(absf(menu_r.get_center().x - cx) <= 2.0, "T1e 按钮块水平居中（cx=%.1f）" % menu_r.get_center().x)
-	# Stack 的矩形是整屏（容器本身拉满），真正的内容范围要按首尾子节点量
-	var content_top := title_label.get_global_rect().position.y
-	var content_bottom := hint_label.get_global_rect().end.y
-	var content_cy := (content_top + content_bottom) * 0.5
-	_ok(absf(content_cy - cy) <= 3.0,
-		"T1e 整块垂直居中（内容 cy=%.1f，屏幕中线=%.1f）" % [content_cy, cy])
-	# 年份轴画在 y=648，刻度最高 50px ⇒ 内容底边得留出余量，否则字会压在轴线上
-	_ok(content_bottom < 648.0 - 60.0,
-		"T1e 内容不压年份轴（底边 %.1f < 588）" % content_bottom)
+	var tl_r := title_label.get_global_rect()
+	var nl_r := name_label.get_global_rect()
+	var sl_r := subtitle_label.get_global_rect()
+	var menu_r := (inst.get_node("Menu") as Control).get_global_rect()
+	print("  VIEWPORT=%s title=%s name=%s menu=%s" % [
+		str(vp), str(tl_r), str(nl_r), str(menu_r)])
+	_ok(absf(tl_r.get_center().x - cx) <= 2.0,
+		"T1e 主标题水平居中（cx=%.1f，屏幕中线=%.1f）" % [tl_r.get_center().x, cx])
+	_ok(absf(nl_r.get_center().x - cx) <= 2.0, "T1e 中文名水平居中（cx=%.1f）" % nl_r.get_center().x)
+	_ok(absf(sl_r.get_center().x - cx) <= 2.0, "T1e 副标题水平居中（cx=%.1f）" % sl_r.get_center().x)
+	_ok(absf(menu_r.get_center().x - cx) <= 2.0,
+		"T1e 按钮块水平居中（cx=%.1f）" % menu_r.get_center().x)
+	# 标题压在中上部：整块标题（SHIFT + 中名 + 副标题）的中心在屏幕上半
+	var head_bottom := sl_r.end.y
+	_ok(tl_r.position.y >= 0.0 and head_bottom < vp.y * 0.45,
+		"T1e 标题块在中上部安全区（%.1f → %.1f，上限 %.1f）" % [
+			tl_r.position.y, head_bottom, vp.y * 0.45])
+	# 按钮块压在下半屏（底部暗渐变托住它），别盖住标题、也别顶到底部提示行
+	var menu_cy := menu_r.get_center().y
+	_ok(menu_cy > vp.y * 0.5 and menu_r.end.y < vp.y - 60.0,
+		"T1e 按钮块落在下半屏且不顶到提示行（cy=%.1f，底边=%.1f < %.1f）" % [
+			menu_cy, menu_r.end.y, vp.y - 60.0])
+	_ok(head_bottom <= menu_r.position.y,
+		"T1e 标题块和按钮块不重叠（%.1f ≤ %.1f）" % [head_bottom, menu_r.position.y])
+	# 三颗按钮等宽、等距、都装得下文案
+	_ok(menu_r.size.x >= 340.0 - 0.5,
+		"T1e 按钮块宽够放三颗 340px 按钮（实测 %.1f）" % menu_r.size.x)
 
 	# ── T5 截图（要窗口）：抓「首次启动」的样子
 	if want_shots:
@@ -171,33 +231,103 @@ func _run() -> void:
 	# ── T1d 键盘 ↑↓ 移动焦点 ───────────────────────────────────
 	start.grab_focus()
 	await process_frame
-	_ok(root.gui_get_focus_owner() == start, "T1d grab_focus 落在「开始新游戏」")
+	_ok(root.gui_get_focus_owner() == start, "T1d grab_focus 落在「开始游戏」")
 	await _press(KEY_DOWN)
-	_ok(root.gui_get_focus_owner() == langb, "T1d ↓ 移到「语言」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == setb, "T1d ↓ 移到「设置」（实测 %s）" % _focus_name())
 	await _press(KEY_DOWN)
 	_ok(root.gui_get_focus_owner() == quitb, "T1d ↓↓ 移到「退出」（实测 %s）" % _focus_name())
 	await _press(KEY_UP)
-	_ok(root.gui_get_focus_owner() == langb, "T1d ↑ 回到「语言」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == setb, "T1d ↑ 回到「设置」（实测 %s）" % _focus_name())
 	await _press(KEY_UP)
-	_ok(root.gui_get_focus_owner() == start, "T1d ↑↑ 回到「开始新游戏」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == start, "T1d ↑↑ 回到「开始游戏」（实测 %s）" % _focus_name())
 
-	# ── T1f 语言按钮：点一下整页立刻换，再点一下逐字还原 ─────────
-	# 语言状态是 static，-s 下没有 autoload 也读得到（见 scripts/l10n.gd 的 l10n_*）
-	var L10nS := preload("res://scripts/l10n.gd")
+	# ── T1f 设置浮层：打开 → 语言行 → 下拉 → 切英文 → 切回 ───────
 	L10nS.l10n_set_lang("zh")
+	inst.call("_refresh_text")
+	await process_frame
+	setb.emit_signal("pressed")
+	await process_frame
+	_ok(layer.visible, "T1f 点「设置」打开浮层")
+	_ok(root.gui_get_focus_owner() == langb, "T1f 打开浮层后焦点落在语言行（实测 %s）" % _focus_name())
+	# 浮层开着时，背后的三个入口必须同时摘掉焦点（Godot 4.7 里 disabled 的按钮
+	# 仍可能被方向键选中，所以这里要求 focus_mode 真的是 NONE，不是 disabled）
+	_ok(start.focus_mode == Control.FOCUS_NONE and setb.focus_mode == Control.FOCUS_NONE
+		and quitb.focus_mode == Control.FOCUS_NONE,
+		"T1f 浮层打开时三个入口 focus_mode=NONE（实测 %d/%d/%d）" % [
+			start.focus_mode, setb.focus_mode, quitb.focus_mode])
+
+	langb.emit_signal("pressed")
+	await process_frame
+	_ok(drop.visible, "T1f 点语言行弹出下拉")
+	_ok(root.gui_get_focus_owner() == zhb,
+		"T1f 下拉展开时焦点落在当前语言项（实测 %s）" % _focus_name())
+
+	enb.emit_signal("pressed")
+	await process_frame
+	_ok(L10nS.l10n_is_en(), "T1f 选 English 后语言真的切了")
+	_ok(not drop.visible, "T1f 选完自动收起下拉")
+	_ok(start.text == "Start Game", "T1f 入口文案跟着换（实测 %s）" % start.text)
+	_ok(setb.text == "Settings", "T1f 设置入口跟着换（实测 %s）" % setb.text)
+	_ok(quitb.text == "Quit", "T1f 退出入口跟着换（实测 %s）" % quitb.text)
+	_ok(title_label.text == "SHIFT" and name_label.text == "LIMINAL SHIFT",
+		"T1f 标题跟着换（实测 %s / %s）" % [title_label.text, name_label.text])
+	_ok(stab.text == "Settings", "T1f 浮层标题跟着换（实测 %s）" % stab.text)
+	_ok(langb.text == "Language: English ▼",
+		"T1f 语言行 = Language: English ▼（实测 %s）" % langb.text)
+	_ok(zhb.text == "Simplified Chinese", "T1f 下拉中文项跟着翻（实测 %s）" % zhb.text)
+
+	# Esc：第一下收下拉、第二下关浮层（标题页本身不接 Esc）
+	langb.emit_signal("pressed")
+	await process_frame
+	_ok(drop.visible, "T1f 再点语言行可以重新展开")
+	await _press(KEY_ESCAPE)
+	_ok(not drop.visible and layer.visible, "T1f Esc 第一下只收下拉、不关浮层")
+	await _press(KEY_ESCAPE)
+	_ok(not layer.visible, "T1f Esc 第二下关掉浮层")
+	_ok(start.focus_mode == Control.FOCUS_ALL,
+		"T1f 浮层关掉后入口恢复可聚焦（focus_mode=%d）" % start.focus_mode)
+
+	# 再开一次 → 选回简体中文，逐字还原
+	setb.emit_signal("pressed")
 	await process_frame
 	langb.emit_signal("pressed")
 	await process_frame
-	_ok(L10nS.l10n_is_en(), "T1f 点一下切到英文")
-	_ok(start.text == "New Game", "T1f 入口文案跟着换（实测 %s）" % start.text)
-	_ok(title_label.text == "SHIFT", "T1f 标题跟着换（实测 %s）" % title_label.text)
-	_ok(langb.text == "Language · English", "T1f 语言按钮自己的文案也换（实测 %s）" % langb.text)
-	langb.emit_signal("pressed")
+	zhb.emit_signal("pressed")
 	await process_frame
-	_ok(not L10nS.l10n_is_en(), "T1f 再点一下切回中文")
-	_ok(start.text == "开始新游戏", "T1f 入口文案逐字还原（实测 %s）" % start.text)
-	_ok(title_label.text == "SHIFT · 换班", "T1f 标题逐字还原（实测 %s）" % title_label.text)
-	_ok(langb.text == "Language · 中文 / English", "T1f 语言按钮文案逐字还原（实测 %s）" % langb.text)
+	_ok(not L10nS.l10n_is_en(), "T1f 选简体中文后切回中文")
+	_ok(start.text == "开始游戏", "T1f 入口文案逐字还原（实测 %s）" % start.text)
+	_ok(name_label.text == "阈限迁移", "T1f 中文名逐字还原（实测 %s）" % name_label.text)
+	_ok(langb.text == "语言：简体中文 ▼", "T1f 语言行逐字还原（实测 %s）" % langb.text)
+	_ok(stab.text == "设置", "T1f 浮层标题逐字还原（实测 %s）" % stab.text)
+
+	# ── T1g 往返 3 次：内存态与落盘值始终一致 ────────────────────
+	# l10n_set_lang() 只在「真的变了」时写盘；这里每次都真的换了语言，
+	# 所以每一轮之后磁盘上都该是当前语言 —— 重启才记得住。
+	var autoload_l10n := root.get_node_or_null("L10n")
+	var rounds: Array[String] = []
+	for i in 3:
+		# 一轮 = 往 + 返（en → zh），走的是真按钮，不是直接改 static
+		for pick in [enb, zhb]:
+			langb.emit_signal("pressed")
+			await process_frame
+			(pick as Button).emit_signal("pressed")
+			await process_frame
+			var disk := _disk_lang()
+			var mem_en := L10nS.l10n_is_en()
+			rounds.append("%s/disk=%s" % ["en" if mem_en else "zh", disk])
+			_ok((disk == "en") == mem_en,
+				"T1g 第 %d 轮：内存态 %s = 落盘 %s" % [i + 1, "en" if mem_en else "zh", disk])
+			if autoload_l10n != null:
+				_ok(int(_node_lang_is_en(autoload_l10n)) == int(mem_en),
+					"T1g 第 %d 轮：L10n.lang 与 static 一致（%s）" % [
+						i + 1, "en" if mem_en else "zh"])
+	print("  T1G_ROUNDS=%s" % str(rounds))
+	_ok(rounds.size() == 6, "T1g 往返 3 次共 6 次切换（实测 %d 次）" % rounds.size())
+	if autoload_l10n == null:
+		print("  NOTE 本次用 -s 跑，/root/L10n 不存在，只验了 static 与落盘一致性")
+	else:
+		_ok(_node_lang_is_en(autoload_l10n) == L10nS.l10n_is_en(),
+			"T1g 收尾：L10n.lang 与 static 一致")
 
 	# ── T2 真走一遍新游戏路径 ─────────────────────────────────
 	EvidenceStore.clear()
@@ -223,7 +353,7 @@ func _run() -> void:
 	print("  NEW_GAME 等主场景 %d 帧，current_scene=%s" % [
 		waited, current_scene.name if current_scene != null else "null"])
 	_ok(current_scene != null and current_scene.name == "Main",
-		"T2 「开始新游戏」真的进了主场景（res://scenes/main.tscn）")
+		"T2 「开始游戏」真的进了主场景（res://scenes/main.tscn）")
 	var exists := FileAccess.file_exists(EvidenceStore.SAVE_PATH)
 	print("  POST_NEW_GAME file_exists=%s count=%d observations=%d" % [
 		str(exists), EvidenceStore.count(), EvidenceStore.observation_count()])
@@ -233,13 +363,54 @@ func _run() -> void:
 	var ending_gone := not FileAccess.file_exists(EndingStore.SAVE_PATH)
 	_ok(ending_gone, "T2 新游戏后 %s 不存在" % EndingStore.SAVE_PATH)
 
-	# 收尾：别在机器上留测试存档
+	# 收尾：别在机器上留测试存档，语言回到中文
 	_wipe_saves()
+	L10nS.l10n_set_lang("zh")
 	print("TITLE_CHECK_DONE fails=%d" % fails)
 	quit(1 if fails > 0 else 0)
 
 
 # ---- 工具 ------------------------------------------------------------------
+
+## 把整页会显示的字都收进来（Label + Button 的实际文案）。
+## 改文案就自动跟着变，不用在这里再抄一遍。
+func _sample_texts(inst: Node) -> String:
+	var out := ""
+	for n in inst.find_children("*", "Label", true, false):
+		out += String(n.get("text"))
+	for n in inst.find_children("*", "Button", true, false):
+		out += String(n.get("text"))
+	# 画面上还有但不是节点文案的符号：箭头、分隔点、标题里的大字
+	out += "↑↓·▼×"
+	return out
+
+
+## 逐个字符查字形；缺的塞进 missing（同一字只记一次）。
+func _check_glyphs(font: FontFile, samples: String, tag: String, missing: Array[String]) -> void:
+	var miss := 0
+	for i in samples.length():
+		var ch := samples[i]
+		if ch == " " or ch == "\n" or ch == "\t":
+			continue
+		if font == null or not font.has_char(ch.unicode_at(0)):
+			miss += 1
+			if not missing.has(ch):
+				missing.append(ch)
+	print("  GLYPHS_%s 采样 %d 字，缺 %d 处" % [tag, samples.length(), miss])
+
+
+## 读 user://settings.cfg 里的 ui/lang（读不到就当 zh）。
+func _disk_lang() -> String:
+	var cf := ConfigFile.new()
+	if cf.load(L10nS.SETTINGS_PATH) != OK:
+		return "<missing>"
+	return String(cf.get_value("ui", "lang", "zh"))
+
+
+## autoload L10n 的 lang 属性是不是 en（-s 跑的时候它可能不存在，调用方先判空）。
+func _node_lang_is_en(node: Node) -> bool:
+	return String(node.get("lang")) == L10nS.LANG_EN
+
 
 ## 删 evidence / ending 两套存档的所有回退路径（不存在的不算错）。
 func _wipe_saves() -> int:
@@ -305,16 +476,13 @@ func _shoot(inst: Control, title_label: Label) -> void:
 
 	# 标题区墨量：豆腐块也会有点墨（方框），所以「有墨」只证明画了字；
 	# 真正判豆腐靠上面 T1c 的 has_char（字体里没有这个字才会走 .notdef）。
-	# 量的是标题 Label 自己的矩形 —— 布局改成居中后，写死的坐标会量偏。
 	var gr := title_label.get_global_rect()
 	var r := Rect2i(int(gr.position.x), int(gr.position.y),
 		int(gr.size.x), int(gr.size.y))
 	var ink := _ink(img, r)
-	var bg := _ink_all(img, r)
-	print("  T5 标题区 %s：亮像素 %d / 总亮像素 %d" % [str(r), ink, bg])
+	print("  T5 标题区 %s：亮像素 %d" % [str(r), ink])
 	_ok(ink > 2000, "T5 标题区有实际笔画（亮像素 %d > 2000）" % ink)
 
-	# 标题区颜色多样性：「SHIFT · 换班」在深色底上应是暖白，主色不能是纯黑/纯白
 	var avg := _avg(img, r)
 	print("  T5 标题区平均色 r=%.2f g=%.2f b=%.2f" % [avg.r, avg.g, avg.b])
 	_ok(avg.r > 0.1 or avg.g > 0.1, "T5 标题区不是全黑（r=%.2f）" % avg.r)
@@ -326,16 +494,6 @@ func _ink(img: Image, rect: Rect2i) -> int:
 		for y in range(maxi(rect.position.y, 0), mini(rect.position.y + rect.size.y, img.get_height())):
 			var c := img.get_pixel(x, y)
 			if c.r > 0.55 and c.g > 0.5 and c.b > 0.4:
-				n += 1
-	return n
-
-
-func _ink_all(img: Image, rect: Rect2i) -> int:
-	var n := 0
-	for x in range(maxi(rect.position.x, 0), mini(rect.position.x + rect.size.x, img.get_width())):
-		for y in range(maxi(rect.position.y, 0), mini(rect.position.y + rect.size.y, img.get_height())):
-			var c := img.get_pixel(x, y)
-			if c.r + c.g + c.b > 0.55:
 				n += 1
 	return n
 
