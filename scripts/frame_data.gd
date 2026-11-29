@@ -11,7 +11,10 @@ extends RefCounted
 ## 用 preload 常量引用，任何环境都能跑。
 ## 同理这里也不能在脚本内部引用自己的类型名 —— 所以构造走 setup()，不是静态工厂。
 
-const CHAR_RADIUS := 14.0
+## 角色碰撞箱半径：身体 22×22，1 格门（32px）左右各留 5px；
+## 贴图 32×64 不变，碰撞只算脚下。（2026-11-29 用户拍板：28×28 → 22×22。
+## player.gd 的 RADIUS 是绘制脚底锚点，与这里无关，不要跟着改。）
+const CHAR_RADIUS := 11.0
 
 const HouseShape = preload("res://scripts/house_shape.gd")
 
