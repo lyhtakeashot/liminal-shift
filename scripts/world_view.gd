@@ -54,6 +54,17 @@ const NpcData = preload("res://scripts/npc.gd")
 ## 迟早有人微调成「推时间时房子在呼吸」。
 const EXTRUDE := 32.0
 
+## 室内地面压暗系数（2026-11-29 用户反馈「屋里屋外一个色，看不出在屋里」）。
+## 只乘在**地板瓦**的调制色上：院子草皮和地图地面同色同相位，一点不动。
+## 0.86 是实测的一档：再低屋里就发黑（地板上还有家具/线索框要看清）。
+const FLOOR_DARKEN := 0.86
+
+## base 图里院子草皮的底色 = _ref/art/pixel_lib.py 的 PAL["grass"][1]（#74843f）。
+## 逐栋的院子配色存在 _gen_shells.py 的 STYLE 表里（grass / dirt），代码里没有第二份，
+## 所以运行时**读 base 图的像素**判定哪一格是草 —— 见 _cell_is_grass()。
+const YARD_GRASS := Color8(116, 132, 63)
+const YARD_GRASS_TOL := 6
+
 ## 屋顶用色（必须和墙有好区分，§4.8.2 明确「屋顶要能一眼区分是屋顶」）。
 const ROOF_COLOR := Color("#6b4b3e")        # 瓦面：偏褐红
 const ROOF_RIDGE := Color("#8f6a56")        # 屋脊：亮一档
@@ -69,8 +80,14 @@ const TRUNK_COLOR := Color("#5a4433")       # 树干
 const ROOF_APRON_NORTH := 96.0
 const ROOF_APRON_SIDE := 32.0
 
-# 房子贴图缓存：id → {base, roof}（null = 没有图，只查一次；不每帧 load 刷 ERROR）
+# 房子贴图缓存：id → {base, roof}（null = 没有图；只查一次；不每帧 load 刷 ERROR）
 static var _tex_cache := {}
+
+# base 图的 CPU 像素缓存：sid → Image（null = 没图）。只用来读院子草皮掩码。
+static var _base_img_cache := {}
+
+# 房子地面格缓存：`sid|x|y` → {floor: Array[Rect2], yard: Array[Rect2]}（世界坐标、32px 对齐）
+static var _ground_cache := {}
 
 # polygon → 32px 平铺段缓存：`帧id|shape下标` → Array[Rect2]（世界坐标、格对齐）
 var _poly_cache := {}
@@ -744,28 +761,60 @@ func _draw_art_wall_strips(sid: String, cells: Array, hpos: Vector2,
 	var x0 := int(lot[0])
 	var y0 := int(lot[1])
 	var tc := _scene_tex_color(tint, alpha_mul, grade)
-	# cells 属同一行（_collect_front 已按行拆分）；按 x 合并连续段。
-	var xs: Array = []
+	# 前景重贴**不许盖掉**已经贴过地面瓦的格子（院子草皮 / 室内地板）。
+	# 生成器把墙带画满 64 高（本格 + 上一行），所以一条带会扫到北边那一格；
+	# 而院子/天井那种「几何上是墙、画面上是草」的格子，base 图里就是草 ——
+	# 重贴会把我刚铺的草瓦重新盖成草稿平涂草（沈家天井四边各一圈就是这么来的）。
+	var masks := _ground_spans(sid, data, hpos)
+	var fl: Dictionary = masks.get("fl", {})
+	var yd: Dictionary = masks.get("yd", {})
+	# cells 属同一行（_collect_front 已按行拆分）；先逐格定档，再按档合并连续段：
+	#   2 = 整条 64 高（本格 + 上一行都重贴）
+	#   1 = 只重贴本格 32 高（上一行是地面瓦，不能盖）
+	#   0 = 跳过（本格本身就是地面瓦）
+	var gy := int((cells[0] as Dictionary)["cell"].y)
+	# cells 是**房基局部格**（lot 0 起），地面掩码用的是**世界格**
+	# （= lot 所在的世界格原点 lx/ly + 局部格）⇒ 比对前要加回世界原点。
+	# 注意原点不是 lot[0]（那是数据里的 0 起算量），而是 hpos / 32。
+	var wx0 := int(round(hpos.x / HouseShape.TILE))
+	var wy0 := int(round(hpos.y / HouseShape.TILE))
+	var kinds: Array = []
 	for c in cells:
-		xs.append(int((c as Dictionary)["cell"].x))
-	xs.sort()
+		var cell: Vector2i = (c as Dictionary)["cell"]
+		var wcell := Vector2i(cell.x + wx0, cell.y + wy0)
+		var up := Vector2i(wcell.x, wcell.y - 1)
+		var k := 2
+		if fl.has(wcell) or yd.has(wcell):
+			k = 0
+		elif fl.has(up) or yd.has(up):
+			k = 1
+		kinds.append([cell.x, k])
+	kinds.sort()
 	var i := 0
-	while i < xs.size():
-		var start := int(xs[i])
+	while i < kinds.size():
+		var start := int((kinds[i] as Array)[0])
+		var kind := int((kinds[i] as Array)[1])
 		var j := i + 1
-		while j < xs.size() and int(xs[j]) == start + (j - i):
+		while j < kinds.size() and int((kinds[j] as Array)[0]) == start + (j - i) \
+				and int((kinds[j] as Array)[1]) == kind:
 			j += 1
-		var ox := start - x0
-		var oy := int((cells[0] as Dictionary)["cell"].y) - y0
-		var w := j - i
-		# dst 用与 _draw_house_base 完全相同的落点公式 (hpos.x+cx, hpos.y−EXTRUDE+cy)：
-		# 重贴的像素 = 背景那一段墙（cap + facade，生成器画满 64 高），逐点相同。
-		var src := Rect2(float(ox) * HouseShape.TILE, float(oy) * HouseShape.TILE,
-			float(w) * HouseShape.TILE, HouseShape.TILE * 2.0)
-		var dst := Rect2(Vector2(hpos.x + float(ox) * HouseShape.TILE,
-			hpos.y + float(oy) * HouseShape.TILE - EXTRUDE) + offset,
-			Vector2(float(w) * HouseShape.TILE, HouseShape.TILE * 2.0))
-		draw_texture_rect_region(tex, dst, src, tc)
+		if kind > 0:
+			var ox := start - x0
+			var oy := gy - y0
+			var w := j - i
+			# dst 用与 _draw_house_base 完全相同的落点公式 (hpos.x+cx, hpos.y−EXTRUDE+cy)：
+			# 重贴的像素 = 背景那一段墙（cap + facade，生成器画满 64 高），逐点相同。
+			# 整条：本格 + 上方一格；半条：只有本格（上方那格是地面瓦，盖不得）。
+			var rows := 2 if kind == 2 else 1
+			var hgt := HouseShape.TILE * float(rows)
+			var src := Rect2(float(ox) * HouseShape.TILE,
+				float(oy) * HouseShape.TILE + HouseShape.TILE * float(2 - rows),
+				float(w) * HouseShape.TILE, hgt)
+			var dst := Rect2(Vector2(hpos.x + float(ox) * HouseShape.TILE,
+				hpos.y + float(oy) * HouseShape.TILE
+					- HouseShape.TILE * float(rows - 1)) + offset,
+				Vector2(float(w) * HouseShape.TILE, hgt))
+			draw_texture_rect_region(tex, dst, src, tc)
 		i = j
 
 
@@ -892,6 +941,8 @@ func _draw_house_base(sd: Dictionary, offset: Vector2, tint: Color,
 		draw_texture_rect(tex_base,
 			Rect2(Vector2(hpos.x, hpos.y - EXTRUDE) + offset,
 				Vector2(lot.size.x, lot.size.y + EXTRUDE)), false, tc)
+		# base 图里的院子是**草稿期**的平涂草皮 + 平涂室内地板，这里补一层正式瓦
+		_draw_house_ground(sid, data, hpos, offset, tint, alpha_mul, grade)
 		if offset == Vector2.ZERO:
 			_draw_label(sid, lot.position + Vector2(2, 12), HouseShape.LOT_OUTLINE)
 		return
@@ -901,14 +952,177 @@ func _draw_house_base(sd: Dictionary, offset: Vector2, tint: Color,
 		_shade(HouseShape.YARD_COLOR, tint, alpha_mul, grade), true)
 	draw_rect(Rect2(lot.position + offset, lot.size),
 		_shade(HouseShape.LOT_OUTLINE, tint, alpha_mul, grade), false, 2.0)
-	if offset == Vector2.ZERO:
-		_draw_label(sid, lot.position + Vector2(2, 12), HouseShape.LOT_OUTLINE)
 
-	# ---- 第 2 层：房间色块 ----
+	# ---- 第 2 层：房间色块（缺地板瓦时的降级；有瓦时会被下面那层盖住）----
 	for room in HouseShape.room_rects(data, hpos):
 		var rc: Color = HouseShape.ROOM_COLORS.get(String(room["color_key"]), Color("#6b5842"))
 		draw_rect(Rect2(room["rect"].position + offset, room["rect"].size),
 			_shade(rc, tint, alpha_mul, grade), true)
+
+	# ---- 第 3 层：院子草皮 + 室内地板瓦（正式地面，盖在色块之上）----
+	_draw_house_ground(sid, data, hpos, offset, tint, alpha_mul, grade)
+
+	if offset == Vector2.ZERO:
+		_draw_label(sid, lot.position + Vector2(2, 12), HouseShape.LOT_OUTLINE)
+
+
+## 房子的地面：院子草皮 + 室内地板（2026-11-29，用户反馈「还是草稿色块」）。
+##
+## 院子：直接平铺**当年那张** ground_aX 瓦（不新造草），世界坐标对齐 ⇒
+## 与地图上的草地同相位、无缝；屋子里外是同一片草。
+## 室内：平铺 floor_aX 新瓦（lab/_mk_floor.py 生成），压暗 FLOOR_DARKEN。
+##
+## 相位：所有段都从 32 的整数倍开始（房子 pos 与格宽都是 32 的倍数），
+## `draw_texture_rect(..., true)` 的铺贴原点就是段的左上角 ⇒ 与地图 /
+## 相邻房间的相位完全一致，接缝处不会错位。
+func _draw_house_ground(sid: String, data: Dictionary, hpos: Vector2,
+		offset: Vector2, tint: Color, alpha_mul: float, grade: bool) -> void:
+	var cells := _ground_spans(sid, data, hpos)
+	var sc := _scene_tex_color(tint, alpha_mul, grade)
+
+	var gtex := AssetDraw.ground_tex(frame.id)
+	if gtex != null:
+		for sp in cells["yard"]:
+			var yr: Rect2 = sp
+			draw_texture_rect(gtex, Rect2(yr.position + offset, yr.size), true, sc)
+
+	var ftex := AssetDraw.floor_tex(frame.id)
+	if ftex == null:
+		return   # 缺地板瓦 → 保留房子原有的房间色块（C4 降级，不报错）
+	var fc := Color(sc.r * FLOOR_DARKEN, sc.g * FLOOR_DARKEN, sc.b * FLOOR_DARKEN, sc.a)
+	for sp2 in cells["floor"]:
+		var fr: Rect2 = sp2
+		draw_texture_rect(ftex, Rect2(fr.position + offset, fr.size), true, fc)
+
+
+## 房子的地面格 → 世界坐标横段（缓存）。同一条横线上连着的格合并成一段，
+## 绘制调用从「上千格」降到「几十段」，而 tile=true 的相位与逐格贴完全一致。
+##
+## floor = 室内地面格：grid 是 '.'（true 室内）**且**落在 color_key 非 yard/field
+##         的房间矩形里 —— 后者用来排掉天井/操场（它们是室外，不能铺室内地板）。
+## yard  = 院子草皮格：有 base 图时按像素判定（见 _cell_is_grass），
+##         没图时退回 grid 的 ' '（纯色降级路径，不猜颜色）。
+static func _ground_spans(sid: String, data: Dictionary, hpos: Vector2) -> Dictionary:
+	var key := "%s|%d|%d" % [sid, int(hpos.x), int(hpos.y)]
+	if _ground_cache.has(key):
+		return _ground_cache[key]
+
+	var T := HouseShape.TILE
+	var lot := HouseShape.lot_rect(data, hpos)
+	var lx := int(round(lot.position.x / T))
+	var ly := int(round(lot.position.y / T))
+	var w := int(round(lot.size.x / T))
+	var h := int(round(lot.size.y / T))
+	var grid := HouseShape.grid_of(data)
+
+	# 室内房间格（世界格坐标）：只有这些格子允许铺地板
+	var indoor := {}
+	for r in HouseShape.room_rects(data, hpos):
+		if _is_outdoor_key(String(r["color_key"])):
+			continue
+		var rr: Rect2 = r["rect"]
+		var y0 := int(round(rr.position.y / T))
+		var y1 := int(round(rr.end.y / T))
+		var x0 := int(round(rr.position.x / T))
+		var x1 := int(round(rr.end.x / T))
+		for cy in range(y0, y1):
+			for cx in range(x0, x1):
+				indoor[Vector2i(cx, cy)] = true
+
+	var img := _base_image(sid)
+	var floor_spans: Array = []
+	var yard_spans: Array = []
+	# 逐格集合（Vector2i → true）：`_draw_art_wall_strips` 要靠它避让，
+	# 否则前景重贴墙带会把这些格子重新盖回 base 图的草稿平涂色。
+	var fl: Dictionary = {}
+	var yd: Dictionary = {}
+	for j in h:
+		var f_run := -1
+		var y_run := -1
+		var roww := ""
+		if j < grid.size():
+			roww = String(grid[j])
+		for i in w:
+			var ch := ""
+			if i < roww.length():
+				ch = roww[i]
+			var cell := Vector2i(lx + i, ly + j)
+			var is_floor := ch == "." and indoor.has(cell)
+			var is_yard := false
+			if not is_floor:
+				if img != null:
+					is_yard = _cell_is_grass(img, i, j)
+				else:
+					is_yard = ch == " "
+			if is_floor and f_run < 0:
+				f_run = i
+			elif not is_floor and f_run >= 0:
+				floor_spans.append(Rect2(float(lx + f_run) * T, float(ly + j) * T,
+					float(i - f_run) * T, T))
+				f_run = -1
+			if is_floor:
+				fl[cell] = true
+			if is_yard:
+				yd[cell] = true
+			if is_yard and y_run < 0:
+				y_run = i
+			elif not is_yard and y_run >= 0:
+				yard_spans.append(Rect2(float(lx + y_run) * T, float(ly + j) * T,
+					float(i - y_run) * T, T))
+				y_run = -1
+		if f_run >= 0:
+			floor_spans.append(Rect2(float(lx + f_run) * T, float(ly + j) * T,
+				float(w - f_run) * T, T))
+		if y_run >= 0:
+			yard_spans.append(Rect2(float(lx + y_run) * T, float(ly + j) * T,
+				float(w - y_run) * T, T))
+
+	var out := {"floor": floor_spans, "yard": yard_spans, "fl": fl, "yd": yd}
+	_ground_cache[key] = out
+	return out
+
+
+## 天井 / 操场这类**室外**房间：不铺室内地板（屋里才压暗、才有地板纹）。
+static func _is_outdoor_key(ck: String) -> bool:
+	return ck == "yard" or ck == "field"
+
+
+## base 图一格是不是院子草皮：格中心 7×7 采样取众数色，比对 PAL["grass"][1]。
+## base 图画布顶部多出一格（EXTRUDE 的墙面），所以格 (i,j) 的像素起点是
+## (i*32, 32 + j*32)。
+static func _cell_is_grass(img: Image, i: int, j: int) -> bool:
+	var px := i * 32 + 12
+	var py := 32 + j * 32 + 12
+	if px + 6 >= img.get_width() or py + 6 >= img.get_height():
+		return false
+	var counts := {}
+	var best_n := 0
+	var best_key := 0
+	for yy in range(0, 7, 2):
+		for xx in range(0, 7, 2):
+			var c := img.get_pixel(px + xx, py + yy)
+			var k := (c.r8 << 16) | (c.g8 << 8) | c.b8
+			var n := int(counts.get(k, 0)) + 1
+			counts[k] = n
+			if n > best_n:
+				best_n = n
+				best_key = k
+	return absi((best_key >> 16) - YARD_GRASS.r8) <= YARD_GRASS_TOL \
+		and absi(((best_key >> 8) & 0xFF) - YARD_GRASS.g8) <= YARD_GRASS_TOL \
+		and absi((best_key & 0xFF) - YARD_GRASS.b8) <= YARD_GRASS_TOL
+
+
+## base 图的 CPU 像素（只为读院子草皮掩码，取一次缓存）。
+## 贴图导入是 compress/mode=0（无损）⇒ CompressedTexture2D.get_image() 拿得到。
+static func _base_image(sid: String) -> Image:
+	if _base_img_cache.has(sid):
+		return _base_img_cache[sid]
+	var img: Image = null
+	var tex: Texture2D = _house_tex(sid)["base"]
+	if tex != null:
+		img = tex.get_image()
+	_base_img_cache[sid] = img
+	return img
 
 
 ## 家具占位块 + 名字（可检视线索用橙框）。家具是独立排序条目，所以单独画。

@@ -282,6 +282,27 @@ static func ground_tex(frame_id: String) -> Texture2D:
 	return tile_tex(frame_id, "ground")
 
 
+## 室内地板瓦（2026-11-29 新增，脚本生成：lab/_mk_floor.py）。
+## 32×32、<=8 色、四边逐像素相同（与 ground_aX 同一套无缝口径），
+## 与世界 32px 网格对齐平铺，**不缩放**。
+##   a1/a2/a3 夯土（土坯房）· a4 水泥（2001）· a5 水磨石（2026）
+## 缺图回 null ⇒ 调用方保留原来的纯色地板（C4 降级，不报错）。
+const FLOOR_FILES := {
+	"a1_1926": "assets/village/scene/floor_a1.png",
+	"a2_1951": "assets/village/scene/floor_a2.png",
+	"a3_1976": "assets/village/scene/floor_a3.png",
+	"a4_2001": "assets/village/scene/floor_a4.png",
+	"a5_2026": "assets/village/scene/floor_a5.png",
+}
+
+
+static func floor_tex(frame_id: String) -> Texture2D:
+	var p := String(FLOOR_FILES.get(frame_id, ""))
+	if p.is_empty():
+		return null
+	return load_asset("res://" + p)
+
+
 static func road_tex(frame_id: String) -> Texture2D:
 	return tile_tex(frame_id, "road")
 
