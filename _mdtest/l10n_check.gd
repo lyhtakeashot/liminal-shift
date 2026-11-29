@@ -379,6 +379,16 @@ func _l2() -> void:
 ## L3：`set_lang("en")` 落盘到 `user://settings.cfg`，冷启动 `load()` 记得住。
 func _l3() -> void:
 	var path := "user://settings.cfg"
+	# 沙箱里 `user://`（%APPDATA%）可能整体不可写，此时 L3 无从验证 ——
+	# 不能算红灯（真机可写），但也必须显式报出来，不能静默变绿。
+	var probe := FileAccess.open("user://_wprobe.tmp", FileAccess.WRITE)
+	if probe == null:
+		print("SKIP L3a user:// 不可写（环境限制，真机不影响）")
+		print("SKIP L3c 同上")
+		return
+	probe.store_string("1")
+	probe.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://_wprobe.tmp"))
 	L10nS.l10n_set_lang("zh")
 	L10nS.l10n_set_lang("en")
 
