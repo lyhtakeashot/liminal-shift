@@ -11,8 +11,15 @@ extends RefCounted
 ## 4. R1c（2026-11-27 用户口径）：「虚化中＝正常速度连续四向移动」，不是 A/D 离散步子、
 ##    更不是弹射。位移走 move_phased()（只 clamp 边界 + 出墙即 exit_phasing），
 ##    旧的 move_phasing()/push_in()/push_out() 只留给老单测，主循环不再调用。
+## 5. 家具也是实体（2026-11-29）：`solid_free()` = 不撞墙 + 不撞家具，三处 is_free 判定
+##    （推帧落点 / 虚化退出 / 找最近自由点）全部换成它。**门口、院子、道路、田不受影响** ——
+##    家具自己一行都不压门洞格（数据侧已验证），粗筛又只认「玩家中心在 lot 内」。
 
 const FrameData = preload("res://scripts/frame_data.gd")
+## 家具实体（2026-11-29 用户实测口径：「主角能直接从家具里穿行」）。
+## 家具是房子数据里的 rect 列表，world_view 只负责画、FrameData 只收墙 ——
+## 所以「家具挡人」这一层必须自己在这里补（见 furniture_free()）。
+const HouseShape = preload("res://scripts/house_shape.gd")
 
 enum Axis { SPACE, TIME }
 
@@ -39,6 +46,13 @@ var char_pos: Vector2 = Vector2.ZERO
 var world_size := Vector2(1280, 720)   # 可玩范围，从 frames.json 的 world 读
 var phasing := false             # 卡墙虚化中（当前帧把 char_pos 压进实体）
 var phase_origin: Vector2 = Vector2.ZERO   # 进入虚化时的坐标，对外可做落点提示
+
+## 家具碰撞层缓存：帧下标 → Array[Dictionary{id, lot: Rect2, rects: Array[Rect2]}]。
+## 为什么要有这层缓存：move_space() 每帧要连查 3~4 次（分轴 try_x/try_y + 虚化退出），
+## 而一帧里有 4 栋房子、最多 154 件家具；每次都重算 world 坐标的 Rect2 纯属白烧 CPU。
+## 同一帧同一栋只在首次查询时展开一次，之后只剩 Rect2 求交。
+## 生命周期：只在 load_frames() 里清空 —— 帧表重载是唯一会让它失效的事件。
+var _furn_layers: Dictionary = {}
 
 ## —— A1 · 推帧音效的两个回调（由 main.gd 在 _ready 里注入）——
 ## 为什么不在这里直接写 `Aud.play("shift_fwd")`：`-s` 单测（greybox_check / phasing_check）
@@ -70,6 +84,7 @@ func load_frames() -> bool:
 	world_size = Vector2(float(wd.get("width", 1280)), float(wd.get("height", 720)))
 
 	frames.clear()
+	_furn_layers.clear()   # 帧表重建 ⇒ 旧帧的家具层全部作废
 	for item in d.get("frames", []):
 		var fd = FrameData.new()
 		fd.setup(item)
@@ -137,7 +152,8 @@ func step_time(dir: int) -> bool:
 	frame_changed.emit(index, current())
 
 	# 注意这里用 char_pos（空间轴冻结下来的位置），不是时间轴里的任何新坐标。
-	if current().is_free(char_pos):
+	# 家具也算实体：目标帧在那儿摆了张桌子，人就是被压在桌子里 → 同样进虚化。
+	if solid_free(char_pos):
 		exit_phasing()
 	else:
 		enter_phasing()
@@ -167,15 +183,86 @@ func in_world(at: Vector2) -> bool:
 	return at.x >= r and at.y >= r and at.x <= world_size.x - r and at.y <= world_size.y - r
 
 
-## 某个点能不能站：不越界 + 不撞墙。
+## 某个点能不能站：不越界 + 不撞墙 + 不撞家具。
 ## 地图边缘是「隐形墙」—— 比画一圈实体墙省事，且不会挡视线。
-## ⚠️ 虚化期间只守边界：人本来就站在实体里，再拿 is_free() 判会把他钉死在原地。
+## ⚠️ 虚化期间只守边界：人本来就站在实体里，再拿 solid_free() 判会把他钉死在原地。
 func is_walkable(at: Vector2) -> bool:
 	if not in_world(at):
 		return false
 	if phasing:
 		return true
-	return current().is_free(at)
+	return solid_free(at)
+
+
+## 墙 + 家具一起判：站得住 = 不撞墙也不撞家具。
+## 为什么不把家具塞进 FrameData.is_free()：FrameData 是「一帧的几何快照」，纯数据、
+## 可复用、不认时间轴；家具层要跟着「当前第几帧 + 缓存」走，塞过去会让 FrameData
+## 反过来依赖时间轴。留在这里，FrameData 的语义（墙）一点没动。
+func solid_free(at: Vector2) -> bool:
+	if not current().is_free(at):
+		return false
+	return furniture_free(at)
+
+
+## 家具实体判定：脚下 28×28 的方框（CHAR_RADIUS=14，与撞墙同一套 probe）碰到
+## 任何一件家具就算撞 —— 只判中心点会让贴边穿模（人半个身子插进桌子里）。
+##
+## 两级判定（用户任务书 §2 的性能要求：不要每帧遍历 22 栋 × 661 件）：
+##   1) 粗筛：玩家中心是否落在**这一栋房子的 lot 矩形**里 —— 不在就整栋跳过。
+##      一定要用**中心点**而不是 probe 方框：站在院子 / 门口贴着外墙时方框会压进 lot，
+##      用方框粗筛会把「靠墙那件家具」的碰撞扩散到墙外，门就堵了。
+##   2) 精筛：只在这栋的家具矩形里逐一求交。
+## 家具层按帧下标缓存（_furn_layers），同一帧同一栋只展开一次。
+func furniture_free(at: Vector2) -> bool:
+	var layers := _furniture_layers(index)
+	if layers.is_empty():
+		return true
+	var r := FrameData.CHAR_RADIUS
+	var probe := Rect2(at.x - r, at.y - r, r * 2.0, r * 2.0)
+	for layer in layers:
+		var ld: Dictionary = layer
+		var lot: Rect2 = ld["lot"]
+		if not lot.has_point(at):
+			continue
+		for rect in ld["rects"]:
+			if (rect as Rect2).intersects(probe):
+				return false
+	return true
+
+
+## 取第 fi 帧的家具碰撞层（首次查询时构建，之后命中缓存）。
+##
+## 只认 type=="house"：家具挂在房子数据上，山体 / 河 / 路没有家具。
+## 这里不筛 solid 标记 —— solid 管的是「这栋墙挡不挡人」，家具是摆在那儿的实物；
+## 当前帧表里 4 栋房子都是 solid，这条只是兜底口径（装饰房里的桌子照样是桌子）。
+## 「只挡这一帧该位置确实存在的房子」由 fi 本身保证：A1 的磨坊家具不会挡 A5 的人。
+func _furniture_layers(fi: int) -> Array:
+	if _furn_layers.has(fi):
+		return _furn_layers[fi]
+
+	var layers: Array = []
+	if fi >= 0 and fi < frames.size():
+		for s in frames[fi].shapes:
+			var sd: Dictionary = s
+			if String(sd.get("type", "")) != "house":
+				continue
+			var hid := String(sd.get("id", ""))
+			var data := HouseShape.house(hid)
+			if data.is_empty():
+				continue
+			var sp: Array = sd.get("pos", [0, 0])
+			var hpos := Vector2(float(sp[0]), float(sp[1]))
+			var rects: Array = []
+			for item in HouseShape.furniture_rects(data, hpos):
+				var fr: Dictionary = item
+				rects.append(fr["rect"])
+			layers.append({
+				"id": hid,
+				"lot": HouseShape.lot_rect(data, hpos),
+				"rects": rects,
+			})
+	_furn_layers[fi] = layers
+	return layers
 
 
 ## 空间轴移动。返回实际落点（可能因为撞墙或越界而小于期望位移）。
@@ -222,7 +309,7 @@ static func dir_from_strengths(left: float, right: float, up: float, down: float
 ## 与 move_space() 的分工：
 ## · 不查 `is_walkable()`（虚化中人本来就在实体里，查了会把自己钉死）；
 ## · 唯一硬约束是世界矩形：落点 clamp 到 `[r, world_size - r]`，绝不漏出地图；
-## · 落点一旦是自由面（`current().is_free()`）就**当场** `exit_phasing()` ——
+## · 落点一旦是自由面（`solid_free()`：墙和家具都不撞）就**当场** `exit_phasing()` ——
 ##   phasing_changed 照常发，从这一帧起 `is_walkable()` 恢复查实体，
 ##   所以「实体化之后还想穿回墙里」自然被挡（不存在免碰撞窗口）。
 ##
@@ -236,14 +323,14 @@ func move_phased(delta_pos: Vector2) -> bool:
 		char_pos = Vector2(
 			clampf(char_pos.x + delta_pos.x, r, world_size.x - r),
 			clampf(char_pos.y + delta_pos.y, r, world_size.y - r))
-	if current().is_free(char_pos):
+	if solid_free(char_pos):
 		exit_phasing()
 		return false
 	return true
 
 
-## 虚化位移：8px 一步直接改 char_pos，**不查 is_free()**。
-## 每步落地若已经是自由面，就自动退出虚化并停住（「走出来就自动恢复」）。
+## 虚化位移：8px 一步直接改 char_pos，**不查 is_walkable()**。
+## 每步落地若已经是自由面（solid_free：墙 + 家具都不撞），就自动退出虚化并停住。
 ## 唯一硬约束：不许出世界矩形 —— 到边缘就夹住并停。
 ## ⚠️ R1c 起主循环不再走这里（离散步子 / 弹射感，见 move_phased）；本函数与
 ## push_in()/push_out() 只为老单测（phasing_check 的 P4/P5/B）保留，别再接线。
@@ -267,7 +354,7 @@ func move_phasing(delta: Vector2) -> Vector2:
 				char_pos = edge
 			break
 		char_pos = next
-		if current().is_free(char_pos):
+		if solid_free(char_pos):
 			exit_phasing()
 			break
 	return char_pos
@@ -316,7 +403,7 @@ func _nearest_free(at: Vector2) -> Variant:
 			var c := at + Vector2(cos(ang), sin(ang)) * radius
 			if not in_world(c):
 				continue
-			if base.is_free(c):
+			if base.is_free(c) and furniture_free(c):
 				return c
 		radius += PHASE_STEP
 	return null
