@@ -16,8 +16,9 @@ const TILE := 32.0
 ## 观察者在东南方向：
 ##   墙的**室内侧**朝南/朝东 → 这是北墙/西墙 → 画全高（= 一格）
 ##   墙的**室内侧**朝北/朝西 → 这是南墙/东墙 → 画半高（= 半格）
-## 拆墙表（demolished）里的格 = 断墙残垣 → 半高。
-## ⚠️ 只影响「画多高」，**不影响碰撞**：碰撞恒为整格 AABB（solid_rects() 不变）。
+## ⚠️ WALL_HALF 是南墙/东墙的**正常**渲染高度，不是拆墙标记（拆墙格已整格消失，见下）。
+## 拆墙表（demolished）里的格 = 已经拆掉的墙：**不画、也不挡**（2026-11-29 用户口径：
+## 「画面上画出来的才有碰撞体积，画面上没有的一律不做碰撞」）。
 const WALL_FULL := 32.0
 const WALL_HALF := 16.0
 
@@ -230,7 +231,20 @@ static func grid_of(data: Dictionary) -> Array:
 	return rows
 
 
-## 墙体 → 世界坐标 Rect2 列表（逐格；门洞处无矩形；lot 边界不做阻挡）。
+## 拆墙表命中判定（单一真源）。
+## demolished 里的坐标是**绝对格坐标**（与 lot / wings 一致），不是 grid_of() 数组下标。
+## 同一个格子同时被画和挡，判据必须只有这一处 —— 否则「看得见/走得进」迟早会错位。
+static func is_demolished(data: Dictionary, cell: Vector2i) -> bool:
+	var out := false
+	for d in data.get("demolished", []):
+		var da: Array = d
+		if int(da[0]) == cell.x and int(da[1]) == cell.y:
+			out = true
+			break
+	return out
+
+
+## 墙体 → 世界坐标 Rect2 列表（逐格；门洞处无矩形；拆墙格无矩形；lot 边界不做阻挡）。
 ## pos = lot 左上角在世界里的像素坐标。
 static func solid_rects(data: Dictionary, pos: Vector2) -> Array:
 	var lot: Array = data.get("lot", [0, 0, 0, 0])
@@ -242,6 +256,9 @@ static func solid_rects(data: Dictionary, pos: Vector2) -> Array:
 		var row := String(grid[j])
 		for i in row.length():
 			if row[i] == "#":
+				# 拆掉的墙：画面上没有 ⇒ 碰撞上也没有（与 wall_render_cells 同源）
+				if is_demolished(data, Vector2i(x0 + i, y0 + j)):
+					continue
 				out.append(Rect2(
 					pos.x + float(x0 + i) * TILE,
 					pos.y + float(y0 + j) * TILE,
@@ -256,8 +273,9 @@ static func solid_rects(data: Dictionary, pos: Vector2) -> Array:
 ##   墙的**室内侧**朝北/朝西 → 内侧面背着观察者 → 只看得到墙顶 → 画矮墙（16px）
 ## 即：北墙/西墙全高，东墙/南墙半高。四面画满会把整个室内盖住（§4.5.2）。
 ##
-## ⚠️ **只影响「画多高」，绝不影响碰撞**：solid_rects() 照旧返回整格 AABB。
-## ⚠️ 分类器不假设矩形：任意 wings 形状、任意 partitions、demolished 拆墙表都吃得住。
+## ⚠️ 拆墙格（demolished）在分类器开头就整格剔除 ⇒ 这里返回的格集合与
+##    solid_rects() 返回的格集合**逐格相等**（门禁 D1 的根本约束）。
+## ⚠️ 分类器不假设矩形：任意 wings 形状、任意 partitions 都吃得住。
 ##
 ## 返回 [{cell: Vector2i, height: float}]（格子坐标 + 该格墙高），按格给，不合并。
 ## 结果按房子 id 缓存（拆墙表不会在运行时变）。
@@ -309,6 +327,12 @@ static func _classify_walls(data: Dictionary) -> Array:
 			elif row[i] == "#":
 				walls[c] = true
 
+	# 拆墙格在进入分类器之前就整格抹掉：它既不参与墙向判定，也不产出 render cell。
+	# 这样 solid_rects() 与 wall_render_cells() 的格集合天然逐格相等（门禁 D1）。
+	for c in walls.keys():
+		if is_demolished(data, c):
+			walls.erase(c)
+
 	# 第一步：直接判 —— 看这格墙的哪一侧挨着室内
 	var cls := {}
 	for c in walls.keys():
@@ -328,12 +352,8 @@ static func _classify_walls(data: Dictionary) -> Array:
 		if not changed:
 			break
 
-	# 第三步：demolished 拆墙表 = 拆剩的残垣 → 半高（数据说墙已拆，只剩墙根）
-	for d in data.get("demolished", []):
-		var da: Array = d
-		var c2 := Vector2i(int(da[0]), int(da[1]))
-		if walls.has(c2):
-			cls[c2] = WALL_CLASS_HALF
+	# （旧的「第三步 demolished → WALL_CLASS_HALF」已删：拆墙格在 :329 就整格消失了，
+	#   半高是南墙/东墙的正常分类，不再兼职拆墙标记。）
 
 	var out: Array = []
 	for c in walls.keys():
