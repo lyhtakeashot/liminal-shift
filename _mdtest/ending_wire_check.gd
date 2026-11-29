@@ -29,6 +29,17 @@ const BOOK_POS := {
 	"a1_1926": Vector2(1648, 560),
 	"a2_1951": Vector2(1712, 560),
 	"a3_1976": Vector2(1712, 560),
+	"a5_2026": Vector2(1200, 2320),
+}
+
+## 每一帧「书」的身份：假本 / 真本 / 2026 的校史室旧账册。
+## a1/a2 是 mill_fake（内页写着「誊清」），a3 才是 mill（真本），
+## 2026 那本是周有田往来账（zhou_ledger），不是水簿，标题也不同。
+const BOOK_SPEC := {
+	"a1_1926": {"diary": "mill_fake", "title": "水簿"},
+	"a2_1951": {"diary": "mill_fake", "title": "水簿"},
+	"a3_1976": {"diary": "mill", "title": "水簿"},
+	"a5_2026": {"diary": "zhou_ledger", "title": "校史室 · 旧账册"},
 }
 
 var fails := 0
@@ -172,8 +183,11 @@ func _data_checks() -> void:
 		# 位置：写死的那一格，别让内容线悄悄挪走
 		_ok(Vector2(found["pos"][0], found["pos"][1]) == BOOK_POS.get(id, Vector2.ZERO),
 			"%s 水簿热点在账桌北头柜格 %s" % [id, str(BOOK_POS.get(id, Vector2.ZERO))])
-		_ok(String(found.get("title", "")) == "水簿",
-			"%s 书热点标题 = 水簿（按 E 翻开的就是它）" % id)
+		var spec: Dictionary = BOOK_SPEC.get(id, {})
+		_ok(String(found.get("diary", "")) == String(spec.get("diary", "?")),
+			"%s 书热点 diary = %s（实际 %s）" % [id, spec.get("diary", "?"), String(found.get("diary", "(空)"))])
+		_ok(String(found.get("title", "")) == String(spec.get("title", "?")),
+			"%s 书热点标题 = %s（实际 %s）" % [id, spec.get("title", "?"), String(found.get("title", "(空)"))])
 		_ok(String(found.get("text", "")).length() >= 12,
 			"%s 书热点有检视文本（%d 字）" % [id, String(found.get("text", "")).length()])
 		_ok(int(found.get("reach", 0)) >= 32,
@@ -186,8 +200,8 @@ func _data_checks() -> void:
 		var at: Vector2 = BOOK_POS[id]
 		_ok(frame.is_free(at), "%s 书热点那一格能站（is_free）" % id)
 		var got: Dictionary = frame.hotspot_at(at)
-		_ok(String(got.get("title", "")) == "水簿",
-			"%s 站到书格 hotspot_at() → 水簿（实际 %s）" % [id, String(got.get("title", "(空)"))])
+		_ok(String(got.get("title", "")) == String(spec.get("title", "?")),
+			"%s 站到书格 hotspot_at() → %s（实际 %s）" % [id, spec.get("title", "?"), String(got.get("title", "(空)"))])
 		_ok(String(got.get("diary", "")) != "", "%s 取到的热点带 diary（实际 %s）" % [id, String(got.get("diary", "(空)"))])
 		if not desk.is_empty():
 			var dpos := Vector2(desk["pos"][0], desk["pos"][1])
@@ -195,9 +209,15 @@ func _data_checks() -> void:
 				"%s 站在账桌中心仍取到账桌（书没抢家具卡）" % id)
 		_ok(_can_reach_out(frame, at), "%s 书格能从屋里走到外面（门是通的）" % id)
 
-	_ok(book_frames.size() == 3, "只有三帧带 diary 书热点（实际 %s）" % str(book_frames))
-	_ok(book_frames == ["a1_1926", "a2_1951", "a3_1976"],
-		"带书热点的正好是 A1/A2/A3（实际 %s）" % str(book_frames))
+	# 2026 多了「校史室 · 旧账册」（zhou_ledger），所以现在一共四帧带书。
+	var want_frames: Array = BOOK_SPEC.keys()
+	want_frames.sort()
+	var got_frames: Array = book_frames.duplicate()
+	got_frames.sort()
+	_ok(got_frames.size() == want_frames.size(),
+		"带 diary 书热点的帧数 = %d（实际 %s）" % [want_frames.size(), str(got_frames)])
+	_ok(got_frames == want_frames,
+		"带书热点的正好是 %s（实际 %s）" % [str(want_frames), str(got_frames)])
 
 
 # ---- A6 源码侧 -------------------------------------------------------------
