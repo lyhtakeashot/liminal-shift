@@ -56,6 +56,10 @@ const SFX_DB := -2.0
 ## 因为用户听出「明显的 AI 嘟嘟声」，而 QOA 在语音这种信号上最容易出金属味/预回声。
 ## 现在 load() 回来 format=1（16bit PCM），峰值走 `_voice_peak()` 的实算分支。
 const VOICE_ROOT := "res://assets/audio/voice/"
+## 英文轨（2026-11-29 · en-voice）：文件名与中文轨一一对应，只多一层 `en/`。
+## **英文只录了 6 个场景 24 条**（`lab/_voice_en_lines.json`，里面没有 a4_field）——
+## 缺的那 4 句由 `voice_path()` 回退中文，理由见那个函数。
+const VOICE_ROOT_EN := "res://assets/audio/voice/en/"
 const VOICE_SCENES := ["a1_bang", "a2_well", "a2_field", "a3_field", "a4_site", "a4_field", "a5_road"]
 const VOICE_LINES := 4
 const VOICE_DB := 0.0
@@ -86,6 +90,27 @@ const VOICE_PEAKS := {
 	"a5_road_2": 0.177856, "a5_road_3": 0.177887,
 }
 
+## 英文 24 条的峰值实测表（2026-11-29 · en-voice，生成方式见 `lab/_voice_en_post.py`
+## 的输出段 `---- VOICE_PEAKS_EN ----`）。
+## 和中文那张表的差别：英文这批是**我们自己后处理**的（TTS 原始峰值 0.344–0.653 不等），
+## 归一化写回文件时就已经全部落在 0.849976 —— 所以这张表 24 行数值相同，
+## 这是流水线的结果，不是抄错的重复行。它同样只是「实算不可用时的兜底」，
+## 同时给门禁 `_mdtest/l10n_voice_check.gd` 做交叉校验。
+const VOICE_PEAKS_EN := {
+	"a1_bang_0": 0.849976, "a1_bang_1": 0.849976,
+	"a1_bang_2": 0.849976, "a1_bang_3": 0.849976,
+	"a2_well_0": 0.849976, "a2_well_1": 0.849976,
+	"a2_well_2": 0.849976, "a2_well_3": 0.849976,
+	"a2_field_0": 0.849976, "a2_field_1": 0.849976,
+	"a2_field_2": 0.849976, "a2_field_3": 0.849976,
+	"a3_field_0": 0.849976, "a3_field_1": 0.849976,
+	"a3_field_2": 0.849976, "a3_field_3": 0.849976,
+	"a4_site_0": 0.849976, "a4_site_1": 0.849976,
+	"a4_site_2": 0.849976, "a4_site_3": 0.849976,
+	"a5_road_0": 0.849976, "a5_road_1": 0.849976,
+	"a5_road_2": 0.849976, "a5_road_3": 0.849976,
+}
+
 var _sfx: Dictionary = {}            # name -> AudioStreamWAV
 var _amb: Dictionary = {}            # frame_id -> AudioStreamWAV
 var _missing: Array = []             # 加载失败的 key（ready_check 里报出来）
@@ -95,8 +120,10 @@ var _amb_player: AudioStreamPlayer = null
 var _current_ambient := ""
 
 ## —— A1 · 语音状态 ——
-var _voices: Dictionary = {}         # "<场景>_<行号>" -> AudioStreamWAV（懒加载，播到才 load）
-var _voice_peaks: Dictionary = {}    # key -> 实测峰值（缓存 _voice_peak() 的结果）
+## 缓存 key 带语言前缀（`"en:a1_bang_0"` / `"zh:a1_bang_0"`），否则标题页切一次语言，
+## 第二遍旁听还会拿到上一轨的 stream。
+var _voices: Dictionary = {}         # "<语言>:<场景>_<行号>" -> AudioStreamWAV（懒加载，播到才 load）
+var _voice_peaks: Dictionary = {}    # 同上 key -> 实测峰值（缓存 _voice_peak() 的结果）
 var _voice_missing: Array = []       # 加载失败的语音 key
 var _voice_player: AudioStreamPlayer = null
 var _voice_key := ""                 # 当前在播的语音 key（"" = 没在播）
@@ -262,6 +289,8 @@ func stop_ambient() -> void:
 ## 播一句旁听配音（scene 就是帧表里 zone 的 `"scene"`，line = 0..3）。
 ## 同一时刻只有一路语音：新的直接打断旧的（字幕现在是一条播完才出下一条）。
 ## 音量按 VOICE_TARGET_PEAK 归一化后再上总线 —— 不改 WAV、不动 .import。
+## **读哪一轨由 `L10n.lang` 决定**（见 `voice_path()`）：语音跟着字幕走，字幕翻了英文，
+## 配音留在中文就成了「英文字幕 + 中文嗓子」。
 func play_voice(scene: String, line: int) -> void:
 	_ensure_voice()
 	var s := _voice_stream(scene, line)
@@ -270,7 +299,7 @@ func play_voice(scene: String, line: int) -> void:
 	var key := "%s_%d" % [scene, line]
 	_voice_key = key
 	_voice_player.stream = s
-	_voice_player.volume_db = VOICE_DB + linear_to_db(_voice_gain(key, s))
+	_voice_player.volume_db = VOICE_DB + linear_to_db(_voice_gain(_voice_cache_key(scene, line), s))
 	_voice_player.play()
 	# 兜底截止时刻：流长 + 0.25s 容差。`_voice_player.playing` 不可靠时它保底。
 	_voice_deadline_ms = Time.get_ticks_msec() + int(ceil(s.get_length() * 1000.0)) + 250
@@ -299,7 +328,11 @@ func is_voice_playing() -> bool:
 
 
 ## 给断言/调试用：语音的加载与归一化情况。
-## {"loaded": 28, "missing": [], "peaks": {key: {peak, gain, norm, db, fmt}}, "db", "target", "bus"}
+## {"loaded": 28, "missing": [], "peaks": {key: {peak, gain, norm, db, fmt}},
+##  "db", "target", "bus", "lang", "en": {root, loaded, missing}}
+## `loaded` / `peaks` 跟着**当前语言**走（en 模式下 peaks 里装的是英文那 24 条的实测值）；
+## `en` 是语言无关的英文轨自检，永远数 `voice/en/` 下实际存在多少条——
+## 门禁 `l10n_voice_check` 用它断言 24，而 `loaded ≥ 28` 的旧门槛不受语言影响。
 func voice_ready_check() -> Dictionary:
 	_ensure_voice()
 	var loaded := 0
@@ -311,7 +344,7 @@ func voice_ready_check() -> Dictionary:
 			if s == null:
 				continue
 			loaded += 1
-			var peak := _voice_peak(key, s)
+			var peak := _voice_peak(_voice_cache_key(scene, line), s)
 			var gain := VOICE_TARGET_PEAK / maxf(peak, 0.001)
 			peaks[key] = {
 				"peak": peak,
@@ -329,7 +362,22 @@ func voice_ready_check() -> Dictionary:
 		"target": VOICE_TARGET_PEAK,
 		"bus": AudioServer.get_bus_index(BUS_VOICE),
 		"playing": _voice_key,
+		"lang": _voice_lang(),
+		"en": _voice_en_summary(),
 	}
+
+
+## 英文轨（语言无关）的自检摘要：`voice/en/` 下**实际存在**多少条。
+func _voice_en_summary() -> Dictionary:
+	var n := 0
+	var miss: Array = []
+	for scene in VOICE_SCENES:
+		for line in VOICE_LINES:
+			if ResourceLoader.exists("%s%s_%d.wav" % [VOICE_ROOT_EN, scene, line]):
+				n += 1
+			else:
+				miss.append("%s_%d" % [scene, line])
+	return {"root": VOICE_ROOT_EN, "loaded": n, "missing": miss}
 
 
 func set_volume_db(bus: String, db: float) -> void:
@@ -421,8 +469,32 @@ func _ensure_voice() -> void:
 	add_child(_voice_player)
 
 
-func _voice_path(scene: String, line: int) -> String:
-	return "%s%s_%d.wav" % [VOICE_ROOT, scene, line]
+## 当前该读哪一轨语音（"zh" / "en"）。L10n 是 autoload；拿不到（单测里裸建本节点）就按中文。
+func _voice_lang() -> String:
+	var l10n := get_node_or_null("/root/L10n")
+	if l10n != null and l10n.has_method("is_en") and bool(l10n.call("is_en")):
+		return "en"
+	return "zh"
+
+
+## 缓存 / 峰值表的 key：带语言前缀，切语言不会串轨。
+func _voice_cache_key(scene: String, line: int) -> String:
+	return "%s:%s_%d" % [_voice_lang(), scene, line]
+
+
+## 这一句该读的文件（**真正被 load 的那个路径**；门禁 l10n_voice_check 打印它）。
+##   · 中文 → `voice/<场景>_<行号>.wav`
+##   · 英文 → `voice/en/<场景>_<行号>.wav`；**文件不在就回退中文**。
+## 回退不是偷懒：`lab/_voice_en_lines.json` 只有 6 个场景 24 条，`a4_field` 这一场
+## 没有英文台词（也就没有录音）。宁可让人走进那个 zone 时听见中文，
+## 也不能一片死寂——字幕是英文、声音是中文，玩家至少知道有人在说话。
+func voice_path(scene: String, line: int) -> String:
+	var rel := "%s_%d.wav" % [scene, line]
+	if _voice_lang() == "en":
+		var en := VOICE_ROOT_EN + rel
+		if ResourceLoader.exists(en):
+			return en
+	return VOICE_ROOT + rel
 
 
 ## 懒加载一条语音（加载失败报一次错 + 记进 _voice_missing，之后不再重试打日志）。
@@ -430,30 +502,31 @@ func _voice_stream(scene: String, line: int) -> AudioStreamWAV:
 	if not VOICE_SCENES.has(scene) or line < 0 or line >= VOICE_LINES:
 		push_warning("Aud.play_voice: 没有这条配音「%s_%d」" % [scene, line])
 		return null
-	var key := "%s_%d" % [scene, line]
-	if _voices.has(key):
-		return _voices[key]
-	var path := _voice_path(scene, line)
+	var ck := _voice_cache_key(scene, line)
+	if _voices.has(ck):
+		return _voices[ck]
+	var path := voice_path(scene, line)
 	if not ResourceLoader.exists(path):
-		push_error("Aud: 语音缺失「%s」→ %s" % [key, path])
-		if not _voice_missing.has(key):
-			_voice_missing.append(key)
+		push_error("Aud: 语音缺失「%s」→ %s" % [ck, path])
+		if not _voice_missing.has(ck):
+			_voice_missing.append(ck)
 		return null
 	var s = load(path)
 	if s == null or not (s is AudioStreamWAV):
-		push_error("Aud: 不是 AudioStreamWAV「%s」→ %s" % [key, path])
-		if not _voice_missing.has(key):
-			_voice_missing.append(key)
+		push_error("Aud: 不是 AudioStreamWAV「%s」→ %s" % [ck, path])
+		if not _voice_missing.has(ck):
+			_voice_missing.append(ck)
 		return null
-	_voices[key] = s
+	_voices[ck] = s
 	return s
 
 
-## 峰值：16bit PCM 就实算（H2 起 .import 是 compress/mode=0，走的正是这一支），
-## 否则用 VOICE_PEAKS 的实测表（老 QOA 产物 data 不是 PCM，实算没有意义）。
-func _voice_peak(key: String, s: AudioStreamWAV) -> float:
-	if _voice_peaks.has(key):
-		return _voice_peaks[key]
+## 峰值：16bit PCM 就实算（.import 是 compress/mode=0，走的正是这一支），
+## 否则用 VOICE_PEAKS / VOICE_PEAKS_EN 的实测表（老 QOA 产物 data 不是 PCM，实算没有意义）。
+## `ck` 是带语言前缀的缓存 key（"en:a1_bang_0"），表本身仍用不带前缀的 `<场景>_<行号>`。
+func _voice_peak(ck: String, s: AudioStreamWAV) -> float:
+	if _voice_peaks.has(ck):
+		return _voice_peaks[ck]
 	var peak := 0.0
 	if int(s.format) == AudioStreamWAV.FORMAT_16_BITS and s.data.size() >= 2:
 		var data: PackedByteArray = s.data
@@ -465,8 +538,10 @@ func _voice_peak(key: String, s: AudioStreamWAV) -> float:
 				top = a
 		peak = float(top) / 32768.0
 	else:
-		peak = float(VOICE_PEAKS.get(key, 1.0))
-	_voice_peaks[key] = peak
+		var base := ck.get_slice(":", 1)
+		# 英文表里没有的（a4_field 回退中文那 4 条）再退到中文表，最后才是 1.0
+		peak = float(VOICE_PEAKS_EN.get(base, VOICE_PEAKS.get(base, 1.0)))
+	_voice_peaks[ck] = peak
 	return peak
 
 
