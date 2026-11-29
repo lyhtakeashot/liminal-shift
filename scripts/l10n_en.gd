@@ -160,6 +160,11 @@ const EN := {
 		"The third brick from the east; the mortar around it is new. Pressed, it sinks half a finger's width.",
 	"同一本账簿，续了二十五年。字还是那么整齐。二月那页多出一行：未告陆家。三月那页夹着半张对折的纸，只剩上半截：……疑非陆万山……今夜去老井……":
 		"The same ledger, continued for twenty-five years. The hand is still as neat. The February page has one line added: not told to the Lu family. The March page holds half a folded sheet, only the top half left: ...the hand is not Lu Wanshan's... went to the old well tonight...",
+	# 2026-11-29 暗龛条件渲染线：账桌文案末尾各加了一句「西墙那块砖……」的指路。
+	# key 必须是**加句后的完整中文**——l10n_t() 是整串精确查表（l10n.gd:75-78），
+	# 拿加句前的旧串当 key，L1 会因查不到而回退中文。旧 key 保留不动（不删原文）。
+	"同一本账簿，续了二十五年。字还是那么整齐。二月那页多出一行：未告陆家。三月那页夹着半张对折的纸，只剩上半截：……疑非陆万山……今夜去老井……西墙那块砖比别处新一截，敲上去是空的。":
+		"The same ledger, continued for twenty-five years. The hand is still as neat. The February page has one line added: not told to the Lu family. The March page holds half a folded sheet, only the top half left: ...the hand is not Lu Wanshan's... went to the old well tonight... The brick in the west wall is a shade newer than the rest; knocked, it sounds hollow.",
 	"石磨靠大厅西墙。上磨盘刻着一行字：沈氏丰源。底下一行小字，被谷粒磨得看不太清。":
 		"The millstones stand against the west wall of the main room. The runner stone carries one line cut into it: Shen Family, Fengyuan. A smaller line below has been worn by grain past reading.",
 	"院子最南边那块地面比别处低半寸，插着一根界桩。桩上的字新刻的。桩边往下探半尺是空的，喊一声，回声不像一个井。":
@@ -174,6 +179,8 @@ const EN := {
 		"A square niche is cut into the foundation wall, empty. Its floor has sunk half an inch, pressed down by a ring of oilcloth.",
 	"同一本账簿还摊在桌上。纸发脆了，边角卷起来。最后几页空着，一个字也没有。":
 		"The same ledger still lies open on the desk. The paper has gone brittle, the corners curled. The last pages are blank, not one character on them.",
+	"同一本账簿还摊在桌上。纸发脆了，边角卷起来。最后几页空着，一个字也没有。西墙那块砖比别处新一截，敲上去是空的。":
+		"The same ledger still lies open on the desk. The paper has gone brittle, the corners curled. The last pages are blank, not one character on them. The brick in the west wall is a shade newer than the rest; knocked, it sounds hollow.",
 	"上磨盘卸下来靠在晒谷场角落，边缘凿着一圈字：沈氏丰源·一九五七。底下一行小字磨平了。":
 		"The runner stone has been taken down and leans in a corner of the drying floor. A ring of characters is cut around its edge: Shen Family, Fengyuan, 1957. The smaller line beneath has been worn flat.",
 	"晒谷场正中那片地面比周围低一点，铺着水泥。边上一道没抹完的缝，能看见底下的石板角。":
