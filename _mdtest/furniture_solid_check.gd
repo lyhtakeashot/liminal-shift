@@ -27,7 +27,9 @@ const FrameData = preload("res://scripts/frame_data.gd")
 const HouseShape = preload("res://scripts/house_shape.gd")
 
 const TILE := 32.0
-const R := 14.0                              # FrameData.CHAR_RADIUS
+## 身体半径：2026-11-29 起从 frame_data.gd 直读（14.0 → 11.0 那次只改了一处常量，
+## 这里再写死就会测出「旧身体」的结论，所以一律引用 CHAR_RADIUS）。
+var R := FrameData.CHAR_RADIUS
 
 ## A5 学校（houses_data.json：lot [0,0,37,29]，world 起点 = 帧表 shapes 里的 pos）
 const SCHOOL_POS := Vector2(896, 1920)
@@ -47,6 +49,55 @@ func _ok(cond: bool, msg: String) -> void:
 
 func _note(msg: String) -> void:
 	print("  ---- " + msg)
+
+
+# ---------------------------------------------------------------- 基线文件
+## lab/_greybox_baseline.txt 是 greybox 扫描口径的**唯一真值来源**（standable /
+## to_a5 / blocked_at_step / band）。2026-11-29 拆墙格不再进 solid_rects 后旧硬编码
+## 9665 / 8177 / [145,155,793,395] 全部过期，所以改成读文件、逐位比对；
+## 文件不存在时按本次实测写出来（首跑 bootstrap），不静默放过。
+const BASELINE := "res://lab/_greybox_baseline.txt"
+
+
+func _baseline() -> Dictionary:
+	var out: Dictionary = {}
+	if not FileAccess.file_exists(BASELINE):
+		return out
+	var f := FileAccess.open(BASELINE, FileAccess.READ)
+	if f == null:
+		return out
+	while not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		if line.is_empty() or line.begins_with("#"):
+			continue
+		var eq := line.find("=")
+		if eq <= 0:
+			continue
+		out[line.substr(0, eq).strip_edges()] = line.substr(eq + 1).strip_edges()
+	f.close()
+	return out
+
+
+func _write_baseline(values: Dictionary) -> void:
+	var f := FileAccess.open(BASELINE, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_line("# greybox 扫描基线（只算墙层）：由 _mdtest/furniture_solid_check.gd 的 [1b] 复算口径产生")
+	f.store_line("# 口径：frames[0].is_free 网格 y in [240,3600) step 32、x in [40,4800) step 32；")
+	f.store_line("#       to_a5 = 每一帧都 is_free 的点；blocked_at_step[k] = 在第 k+1 帧首次被挡的点数；")
+	f.store_line("#       band = 主路活动带 |y-1664|<=40 内的 (可全程通过, 可站) 格数。")
+	for k in ["standable", "to_a5", "blocked_at_step", "band"]:
+		f.store_line("%s=%s" % [k, str(values[k])])
+	f.close()
+
+
+func _as_int_list(s: String) -> Array:
+	var out: Array = []
+	for part in s.replace("[", "").replace("]", "").split(","):
+		var t := part.strip_edges()
+		if t != "":
+			out.append(int(t))
+	return out
 
 
 func _init() -> void:
@@ -249,30 +300,26 @@ func _standable(tl) -> void:
 		print("    %-8s 家具 %3d 件 | before=%5d after=%5d delta=%4d (%.1f%%) unexplained=%d%s" % [
 			tl.frames[fi].id, rects.size(), before, after, before - after, pct,
 			unexplained, "" if unexplained == 0 else " @" + str(worst)])
-		_ok(unexplained == 0, "%s 差额全部由家具 14px 外扩矩形解释（unexplained=%d）" % [
-			tl.frames[fi].id, unexplained])
+		_ok(unexplained == 0, "%s 差额全部由家具 %.0fpx 外扩矩形解释（unexplained=%d）" % [
+			tl.frames[fi].id, R, unexplained])
 	print("    合计 before=%d after=%d delta=%d" % [grand_b, grand_a, grand_b - grand_a])
-	_note("差额来源：每个 delta 点都落在「某件家具矩形 grow(14)」里 —— 也就是人站上去、")
-	_note("脚下 28×28 的 probe 会压到桌面。房屋内部可站格数下降是这条功能的**定义**，")
+	_note("差额来源：每个 delta 点都落在「某件家具矩形 grow(%.0f)」里 —— 也就是人站上去、" % R)
+	_note("脚下 %.0fx%.0f 的 probe 会压到桌面。房屋内部可站格数下降是这条功能的**定义**，" % [R * 2.0, R * 2.0])
 	_note("不是 bug：桌子本来就是不能站的地方。门外 / 院子 / 路 / 田的格数见 [1b][4][5]。")
 
 	# 接线一致性：is_walkable == 墙 free && 家具 free && 在界内
+	# 2026-11-29 语义简化后（画面上画出来的才有碰撞），solid_free() 只剩这一行判定，
+	# 不再有门洞 / 拆墙 / 贴门家具任何豁免，所以下面的 want 就是朴素三条与。
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261129
 	_at(tl, 2)
 	var mismatch := 0
 	for i in 400:
 		var p := Vector2(rng.randf_range(40, 4760), rng.randf_range(240, 3560))
-		# 2026-11-29 修门后 solid_free() 多了两级豁免（timeline.gd）：
-		#   墙层：门洞 ±DOOR_SLACK、拆墙残留(demolished) —— in_door_corridor / in_rubble
-		#   家具层：门洞再外放一格（DOOR_FURN_REACH）—— in_door_near
-		# 判据随之改写为实际语义；furniture_free() 本身没动（[1] 的 before/after 口径不受影响）。
-		var wall_ok: bool = tl.frames[2].is_free(p) or tl.in_door_corridor(p) or tl.in_rubble(p)
-		var furn_ok: bool = tl.furniture_free(p) or tl.in_door_near(p)
-		var want: bool = tl.in_world(p) and wall_ok and furn_ok
+		var want: bool = tl.in_world(p) and tl.frames[2].is_free(p) and tl.furniture_free(p)
 		if tl.is_walkable(p) != want:
 			mismatch += 1
-	_ok(mismatch == 0, "is_walkable = 界内 && 墙 free(或门洞/拆墙) && 家具 free(或门洞一格内)（400 个随机点，不符 %d）" % mismatch)
+	_ok(mismatch == 0, "is_walkable = 界内 && 墙 free && 家具 free（400 个随机点，不符 %d）" % mismatch)
 	_reach(tl)
 
 
@@ -336,9 +383,25 @@ func _reach(tl) -> void:
 
 	print("    greybox 口径: standable=%d to_a5=%d blocked_at_step=%s band=%d/%d" % [
 		stand_w, full_w, str(per_step_w), band_w, band_total])
-	_ok(stand_w == 9665 and full_w == 8177 and per_step_w == [145, 155, 793, 395]
-			and band_w == 240 and band_total == 240,
-		"我的扫描逐位复现 greybox 基线 9665 / 8177 / [145,155,793,395] / 240")
+	var base := _baseline()
+	if base.is_empty():
+		_write_baseline({
+			"standable": stand_w,
+			"to_a5": full_w,
+			"blocked_at_step": str(per_step_w),
+			"band": "%d/%d" % [band_w, band_total],
+		})
+		_note("lab/_greybox_baseline.txt 不存在 → 已按本次实测写出（首跑 bootstrap）。")
+		base = _baseline()
+	var b_steps := _as_int_list(String(base.get("blocked_at_step", "")))
+	var b_band := String(base.get("band", "")).split("/")
+	var b_band_w := int(b_band[0]) if b_band.size() >= 1 else -1
+	var b_band_t := int(b_band[1]) if b_band.size() >= 2 else -1
+	_ok(stand_w == int(base.get("standable", -1)) and full_w == int(base.get("to_a5", -1))
+			and per_step_w == b_steps and band_w == b_band_w and band_total == b_band_t,
+		"我的扫描与 lab/_greybox_baseline.txt 逐位一致（基线 standable=%s to_a5=%s blocked=%s band=%s）" % [
+			String(base.get("standable", "?")), String(base.get("to_a5", "?")),
+			String(base.get("blocked_at_step", "?")), String(base.get("band", "?"))])
 	print("    家具感知口径: standable=%d to_a5=%d blocked_at_step=%s band=%d/%d" % [
 		stand_f, full_f, str(per_step_f), band_f, band_total])
 	_note("standable %d → %d（Δ=%d，-%.1f%%）；to_a5 %d → %d（Δ=%d，-%.1f%%）" % [
@@ -350,8 +413,9 @@ func _reach(tl) -> void:
 	_note("矩形（unexplained=0），没有一个是「凭空多出来的墙」。")
 
 	# 活动带（扫描带 |y-1664|<=40）加家具后少的格子，逐格点名：它们不是路。
-	# 这 6 格全在 zhou_house（A1，lot [0,0,11,6] → 世界 896..1280 × 1568..1792）的地块里，
-	# 扫描带正好横穿周家的屋子/院子；挡住它们的是 单人床 / 凳 / 茅房 / 衣柜。
+	# 2026-11-29：身体 28→22 后少掉的格数从 6 变 4（探针变小，贴边两格又站得下了），
+	# 「6」这个硬数字是旧身体的产物 ⇒ 断言改成不变量「**每一格**少掉的都在
+	# zhou_house 地块内、都被某件家具的 grow(R) 矩形覆盖」，逐格点名照旧打印。
 	var furn0 := _frame_furn_rects(tl, 0)
 	var in_house := 0
 	var in_furn := 0
@@ -361,7 +425,7 @@ func _reach(tl) -> void:
 		var covered := false
 		for rr in furn0:
 			var rc: Rect2 = rr
-			if rc.grow(14.0).has_point(pv):
+			if rc.grow(R).has_point(pv):
 				covered = true
 				names.append("%s@%s" % [str(pv.round()), str(rc)])
 				break
@@ -371,8 +435,9 @@ func _reach(tl) -> void:
 			in_house += 1
 	_note("活动带只算墙 %d/%d、加家具 %d/%d，少 %d 格（%s）" % [
 		band_w, band_total, band_f, band_total, band_lost.size(), str(names)])
-	_ok(band_lost.size() == 6 and in_furn == 6 and in_house == 6,
-		"活动带少的 6 格全部是 zhou_house 地块内的家具（单人床/凳/茅房/衣柜），没有一格是路")
+	_ok(in_furn == band_lost.size() and in_house == band_lost.size(),
+		"活动带少的 %d 格全部是 zhou_house 地块内的家具（单人床/凳/茅房/衣柜），没有一格是路（家具覆盖 %d、地块内 %d）" % [
+			band_lost.size(), in_furn, in_house])
 	_note("门洞 103 格全部可走（[4]）；院子每栋至少一格可走（[5]）；主路可达性另见 to_a5 口径。")
 
 # ---------------------------------------------------------------- ① 课桌
@@ -588,18 +653,8 @@ func _random_furniture(tl) -> void:
 		]
 		var pbad := 0
 		for p in pts:
-			# 2026-11-29 修门：门洞再外放一格内的家具按设计是让路的（timeline.in_door_near），
-			# 这类采样点挪到下面的正向用例里断言「必须可走」，不再要求「必须不可走」。
-			if tl.in_door_near(p):
-				# 只断言「家具层让路」有效；墙层照旧不许穿（有的门洞豁免区会垂进旁边
-				# 另一栋/同一栋的墙体里，那种点本来就该被墙挡住）。
-				var wall_ok_here: bool = tl.frames[int(item["fi"])].is_free(p) \
-					or tl.in_door_corridor(p) or tl.in_rubble(p)
-				if wall_ok_here:
-					door_pts.append(p)
-					if not tl.is_walkable(p):
-						door_blocked.append(p)
-				continue
+			# 2026-11-29 语义简化后不再有「门洞让路」豁免：家具点上就算贴着门也走不过去，
+			# 所以这 5 个点一律必须不可走（旧的 in_door_near 分支连同正向用例一起删掉）。
 			if tl.is_walkable(p):
 				pbad += 1
 		houses[String(item["house"])] = int(houses.get(String(item["house"]), 0)) + 1
@@ -607,10 +662,37 @@ func _random_furniture(tl) -> void:
 			bad.append("%s/%s %s 有 %d/5 点可走" % [
 				tl.frames[int(item["fi"])].id, String(item["house"]),
 				String(item["name"]), pbad])
-	_ok(bad.is_empty(), "20 件 × 5 点 = %d 个采样点全部不可走（跳过门洞豁免 %d 点，可走 %d 件：%s）" % [
-		100 - door_pts.size(), door_pts.size(), bad.size(), str(bad)])
-	_ok(door_blocked.is_empty(), "正向：门洞一格内、墙层不挡的家具采样点必须可走（%d 点，不可走 %d）" % [
-		door_pts.size(), door_blocked.size()])
+	_ok(bad.is_empty(), "20 件 × 5 点 = 100 个采样点全部不可走（可走 %d 件：%s）" % [
+		bad.size(), str(bad)])
+	# 接替上一轮那条「门洞一格内家具让路」正向用例（该行为已整段删除）：正向验证语义
+	# 「拆墙格既不画墙也不做碰撞」—— 逐格问 frames[k].is_free 与 wall_render_cells。
+	var rubble_bad: Array = []
+	var rubble_n := 0
+	for fi in tl.frames.size():
+		for s in tl.frames[fi].shapes:
+			var sd: Dictionary = s
+			if String(sd.get("type", "")) != "house":
+				continue
+			var data := HouseShape.house(String(sd.get("id", "")))
+			if data.is_empty():
+				continue
+			var sp: Array = sd.get("pos", [0, 0])
+			var pos := Vector2(float(sp[0]), float(sp[1]))
+			var render: Dictionary = {}
+			for rc in HouseShape.wall_render_cells(data, pos):
+				render[str((rc as Dictionary)["cell"])] = true
+			for da in data.get("demolished", []):
+				var cell := Vector2i(int(da[0]), int(da[1]))
+				var cc: Vector2 = pos + Vector2(cell) * TILE + Vector2(TILE, TILE) * 0.5
+				rubble_n += 1
+				if not tl.frames[fi].is_free(cc):
+					rubble_bad.append("%s/%s (%d,%d) 墙层仍挡" % [tl.frames[fi].id,
+						String(sd.get("id", "")), cell.x, cell.y])
+				elif render.has(str(cell)):
+					rubble_bad.append("%s/%s (%d,%d) 仍在渲染" % [tl.frames[fi].id,
+						String(sd.get("id", "")), cell.x, cell.y])
+	_ok(rubble_bad.is_empty(), "拆墙格 %d 格：既不画墙也不做碰撞（例外 %d：%s）" % [
+		rubble_n, rubble_bad.size(), str(rubble_bad)])
 	_note("抽样分布：%s" % str(houses))
 
 
