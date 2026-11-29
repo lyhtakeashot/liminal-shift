@@ -56,6 +56,29 @@ var frozen_offset := Vector2.ZERO   # 进入时间轴时冻结的视野
 var time_mode := false
 var target_pos := Vector2.ZERO      # 玩家世界坐标
 
+# ── 落位过渡（2026-11-29 cam-settle）──────────────────────────────
+## 问题：屋内切帧（1976 磨坊 → 2001 …lot 变了）或进屋/出屋时，`_clamp()` 的输入没变、
+## 但夹取矩形变了 ⇒ offset 被**直接搬到另一个值** ⇒ 整屏平移，而玩家世界坐标一格没动。
+## 观感 = 「主角瞬移」，和本作「位置不动、时间在动」的核心表达正面冲突。
+##
+## 修法：检测到那两种变化的**同一帧**，先把镜头钉在「玩家居中」（`target_pos - VIEWPORT/2`，
+## 不夹取、允许为负），再用 SETTLE_SEC 缓动到「这一栋整体显现」的常规夹取位置。
+## 过渡期间不再调用 `_clamp_offset()`（否则又被搬回瞬时值），只 `_sync_backdrop()` + `_apply()`。
+##
+## ⚠️ 这是**体验参数**：只调这一个数，别的地方不用动（0.45s ≈ 27 帧 @60fps，
+##    够看清「房子整体显现」，又短到不打断「切帧」的干脆感）。
+const SETTLE_SEC := 0.45
+
+## < 0 = 非过渡态（走原有逻辑，逐字未变）；[0, SETTLE_SEC) = 过渡中；到点收尾并归 -1。
+var settle_t := -1.0
+var settle_from := Vector2.ZERO   # 进入过渡那一刻的 offset（= 玩家居中，不夹取）
+var settle_to := Vector2.ZERO     # 这一栋整体显现的常规位置（= _clamp(player_centered)）
+
+var _settle_anchor := Vector2.ZERO  # 进入过渡时的 target_pos（玩家自己走 >1px 就取消过渡）
+var _settle_fresh := false          # 进入过渡的那一帧：offset 直接钉住，不步进
+var _last_frame_id := ""            # 上一帧看到的 WorldView.frame.id（自己检测切帧，Main 不通知）
+var _frame_id_known := false
+
 # ── 露边补画（相机滑出地图南沿时用）────────────────────────────
 var _bg_col := Color(0.16, 0.15, 0.12)
 var _bg_tex: Texture2D = null
@@ -80,6 +103,37 @@ func set_time_mode(is_time: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	# ① 落位过渡：自己检测「屋内切帧 / 进屋出屋」——WorldView 只读，Main 一个字不用改。
+	_detect_settle()
+
+	# ② 取消：过渡中玩家自己挪了 >1px ⇒ 玩家在走，镜头该跟着走，立刻交回常规跟随。
+	if settle_t >= 0.0 and target_pos.distance_to(_settle_anchor) > 1.0:
+		settle_t = -1.0
+		_settle_fresh = false
+
+	# ③ 过渡态：offset 由 settle_from → settle_to 缓动，**不调 _clamp_offset()**。
+	if settle_t >= 0.0:
+		if _settle_fresh:
+			# 进入过渡的那一帧：瞬间稳在「玩家居中」，不从上一格的 offset 缓动起步。
+			_settle_fresh = false
+			offset = settle_from
+		else:
+			settle_t += delta
+			var k := clampf(settle_t / SETTLE_SEC, 0.0, 1.0)
+			var e := k * k * (3.0 - 2.0 * k)      # smoothstep
+			offset = settle_from.lerp(settle_to, e)
+			if k >= 1.0:
+				# 收尾：落定在常规位置，交回下面的常规逻辑。
+				offset = settle_to
+				settle_t = -1.0
+				# 时间轴里冻结值也跟着落定，否则下一次 _process 又跳回旧冻结值。
+				if time_mode:
+					frozen_offset = settle_to
+		_sync_backdrop()
+		_apply()
+		return
+
+	# ── 常规逻辑：以下每一行都与加入落位过渡之前**逐字等价** ──────────────
 	var target: Vector2
 	if time_mode:
 		target = frozen_offset
@@ -92,6 +146,38 @@ func _process(delta: float) -> void:
 	_sync_backdrop()
 	_sync_interior_limit()
 	_apply()
+
+
+## 落位过渡的触发检测（只读 WorldView，不改它一个字）：
+##   ① interior_limit 变化（进屋 / 出屋）；
+##   ② WorldView.frame.id 变化 且 当前在室内（屋内切帧；lot 可能变了，也可能没变）。
+## 两者都只在**进入过渡的那一帧**把 offset 钉到「玩家居中」。
+##
+## 为什么进屋/出屋那一路直接在这里认下新 lot、而不等 `_sync_interior_limit()`：
+## `settle_to` 要按**新的** lot 算；而 `_sync_interior_limit()` 顺带那次 `_clamp_offset()`
+## 正是本任务要修掉的那次瞬移，过渡态里不许发生。
+##
+## 还有一帧的时序差要交代：子节点 `_process` 晚于父节点 Main，WorldView 的
+## `refresh_interior()` 又晚于本节点的 `_process`，所以切帧那一帧读到的 `interior_house`
+## 还是上一帧的房子（旧 lot）。下一帧 lot 真变了会再触发一次 —— 两次的 `settle_from`
+## 完全相同（玩家没动），观感上等于一次过渡，所以这里不做特殊处理。
+func _detect_settle() -> void:
+	var lim := _read_interior_limit()
+	var fid := _read_frame_id()
+	var limit_changed := lim != interior_limit
+	var frame_changed := _frame_id_known and fid != _last_frame_id
+	_frame_id_known = true
+	_last_frame_id = fid
+	if limit_changed:
+		_adopt_interior_limit(lim)
+	if not limit_changed and not (frame_changed and interior_limit.size.x > 0.0):
+		return
+	var centered := target_pos - VIEWPORT * 0.5   # 不夹取（lot 比视口小时允许为负）
+	settle_from = centered
+	settle_to = _clamp(centered)
+	_settle_anchor = target_pos
+	settle_t = 0.0
+	_settle_fresh = true
 
 
 ## 靠近世界边界时的「让位」：越贴近边界，相机跟得越慢，玩家自然偏离画面中心。
@@ -178,18 +264,40 @@ func _apply() -> void:
 ## 与 _sync_backdrop() 同一套写法（不改 WorldView 一个字；world_view 才是判定的唯一主人）。
 ## 值真变了才重算一次 —— 户外时 interior_limit 保持空 Rect2，一切走原路径。
 func _sync_interior_limit() -> void:
-	var wv := get_node_or_null("WorldView")
-	var r := Rect2()
-	if wv != null and bool(wv.call("is_interior")):
-		var lr: Variant = wv.call("interior_lot_rect")
-		if lr is Rect2:
-			r = lr
+	var r := _read_interior_limit()
 	if r == interior_limit:
 		return
-	interior_limit = r
-	scale = Vector2(INTERIOR_ZOOM, INTERIOR_ZOOM) if r.size.x > 0.0 else Vector2.ONE
+	_adopt_interior_limit(r)
 	_clamp_offset()
 	_apply()
+
+
+## 只读取「当前这一栋的 lot」：不在室内 / 没有 WorldView ⇒ 空 Rect2（户外）。
+func _read_interior_limit() -> Rect2:
+	var wv := get_node_or_null("WorldView")
+	if wv == null or not bool(wv.call("is_interior")):
+		return Rect2()
+	var lr: Variant = wv.call("interior_lot_rect")
+	if lr is Rect2:
+		return lr
+	return Rect2()
+
+
+## 只读取当前帧 id（切帧检测用；与 _sync_backdrop 同一套取法）。
+func _read_frame_id() -> String:
+	var wv := get_node_or_null("WorldView")
+	if wv == null:
+		return ""
+	var f: Variant = wv.get("frame")
+	if f == null:
+		return ""
+	return String(f.get("id"))
+
+
+## 认下新的 lot（状态部分）。**不夹取**——调用方决定要不要 `_clamp_offset()`。
+func _adopt_interior_limit(r: Rect2) -> void:
+	interior_limit = r
+	scale = Vector2(INTERIOR_ZOOM, INTERIOR_ZOOM) if r.size.x > 0.0 else Vector2.ONE
 
 
 ## 露边的底色/瓦片只在「帧 / 时间轴 / 年代色 / 世界尺寸」变化时重算，不每帧重绘。
