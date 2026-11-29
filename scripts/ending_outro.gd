@@ -29,6 +29,8 @@ extends Control
 
 const EndingReport = preload("res://scripts/ending_report.gd")
 const EndingStore = preload("res://scripts/ending_store.gd")
+# 语言：走 static 入口（本文件**不能**在编译期碰 autoload 全局名，见文件头 61-63 行）。
+const L10nS = preload("res://scripts/l10n.gd")
 
 # 设计单位同 ending_form.gd / hud.gd：640×360 的设计值 × UI。
 const UI := 2.0
@@ -101,7 +103,7 @@ func play(choice: String) -> bool:
 	if sfx.is_valid():
 		sfx.call()
 
-	_choice = c
+	_choice = L10nS.l10n_t(c)
 	_body = _pick_body(_current_report())
 	_phase = Phase.IN
 	_t = 0.0
@@ -304,5 +306,5 @@ func _draw() -> void:
 		size.x, FONT_BIG, Color(0.95, 0.90, 0.78, a))
 	draw_string(font, Vector2(0.0, y0 + 26.0 * UI), _body, HORIZONTAL_ALIGNMENT_CENTER,
 		size.x, FONT, Color(0.86, 0.84, 0.78, a))
-	draw_string(font, Vector2(0.0, y0 + 62.0 * UI), HINT, HORIZONTAL_ALIGNMENT_CENTER,
+	draw_string(font, Vector2(0.0, y0 + 62.0 * UI), L10nS.l10n_t(HINT), HORIZONTAL_ALIGNMENT_CENTER,
 		size.x, FONT_SMALL, Color(0.62, 0.60, 0.55, a))

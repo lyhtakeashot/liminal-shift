@@ -3,7 +3,7 @@ extends SceneTree
 ## 标题界面自检（F1 / 2026-11-27，F1b 去掉「继续」后同步）
 ##
 ## 验六件事：
-##   T1a 标题场景能 load，两个入口节点（开始新游戏 / 退出）存在且文案对；
+##   T1a 标题场景能 load，三个入口节点（开始新游戏 / 语言 / 退出）存在且文案对；
 ##       树里**不许再出现名为「继续」的按钮**（F1b：那个入口承诺了它做不到的事）
 ##   T1b 「开始新游戏」始终可用（没有需要置灰的入口了）
 ##   T1c 字体：标题/子标题/按钮解析到的字体就是 assets/fonts/NotoSansSC-400.tres，
@@ -87,7 +87,17 @@ func _run() -> void:
 	var btns: Array[String] = []
 	_collect_buttons(inst, btns)
 	print("  ALL_BUTTONS=%s" % str(btns))
-	_ok(btns.size() == 2, "T1a 标题页一共只有 2 个按钮（实测 %d 个）" % btns.size())
+	_ok(btns.size() == 3, "T1a 标题页一共 3 个按钮：开始新游戏 / 语言 / 退出（实测 %d 个）" % btns.size())
+	# 语言按钮是 title_screen.gd 用代码建的（不进 .tscn），排在新游戏之后、退出之前
+	var langb := inst.get_node_or_null("Stack/Menu/LanguageButton") as Button
+	_ok(langb != null, "T1a 存在 Stack/Menu/LanguageButton（代码建，不在 .tscn 里）")
+	if langb != null:
+		print("  LANG_BUTTON_TEXT=%s index=%d" % [langb.text, langb.get_index()])
+		_ok(langb.text == "Language · 中文 / English",
+			"T1a 语言按钮文案 = Language · 中文 / English（实测 %s）" % langb.text)
+		_ok(langb.get_index() == start.get_index() + 1 and langb.get_index() == quitb.get_index() - 1,
+			"T1a 语言按钮夹在「开始新游戏」和「退出」之间")
+		_ok(not langb.disabled, "T1a 语言按钮可点（不用 disabled 表达当前语言）")
 
 	var title_label := inst.get_node_or_null("Stack/TitleLabel") as Label
 	_ok(title_label != null and title_label.text == "SHIFT · 换班",
@@ -115,7 +125,7 @@ func _run() -> void:
 	for lab in [title_label, subtitle_label, hint_label]:
 		if lab != null:
 			samples += (lab as Label).text
-	samples += start.text + quitb.text + "时间轴" + "1926 1951 1976 2001 2026" + "↑↓·"
+	samples += start.text + quitb.text + (langb.text if langb != null else "") + "时间轴" + "1926 1951 1976 2001 2026" + "↑↓·"
 	for i in samples.length():
 		var ch := samples[i]
 		if ch == " " or ch == "\n":
@@ -163,9 +173,31 @@ func _run() -> void:
 	await process_frame
 	_ok(root.gui_get_focus_owner() == start, "T1d grab_focus 落在「开始新游戏」")
 	await _press(KEY_DOWN)
-	_ok(root.gui_get_focus_owner() == quitb, "T1d ↓ 移到「退出」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == langb, "T1d ↓ 移到「语言」（实测 %s）" % _focus_name())
+	await _press(KEY_DOWN)
+	_ok(root.gui_get_focus_owner() == quitb, "T1d ↓↓ 移到「退出」（实测 %s）" % _focus_name())
 	await _press(KEY_UP)
-	_ok(root.gui_get_focus_owner() == start, "T1d ↑ 回到「开始新游戏」（实测 %s）" % _focus_name())
+	_ok(root.gui_get_focus_owner() == langb, "T1d ↑ 回到「语言」（实测 %s）" % _focus_name())
+	await _press(KEY_UP)
+	_ok(root.gui_get_focus_owner() == start, "T1d ↑↑ 回到「开始新游戏」（实测 %s）" % _focus_name())
+
+	# ── T1f 语言按钮：点一下整页立刻换，再点一下逐字还原 ─────────
+	# 语言状态是 static，-s 下没有 autoload 也读得到（见 scripts/l10n.gd 的 l10n_*）
+	var L10nS := preload("res://scripts/l10n.gd")
+	L10nS.l10n_set_lang("zh")
+	await process_frame
+	langb.emit_signal("pressed")
+	await process_frame
+	_ok(L10nS.l10n_is_en(), "T1f 点一下切到英文")
+	_ok(start.text == "New Game", "T1f 入口文案跟着换（实测 %s）" % start.text)
+	_ok(title_label.text == "SHIFT", "T1f 标题跟着换（实测 %s）" % title_label.text)
+	_ok(langb.text == "Language · English", "T1f 语言按钮自己的文案也换（实测 %s）" % langb.text)
+	langb.emit_signal("pressed")
+	await process_frame
+	_ok(not L10nS.l10n_is_en(), "T1f 再点一下切回中文")
+	_ok(start.text == "开始新游戏", "T1f 入口文案逐字还原（实测 %s）" % start.text)
+	_ok(title_label.text == "SHIFT · 换班", "T1f 标题逐字还原（实测 %s）" % title_label.text)
+	_ok(langb.text == "Language · 中文 / English", "T1f 语言按钮文案逐字还原（实测 %s）" % langb.text)
 
 	# ── T2 真走一遍新游戏路径 ─────────────────────────────────
 	EvidenceStore.clear()

@@ -28,11 +28,15 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 
 const EvidenceStore = preload("res://scripts/evidence_store.gd")
 const EndingStore = preload("res://scripts/ending_store.gd")
+# 语言：走 static 入口（`-s` 单测里 autoload 全局名注册晚于编译，写 `L10n` 会挂）。
+const L10nS = preload("res://scripts/l10n.gd")
 
 # ── 文案 ────────────────────────────────────────────────────────────────
 const GAME_TITLE := "SHIFT · 换班"
 const GAME_SUBTITLE := "五个年份，一条时间轴，一桩埋了百年的案子。"
 const HINT := "↑ ↓ 选择 · Enter 确认 · 鼠标点击也可以"
+## 语言按钮：两种语言都看得懂的写法，切到英文时不会残留中文（L1 要求）。
+const LANG_LABEL := "Language · 中文 / English"
 
 # ── 背景 ────────────────────────────────────────────────────────────────
 ## 五个年代的刻度（与 Timeline / EndingStore.YEARS 同一组数字；这里只画，不参与逻辑）
@@ -65,25 +69,57 @@ var font: Font = ThemeDB.fallback_font
 @onready var menu: VBoxContainer = $Stack/Menu
 @onready var start_button: Button = $Stack/Menu/StartButton
 @onready var quit_button: Button = $Stack/Menu/QuitButton
+# 语言按钮由代码创建（.tscn 不动），所以不挂 @onready。
+var lang_button: Button = null
 
 
 func _ready() -> void:
-	title_label.text = GAME_TITLE
-	subtitle_label.text = GAME_SUBTITLE
-	hint_label.text = HINT
-	start_button.text = "开始新游戏"
-	quit_button.text = "退出"
+	# 语言按钮先建：_refresh_text() 与 _style_buttons() 都要用到它。
+	_build_language_button()
+	_refresh_text()
 
 	_style_buttons()
 
 	start_button.pressed.connect(start_new_game)
 	quit_button.pressed.connect(_on_quit_pressed)
+	lang_button.pressed.connect(_on_language_pressed)
 
 	# Web 导出没有「关窗口」：这个入口直接不出现（不是置灰 —— 灰的按钮会让人以为能点）。
 	quit_button.visible = not OS.has_feature("web")
 
 	start_button.grab_focus()
 	queue_redraw()
+
+
+# ---- 语言 ------------------------------------------------------------------
+
+## 语言按钮：**代码创建**，不改 .tscn、不置灰。
+## 位置：「开始新游戏」之后、「退出」之前（add 到末尾再挪一次索引）。
+func _build_language_button() -> void:
+	lang_button = Button.new()
+	lang_button.name = "LanguageButton"
+	menu.add_child(lang_button)
+	menu.move_child(lang_button, start_button.get_index() + 1)
+
+
+## 本页全部文案（含 `_draw()` 里画的那一个「时间轴」）。
+## 只改字、不重建节点 —— 切语言时玩家按着的那颗按钮不能消失。
+func _refresh_text() -> void:
+	title_label.text = L10nS.l10n_t(GAME_TITLE)
+	subtitle_label.text = L10nS.l10n_t(GAME_SUBTITLE)
+	hint_label.text = L10nS.l10n_t(HINT)
+	start_button.text = L10nS.l10n_t("开始新游戏")
+	quit_button.text = L10nS.l10n_t("退出")
+	if lang_button != null:
+		lang_button.text = L10nS.l10n_t(LANG_LABEL)
+	queue_redraw()
+
+
+func _on_language_pressed() -> void:
+	L10nS.l10n_toggle()
+	_refresh_text()
+	# 焦点留在按钮上：键盘玩家再按一次 Enter 就能切回去。
+	lang_button.grab_focus()
 
 
 # ---- 两个入口 --------------------------------------------------------------
@@ -130,7 +166,7 @@ static func remove_saves(paths: Array) -> int:
 ## 要序列化一大串 sub_resource，改一个数就得改三处，容易漂。
 func _style_buttons() -> void:
 	var accent := Color(0.72, 0.63, 0.42)
-	for b in [start_button, quit_button]:
+	for b in [start_button, lang_button, quit_button]:
 		var btn := b as Button
 		btn.custom_minimum_size = Vector2(300, 48)
 		# 按钮块已经在屏幕上水平居中，按钮里的文字也居中，两边才对称。
@@ -148,6 +184,9 @@ func _style_buttons() -> void:
 		# 避免和自动寻路打架。
 		btn.focus_neighbor_top = NodePath("")
 		btn.focus_neighbor_bottom = NodePath("")
+		# 语言按钮要在一行里放下「中文 / English」两种写法，字号降一档才不撑破 300 宽。
+		if b == lang_button:
+			btn.add_theme_font_size_override("font_size", 20)
 
 
 func _box(bg: Color, border: Color) -> StyleBoxFlat:
@@ -185,7 +224,7 @@ func _draw() -> void:
 	var x0 := MARGIN_X
 	var x1 := w - MARGIN_X
 	draw_line(Vector2(x0, y), Vector2(x1, y), AXIS_COLOR, 2.0)
-	draw_string(font, Vector2(x0 - 64.0, y - 10.0), "时间轴",
+	draw_string(font, Vector2(x0 - 64.0, y - 10.0), L10nS.l10n_t("时间轴"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1.0, 16, AXIS_TEXT)
 
 	var n := YEAR_TICKS.size()

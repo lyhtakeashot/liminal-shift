@@ -15,6 +15,9 @@ const FONT := int(10 * UI)
 const FONT_BIG := int(13 * UI)
 
 const FrameData = preload("res://scripts/frame_data.gd")
+# 语言：**不能**直接写 `L10n.t()`——`-s` 单测里 autoload 全局名注册晚于编译。
+# 走 l10n.gd 的 static 入口，没有 autoload 也能查到同一份表。
+const L10nS = preload("res://scripts/l10n.gd")
 
 var font: Font = ThemeDB.fallback_font
 
@@ -89,8 +92,8 @@ func show_hotspot(h: Dictionary) -> void:
 		hotspot_text = ""
 	else:
 		hotspot_visible = true
-		hotspot_title = String(h.get("title", ""))
-		hotspot_text = String(h.get("text", ""))
+		hotspot_title = L10nS.l10n_t(String(h.get("title", "")))
+		hotspot_text = L10nS.l10n_t(String(h.get("text", "")))
 	queue_redraw()
 
 
@@ -147,7 +150,7 @@ func _draw_minimap() -> void:
 func _draw_top_bar() -> void:
 	var bar_h := 18.0 * UI
 	draw_rect(Rect2(0, 0, size.x, bar_h), Color(0.06, 0.05, 0.04, 0.72), true)
-	var axis_name := "空间轴 · SPACE" if not time_mode else "时间轴 · TIME"
+	var axis_name := L10nS.l10n_t("空间轴 · SPACE") if not time_mode else L10nS.l10n_t("时间轴 · TIME")
 	var col := Color(0.85, 0.84, 0.78) if not time_mode else Color(0.95, 0.78, 0.62)
 	var ty := 13.0 * UI
 	draw_string(font, Vector2(8.0 * UI, ty), "%d · %s" % [year, frame_id],
@@ -156,7 +159,7 @@ func _draw_top_bar() -> void:
 	var aw := font.get_string_size(axis_name, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	draw_string(font, Vector2((size.x - aw) * 0.5, ty), axis_name,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, col)
-	var hint := "F11 全屏/小窗"
+	var hint := L10nS.l10n_t("F11 全屏/小窗")
 	var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	draw_string(font, Vector2(size.x - hw - 8.0 * UI, ty), hint,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.55, 0.53, 0.48))
@@ -244,15 +247,15 @@ func _draw_hint() -> void:
 	var col := Color(0.88, 0.86, 0.78, a)
 	if phasing:
 		# 虚化时提示换成「怎么出来」——这是玩家此刻唯一需要知道的操作
-		txt = "虚化中 · A 往里 / D 往外（W/S 照旧推时间）" if time_mode else "虚化中 · A 往里 / D 往外"
+		txt = L10nS.l10n_t("虚化中 · A 往里 / D 往外（W/S 照旧推时间）") if time_mode else L10nS.l10n_t("虚化中 · A 往里 / D 往外")
 		col = Color(0.72, 0.90, 1.0, maxf(a, 0.85))
 	elif bounds_flash > 0.4:
-		txt = "已经是这一头了"
+		txt = L10nS.l10n_t("已经是这一头了")
 		col = Color(0.95, 0.74, 0.55, maxf(a, 0.85))
 	elif time_mode:
-		txt = "W/S 推时间    SHIFT 回空间轴    E 检视"
+		txt = L10nS.l10n_t("W/S 推时间    SHIFT 回空间轴    E 检视")
 	else:
-		txt = "WASD 走    SHIFT 进时间轴    E 检视"
+		txt = L10nS.l10n_t("WASD 走    SHIFT 进时间轴    E 检视")
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	draw_string(font, Vector2((size.x - w) * 0.5, size.y - 2.0 * UI), txt,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, col)

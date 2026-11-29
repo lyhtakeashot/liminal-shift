@@ -1,4 +1,5 @@
 extends RefCounted
+const L10nS = preload("res://scripts/l10n.gd")
 
 ## 记述生成器（story.md §10.3）：把玩家填的东西**念出来**。
 ##
@@ -112,11 +113,19 @@ static func build(st: Dictionary) -> Dictionary:
 		"exit_lines": exit_t.split("\n") if exit_t != "" else [],
 		"exit_choice": exit_v,
 		"counts": counts,
-		"archivist": archivist_for(int(st.get("frame_year", 2026))),
+		"archivist": _tr(archivist_for(int(st.get("frame_year", 2026)))),
 		"case_no": CASE_NO,
-		"place": PLACE,
-		"event": EVENT,
+		"place": _tr(PLACE),
+		"event": _tr(EVENT),
 	}
+
+
+# ---- 语言 -----------------------------------------------------------------
+# 翻译发生在 **build() 内部**：记述区的文本由这里产出行，draw 端再包 t() 就晚了
+# （模板已被插值成整句，查不到 key）。`-s` 单测里 autoload 全局名注册晚于编译，
+# 所以走 l10n.gd 的 static 入口。
+static func _tr(zh: String) -> String:
+	return L10nS.l10n_t(zh)
 
 
 ## 变体分流：丙 > 乙 > 甲。
@@ -140,9 +149,9 @@ static func fixed_lines() -> Array:
 	for i in range(mini(4, DEEDS.size())):
 		var d: Dictionary = DEEDS[i]
 		if str(d.get("motive", "")) == "放任":
-			out.append("第%s起无起意。" % _cn(i + 1))
+			out.append(_tr("第%s起无起意。") % _cn(i + 1))
 		if str(d.get("intent", "")) == "无":
-			out.append("第%s起无死者。" % _cn(i + 1))
+			out.append(_tr("第%s起无死者。") % _cn(i + 1))
 	return out
 
 
@@ -188,9 +197,9 @@ static func bucket_of(m: String, it: String) -> String:
 static func exit_text(choice: String) -> String:
 	match choice:
 		"已归档":
-			return "本案已归档。\n世界刑侦陈列馆 · 第七十二万三千零一卷"
+			return _tr("本案已归档。\n世界刑侦陈列馆 · 第七十二万三千零一卷")
 		"存疑":
-			return "本案存疑。\n第七十二万三千零一卷 · 暂列待考"
+			return _tr("本案存疑。\n第七十二万三千零一卷 · 暂列待考")
 	return ""
 
 
@@ -215,24 +224,24 @@ static func cn_year(year: String) -> String:
 static func _build_jia(st: Dictionary) -> Dictionary:
 	var counts := counts_of(st)
 	var out: Array = []
-	out.append("自民国十五年至公元二〇〇一年，本地点历五代，五人涉事。")
+	out.append(_tr("自民国十五年至公元二〇〇一年，本地点历五代，五人涉事。"))
 	out.append("")
-	out.append("最早一具：%s。" % _year_label(str(st.get("earliest", ""))))
-	out.append("埋尸位置：%s。" % _burial_text(str(st.get("burial", ""))))
-	out.append("埋葬人数：%s。未寻获：一（陆文，民国十五年，下游）。" % str(st.get("count", "")))
+	out.append(_tr("最早一具：%s。") % _year_label(str(st.get("earliest", ""))))
+	out.append(_tr("埋尸位置：%s。") % _burial_text(str(st.get("burial", ""))))
+	out.append(_tr("埋葬人数：%s。未寻获：一（陆文，民国十五年，下游）。") % _tr(str(st.get("count", ""))))
 	out.append("")
 	if not counts.is_empty():
-		out.append("五代之中：起意者%s，动手者%s，算计而未动手者%s，不知情者%s。" % [
+		out.append(_tr("五代之中：起意者%s，动手者%s，算计而未动手者%s，不知情者%s。") % [
 			_cn(int(counts["起意者"])), _cn(int(counts["动手者"])),
 			_cn(int(counts["算计而未动手者"])), _cn(int(counts["不知情者"])),
 		])
 	out.append(_fixed_line())
 	out.append("")
-	out.append("一九五一年一起，性质：%s。" % str(st.get("case_1951", "")))
-	out.append("死者陆敬之，男，二十四岁。")
-	out.append("本地点自民国十六年起向陆家支付款项三十七笔，至四十年止。")
+	out.append(_tr("一九五一年一起，性质：%s。") % _tr(str(st.get("case_1951", ""))))
+	out.append(_tr("死者陆敬之，男，二十四岁。"))
+	out.append(_tr("本地点自民国十六年起向陆家支付款项三十七笔，至四十年止。"))
 	out.append("")
-	out.append("没有人被平反。因为没有人是无辜的。")
+	out.append(_tr("没有人被平反。因为没有人是无辜的。"))
 	return {"lines": out, "counts": counts}
 
 
@@ -240,8 +249,8 @@ static func _build_jia(st: Dictionary) -> Dictionary:
 ## 三十七笔款一个字都不出现 —— 档案上他只是个受害者。
 static func _build_yi(st: Dictionary) -> Array:
 	var out: Array = []
-	out.append("一九五一年一起，性质：杀人灭口。")
-	out.append("死者陆敬之，男，二十四岁。")
+	out.append(_tr("一九五一年一起，性质：杀人灭口。"))
+	out.append(_tr("死者陆敬之，男，二十四岁。"))
 	out.append("")
 	out.append(_fixed_line())
 	return out
@@ -251,10 +260,10 @@ static func _build_yi(st: Dictionary) -> Array:
 ## 只念三个「事实栏」，其余（五代之中 / 1951 段 / 收官句）全部降掉。
 static func _build_bing(st: Dictionary) -> Array:
 	var out: Array = []
-	out.append("最早一具：%s。" % _year_label(str(st.get("earliest", ""))))
-	out.append("埋尸位置：%s。" % _burial_text(str(st.get("burial", ""))))
+	out.append(_tr("最早一具：%s。") % _year_label(str(st.get("earliest", ""))))
+	out.append(_tr("埋尸位置：%s。") % _burial_text(str(st.get("burial", ""))))
 	var c := str(st.get("count", ""))
-	out.append("埋葬人数：%s。" % (c if not c.is_empty() else "未填"))
+	out.append(_tr("埋葬人数：%s。") % (_tr(c) if not c.is_empty() else _tr("未填")))
 	out.append("")
 	out.append(_fixed_line())
 	return out
@@ -270,20 +279,26 @@ static func _fixed_line() -> String:
 ## 年份怎么念：填了 → 「一九五一年」；空 → 「未填」；无法确定 → 「无法确定」。
 static func _year_label(year: String) -> String:
 	if year.is_empty():
-		return "未填"
+		return _tr("未填")
 	if year == UNKNOWN:
-		return UNKNOWN
+		return _tr(UNKNOWN)
+	# 英文不做干支/汉字纪年转换：直接给数字年份（「1926」），不加「年」。
+	if L10nS.l10n_is_en():
+		return year
 	return cn_year(year) + "年"
 
 
 static func _burial_text(burial: String) -> String:
 	if burial.is_empty():
-		return "未填"
-	return str(BURIAL_TEXT.get(burial, burial))
+		return _tr("未填")
+	return _tr(str(BURIAL_TEXT.get(burial, burial)))
 
 
 ## 0..9 → 中文数字；越界回落阿拉伯数字（别崩）。
 static func _cn(n: int) -> String:
+	# 英文里「第三起」用阿拉伯数字更干净，也避免中文数字混进英文正文。
+	if L10nS.l10n_is_en():
+		return str(n)
 	if n >= 0 and n < CN.size():
 		return CN[n]
 	return str(n)

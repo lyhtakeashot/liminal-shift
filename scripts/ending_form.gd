@@ -30,6 +30,9 @@ signal form_closed()
 
 const EndingStore = preload("res://scripts/ending_store.gd")
 const EndingReport = preload("res://scripts/ending_report.gd")
+# 语言：走 static 入口（`-s` 单测里 autoload 全局名注册晚于编译）。
+# 只包「画出来的字」：坐标 / 布局常量一个都没动。
+const L10nS = preload("res://scripts/l10n.gd")
 
 const UI := 2.0
 const FONT := int(10 * UI)
@@ -492,18 +495,19 @@ func _draw_title(p: Rect2) -> void:
 		Color(0.55, 0.47, 0.36, 0.85), 1.0 * UI)
 
 	draw_string(font, Vector2(p.position.x + 10.0 * UI, p.position.y + 14.0 * UI),
-		"结案归档表 · 第七十二万三千零一卷",
+		L10nS.l10n_t("结案归档表 · 第七十二万三千零一卷"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BIG, Color(0.95, 0.82, 0.60))
 
 	var rep := report_now()
-	var who := "归档员 %s" % String(rep["archivist"])
+	# 先翻译再量宽：英文比中文长，量错会把进度条顶出去
+	var who := L10nS.l10n_t("归档员 %s") % String(rep["archivist"])
 	var w: float = font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	draw_string(font, Vector2(p.position.x + p.size.x - w - 10.0 * UI,
 		p.position.y + 14.0 * UI), who,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.72, 0.70, 0.63))
 
 	# 填表进度：随时开表都能看见填到哪了（填一半关掉也留得住）。
-	var prog := "已填 %d/%d" % [filled_count(), fill_total()]
+	var prog := L10nS.l10n_t("已填 %d/%d") % [filled_count(), fill_total()]
 	var pw: float = font.get_string_size(prog, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	var prog_x := p.position.x + p.size.x - w - 24.0 * UI - pw
 	draw_string(font, Vector2(prog_x, p.position.y + 14.0 * UI), prog,
@@ -520,11 +524,11 @@ func _draw_title(p: Rect2) -> void:
 
 func _draw_table(p: Rect2) -> void:
 	var ty := p.position.y + (CONTENT_TOP + 10.0) * UI
-	draw_string(font, Vector2(p.position.x + COL_YEAR_X * UI, ty), "年份",
+	draw_string(font, Vector2(p.position.x + COL_YEAR_X * UI, ty), L10nS.l10n_t("年份"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.60, 0.58, 0.52))
-	draw_string(font, Vector2(p.position.x + COL_M_X * UI, ty), "动机形态",
+	draw_string(font, Vector2(p.position.x + COL_M_X * UI, ty), L10nS.l10n_t("动机形态"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.60, 0.58, 0.52))
-	draw_string(font, Vector2(p.position.x + COL_I_X * UI, ty), "故意形态",
+	draw_string(font, Vector2(p.position.x + COL_I_X * UI, ty), L10nS.l10n_t("故意形态"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.60, 0.58, 0.52))
 
 	for i in EndingStore.YEARS.size() * 2:
@@ -553,7 +557,8 @@ func _draw_table(p: Rect2) -> void:
 			draw_string(font, Vector2(r.position.x, base), "—",
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT, Color(0.38, 0.36, 0.32))
 		else:
-			draw_string(font, Vector2(r.position.x, base), val,
+			# val 是 EndingStore 里的中文选项串（存盘也仍是中文），只在画的时候翻。
+			draw_string(font, Vector2(r.position.x, base), L10nS.l10n_t(val),
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT,
 				Color(0.96, 0.86, 0.64) if focused else Color(0.86, 0.83, 0.75))
 
@@ -580,7 +585,7 @@ func _draw_radios(p: Rect2) -> void:
 		var base := r.position.y + r.size.y - 4.0 * UI
 
 		draw_string(font, Vector2(p.position.x + COL_YEAR_X * UI, base),
-			String(labels.get(field, field)),
+			L10nS.l10n_t(String(labels.get(field, field))),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.78, 0.75, 0.66))
 
 		draw_rect(r, Color(0.16, 0.14, 0.12, 0.95) if focused else Color(0.11, 0.10, 0.09, 0.85), true)
@@ -598,7 +603,8 @@ func _draw_radios(p: Rect2) -> void:
 			draw_string(font, Vector2(r.position.x, base), "—",
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT, Color(0.38, 0.36, 0.32))
 		else:
-			draw_string(font, Vector2(r.position.x, base), val,
+			# val 是 EndingStore 里的中文选项串（存盘也仍是中文），只在画的时候翻。
+			draw_string(font, Vector2(r.position.x, base), L10nS.l10n_t(val),
 				HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FONT,
 				Color(0.96, 0.86, 0.64) if focused else Color(0.86, 0.83, 0.75))
 
@@ -609,19 +615,19 @@ func _draw_right(p: Rect2) -> void:
 	var y := p.position.y + CONTENT_TOP * UI
 	var big := font.get_string_size("X", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL).y
 
-	draw_string(font, Vector2(x, y + 10.0 * UI), "卷宗 %s" % String(rep["case_no"]),
+	draw_string(font, Vector2(x, y + 10.0 * UI), L10nS.l10n_t("卷宗 %s") % String(rep["case_no"]),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.72, 0.70, 0.63))
-	draw_string(font, Vector2(x, y + 10.0 * UI + big + 2.0 * UI), "地点 %s" % String(rep["place"]),
+	draw_string(font, Vector2(x, y + 10.0 * UI + big + 2.0 * UI), L10nS.l10n_t("地点 %s") % String(rep["place"]),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.72, 0.70, 0.63))
 	draw_string(font, Vector2(x, y + 10.0 * UI + (big + 2.0 * UI) * 2.0),
-		"事件 %s" % String(rep["event"]),
+		L10nS.l10n_t("事件 %s") % String(rep["event"]),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.72, 0.70, 0.63))
 
 	# 分隔线 + 出口标题
 	var sep_y := p.position.y + (EXIT_TOP - 8.0) * UI
 	draw_line(Vector2(x, sep_y), Vector2(x + RIGHT_W * UI, sep_y),
 		Color(0.35, 0.32, 0.26, 0.90), 1.0 * UI)
-	draw_string(font, Vector2(x, sep_y - 4.0 * UI), "记完之后，二选一",
+	draw_string(font, Vector2(x, sep_y - 4.0 * UI), L10nS.l10n_t("记完之后，二选一"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.60, 0.58, 0.52))
 
 	for i in EndingStore.EXITS.size():
@@ -651,7 +657,7 @@ func _draw_report(p: Rect2) -> void:
 	draw_rect(r, Color(0.12, 0.11, 0.10, 0.95), true)
 	draw_rect(r, Color(0.35, 0.32, 0.26, 0.90), false, 1.0 * UI)
 	draw_string(font, Vector2(r.position.x + REPORT_PAD * UI, r.position.y + 10.0 * UI),
-		"记述（按你填的念）",
+		L10nS.l10n_t("记述（按你填的念）"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.60, 0.58, 0.52))
 
 	var lines := _wrapped_report()
@@ -685,9 +691,9 @@ func _draw_footer(p: Rect2) -> void:
 	draw_line(Vector2(p.position.x + 6.0 * UI, y1 - 8.0 * UI),
 		Vector2(p.position.x + p.size.x - 6.0 * UI, y1 - 8.0 * UI),
 		Color(0.35, 0.32, 0.26, 0.90), 1.0 * UI)
-	draw_string(font, Vector2(p.position.x + 8.0 * UI, y1), FOOTER_HINT,
+	draw_string(font, Vector2(p.position.x + 8.0 * UI, y1), L10nS.l10n_t(FOOTER_HINT),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.62, 0.60, 0.54))
-	draw_string(font, Vector2(p.position.x + 8.0 * UI, y2), FOOTER_PAUSED,
+	draw_string(font, Vector2(p.position.x + 8.0 * UI, y2), L10nS.l10n_t(FOOTER_PAUSED),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SMALL, Color(0.50, 0.48, 0.43))
 
 

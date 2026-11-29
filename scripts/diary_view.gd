@@ -23,6 +23,8 @@ const DiaryPage = preload("res://scripts/diary_page.gd")
 const DiaryMarkup = preload("res://scripts/diary_markup.gd")
 const DiaryTexts = preload("res://scripts/diary_texts.gd")
 const EvidenceStore = preload("res://scripts/evidence_store.gd")
+# 语言：走 static 入口（`-s` 单测里 autoload 全局名注册晚于编译）
+const L10nS = preload("res://scripts/l10n.gd")
 
 ## —— 版式（照 _mdtest/render3.gd:36-44 的比例，按 1280×720 重算）——
 const PAGE_W := 470.0     # 单页宽
@@ -41,6 +43,10 @@ signal closed
 var font: Font = ThemeDB.fallback_font
 
 ## 界面是否展开（接线方只读这个，别自己再存一份状态）
+## 当前翻开的书是哪一本（`book()` 的 id）。collect_copy 用它决定入档哪张卡。
+var _book_key := "mill"
+
+
 var open := false
 
 var bg: ColorRect
@@ -135,12 +141,16 @@ func show_pair(fake_raw: String, raw_raw: String,
 		_right_title = right_title
 	if left_page == null:
 		return
-	left_page.set_page(_left_title, false, DiaryMarkup.parse(_fake_raw, false))
+	# 翻译发生在**渲染前这一步**：原文 `_fake_raw/_raw_raw` 保持中文不动
+	# （切回中文要逐字不差地还原），`{{旧|新}}` 标记在 t_block 里原样穿过。
+	left_page.set_page(L10nS.l10n_t(_left_title), false,
+			DiaryMarkup.parse(L10nS.l10n_block(_fake_raw), false))
 	if _single:
 		# 空白页：不灌任何段（DiaryPage 自己会吐一张「1 / 1」的空纸）
-		right_page.set_page(_right_title, true, [])
+		right_page.set_page(L10nS.l10n_t(_right_title), true, [])
 	else:
-		right_page.set_page(_right_title, true, DiaryMarkup.parse(_raw_raw, true))
+		right_page.set_page(L10nS.l10n_t(_right_title), true,
+				DiaryMarkup.parse(L10nS.l10n_block(_raw_raw), true))
 
 
 ## 界面上摊开的纸张数：单页 1（只有假本），双本 2。
@@ -210,6 +220,7 @@ func try_open_at(tl) -> bool:
 		if heard != null and (bool(heard.call("is_open")) or bool(heard.call("wants_interact"))):
 			return false
 	var f = tl.current()
+	_book_key = book_id
 	show_pair(String(pair.fake), String(pair.raw),
 		String(pair.left_title), String(pair.right_title))
 	# 「获取的时候复刻一份」：翻开这一刻就入档（同一年代只入一次，收的是看得见的那本）
@@ -275,7 +286,7 @@ func _try_open_from_world(event: InputEvent) -> void:
 ## ⚠️ F2：只收**当前看得见的那本** —— 单页模式收假本的摘要，双本模式收两本对照的摘要。
 ##    key 都是「《水簿》」（同一件物件），所以档案里始终只有一张卡，按年代追加观察。
 func collect_copy(year: int) -> int:
-	var e := DiaryTexts.mill_fake_evidence(year) if _single else DiaryTexts.mill_evidence(year)
+	var e := DiaryTexts.evidence_for(_book_key, year, _single)
 	var res := EvidenceStore.try_collect(String(e.key), String(e.name),
 		String(e.source), String(e.text), int(e.year))
 	if res != EvidenceStore.RESULT_DUPLICATE:
@@ -353,6 +364,7 @@ func _input(event: InputEvent) -> void:
 # ---- 底部提示 ------------------------------------------------------------
 
 func _draw() -> void:
-	var w := font.get_string_size(HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, HINT_FS).x
-	draw_string(font, Vector2((size.x - w) * 0.5, size.y - 5.0), HINT,
+	var hint := L10nS.l10n_t(HINT)
+	var w := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, HINT_FS).x
+	draw_string(font, Vector2((size.x - w) * 0.5, size.y - 5.0), hint,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, HINT_FS, Color(HINT_COL, 0.75))
