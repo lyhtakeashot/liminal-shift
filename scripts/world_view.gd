@@ -1181,10 +1181,11 @@ func _draw_furniture(f: Dictionary, offset: Vector2, tint: Color,
 		var tc := _scene_tex_color(tint, alpha_mul, grade)
 		draw_texture_rect(pd["tex"], Rect2((pd["dst"] as Rect2).position + offset,
 			(pd["dst"] as Rect2).size), false, tc)
-		# 线索家具仍画橙框（可检视提示不能丢）
+		# 线索家具：四角刻线，不再画 1px 整框。
+		# 整框在 1× 下只有 1 屏幕像素、玩家根本看不见，进屋放大后又变成难看的一圈；
+		# 四角各 4px 的 L 形，既在小尺寸下可辨，也不把家具围死。
 		if bool(f["clue"]):
-			draw_rect(Rect2(fr.position + offset, fr.size),
-				_shade(HouseShape.CLUE_COLOR, tint, alpha_mul, grade), false, 1.0)
+			_draw_clue_ticks(fr, offset, _shade(HouseShape.CLUE_COLOR, tint, alpha_mul, grade))
 	else:
 		draw_rect(Rect2(fr.position + offset, fr.size),
 			_shade(fc, tint, alpha_mul, grade), true)
@@ -1192,6 +1193,32 @@ func _draw_furniture(f: Dictionary, offset: Vector2, tint: Color,
 	if offset == Vector2.ZERO:
 		_draw_label(String(f["name"]),
 			fr.position + offset + Vector2(2, 10), HouseShape.WALL_COLOR)
+
+
+## 线索家具的四角刻线（L 形，臂长 4px、粗 1px）。
+## 家具太小（任一边 < 10px）时退回整框描边，否则四个 L 会糊成一坨。
+func _draw_clue_ticks(fr: Rect2, offset: Vector2, c: Color) -> void:
+	var r := Rect2(fr.position + offset, fr.size)
+	var arm := 4.0
+	if r.size.x < 10.0 or r.size.y < 10.0:
+		draw_rect(r, c, false, 1.0)
+		return
+	var x0 := r.position.x
+	var y0 := r.position.y
+	var x1 := r.position.x + r.size.x
+	var y1 := r.position.y + r.size.y
+	# 左上
+	draw_rect(Rect2(x0, y0, arm, 1.0), c, true)
+	draw_rect(Rect2(x0, y0, 1.0, arm), c, true)
+	# 右上
+	draw_rect(Rect2(x1 - arm, y0, arm, 1.0), c, true)
+	draw_rect(Rect2(x1 - 1.0, y0, 1.0, arm), c, true)
+	# 左下
+	draw_rect(Rect2(x0, y1 - 1.0, arm, 1.0), c, true)
+	draw_rect(Rect2(x0, y1 - arm, 1.0, arm), c, true)
+	# 右下
+	draw_rect(Rect2(x1 - arm, y1 - 1.0, arm, 1.0), c, true)
+	draw_rect(Rect2(x1 - 1.0, y1 - arm, 1.0, arm), c, true)
 
 
 ## 立着的圆物件：树（加树干、树冠抬升）或井/水塘（平画）。
