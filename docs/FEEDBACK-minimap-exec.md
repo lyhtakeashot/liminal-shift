@@ -169,6 +169,8 @@ MINI_SHOT_DONE
 - 小地图：`lab/_shots/mini_hud_a1.png` —— 面板不透明、路是米色 2px、没有重复的「1926」、玩家黄点带朝向线。
 - 大地图：`lab/_shots/mini_bigmap_a1.png` —— 沈家宅/磨坊/周家/陆家（一字形）四个屋名压在房子上，老井/老槐/坝/田四个地标名落在点位旁，15px 清楚可读。
 
+l10n 相关套件（因为补了 EN 词条，顺手跑了）：`l10n_voice_check` → `L10N_VOICE_CHECK_DONE fails=0 warns=5`；`l10n_check` → **`fails=2`**，两条是 `FAIL L3a set_lang(en) 落盘到 user://settings.cfg` 与它引起的 `FAIL L3c`，原因是**本机沙箱的 `user://` 不可写**（同一轮日志里还有 `Failed to open log file for writing: user://logs/godot.log`），与本次新增词条无关（新增 13 条只是往 `EN` 表里加键）。
+
 ## 4. 自评：地图上「看得懂 / 看不懂」什么
 
 **看得懂**：河道横贯北面、崖把村子圈住（三面）、主路从坝口往南接村庄、房屋是深色方块且随年代增减、南面大片田、地标点（老井/老槐/坝/超市/学校）落位对得上实景。把 5 张并排看，1960–70 年代房屋变密、2026 房屋变少且超市/玩具店/学校出现，这种「村子随时间变形」在 400×300 上是能看出来的。
