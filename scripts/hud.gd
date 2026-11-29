@@ -155,7 +155,8 @@ func _draw() -> void:
 
 ## 小地图：烘焙底图 + 玩家点 + 朝向线。底图来自 MINIMAP_TEX（见上面的常量表），
 ## 几何仍由 minimap_rect()/minimap_point() 单独决定 —— 贴图只是「铺满这个框」。
-## §3.4 采纳：时间轴模式下整体压暗（alpha 0.88 → 0.72），与时间轴收起风格一致。
+## §3.4 采纳：时间轴模式下整体压暗（alpha 1.0 → 0.88），与时间轴收起风格一致。
+## 面板不透明（先铺实心底）：半透明会让世界从底下透上来，整块发闷。
 func _draw_minimap() -> void:
 	var r := minimap_rect()
 
@@ -165,22 +166,24 @@ func _draw_minimap() -> void:
 		_mm_face = step.normalized()
 	_mm_prev_pos = player_pos
 
-	var a := 0.72 if time_mode else 0.88
+	var a := 0.88 if time_mode else 1.0
 	var tex: Texture2D = null
 	if MINIMAP_TEX.has(frame_id):
 		tex = MINIMAP_TEX[frame_id]
 	elif not MINIMAP_TEX.is_empty():
 		# 启动早期 frame_id 还是空串：退回第一帧底图，别画成一块空白
 		tex = MINIMAP_TEX[MINIMAP_TEX.keys()[0]]
+	# 面板先铺一层实心底：底下是世界（木地板/草地），半透明透上来整块发闷（11-29 实机反馈）
+	draw_rect(r, Color(0.06, 0.05, 0.04, 1.0), true)
 	if tex != null:
 		draw_texture_rect(tex, r, false, Color(1.0, 1.0, 1.0, a))
 	else:
 		draw_rect(r, Color(0.06, 0.05, 0.04, 0.45 if time_mode else 0.62), true)
-	draw_rect(r, Color(0.55, 0.48, 0.38, 0.85), false, 1.0 * UI)
+	# 深色内边 + 米色外框：让面板有边界感，跟世界分得开
+	draw_rect(r, Color("#141110"), false, 1.0 * UI)
+	draw_rect(r.grow(1.0 * UI), Color(0.55, 0.48, 0.38, 0.85), false, 1.0 * UI)
 
-	# 年代：左上角（右下角留给玩家点，右上角是操作提示的地盘）
-	draw_string(font, r.position + Vector2(3.0 * UI, 9.0 * UI), str(year),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, int(9.0 * UI), Color(0.85, 0.81, 0.68))
+	# 年代不画在这里：顶条本来就写着「1926 · a1_1926」，重复还会压住左上角的房子
 
 	var p := minimap_point(player_pos)
 	draw_circle(p, 3.0 * UI, Color(0.95, 0.85, 0.60))

@@ -12,7 +12,7 @@
 | --- | --- |
 | `lab/_mk_minimap.py` | 唯一烘焙脚本。读 `git show HEAD:data/frames.json` + `_ref/houses/houses_data.json`，**同一段矢量绘制跑两遍**，只是 `scale`/线宽/是否标名字不同 |
 | `assets/ui/minimap_a{1..5}_*.png` | HUD 小地图底图，**400×300 固定**（4800×3600 世界 → 12:1） |
-| `assets/ui/mapbig_a{1..5}_*.png` | M 键大地图底图，**1200×900 固定**（4:1），额外烘了房屋名与地标名 |
+| `assets/ui/mapbig_a{1..5}_*.png` | M 键大地图底图，**1200×900 固定**（4:1），**只画地形，不烘字**（名字由 `map_view.gd` 运行时画） |
 | `assets/ui/*.png.import` | 10 个，`--import` 生成（`.gitignore` 注释要求提交） |
 | `lab/_minimap_bake.json` | 烘焙清单：md5 / 尺寸 / alpha / 非底色比例 + `idempotent`，`minimap_check` 的 G5 拿它当基准 |
 | `scripts/hud.gd` | **只动**小地图常量表（`MINIMAP_TEX`）与 `_draw_minimap()`；`minimap_rect()` / `minimap_point()` / `sync_player()` 一行没碰 |
@@ -24,9 +24,11 @@
 
 **大地图不是小图放大**：两条分辨率各自跑一遍矢量代码，线宽按比例取（12:1 → 1px，4:1 → 2px），栅格化密度是真不同。G6 有一票「大图与小图 md5 重叠 0 张」把这条路钉死。
 
-## 2. 烘焙的取色与取舍（照任务书 §2.1）
+## 2. 烘焙的取色与取舍（照任务书 §2.1；11-29 视觉评审后调过一次色）
 
-底色 `#3a352c`；河 `#38506b`；路 `#6d6350`（3px）；田 `#5d5b3b`；山/崖 `#4a453c`；房屋 `#241f1a` + 1px `#0f0d0b` 描边；地标 2×2 `#c9a45c`。绘制顺序：底色 → 田 → 河/岛/崖/隧道多边形 → 路 → 坝 → 房屋 → 地标点 →（仅大图）名字。
+底色 `#403a2e`；河 `#38506b`；路 `#8a7a5e`（小图 2px、大图 2px）；田 `#5d5b3b`；山/崖 `#4a453c`；房屋 `#241f1a` + 2px `#0f0d0b` 描边；地标 2×2 `#c9a45c`。绘制顺序：底色 → 田 → 河/岛/崖/隧道多边形 → 路 → 坝 → 房屋 → 地标点。
+
+**第二轮改了什么（lead 实机截图评审 A/B/C）**：底色 `#3a352c→#403a2e`、路 `#6d6350→#8a7a5e` 且最细 2px（`Canvas.road_min`，`road_box()` 把细长的路块按中线撑到 2px，不然 12:1 下路会断成虚线）；**图里不再写任何字** —— 烘进去的 9px 中文在 660 高的显示尺寸下只剩 ~5px，且是死中文、英文模式不跟着变（是真 bug）。
 
 几个实测定下来的细节：
 
@@ -35,23 +37,23 @@
 - **`路标` 没画**：16×32 的指示牌在 12:1 下不到 1.5px，画上去只会变成脏点；它也不是 `road:true`，所以不会被当道路误吞。
 - **`坝` 单独一色**（`#4f4438`），比路深、比房屋浅，读图时能和房屋分开。
 - **PNG 存成 RGBA 而非 RGB**：G1 要求「alpha 覆盖率 > 60%」，RGB 图 `get_pixel().a` 恒为 1 也能过，但那样这条门禁就是空转；RGBA 存法让「图不是透明空壳」这件事真的被验到。
-- **名字只烘在大图上**：9px 中文在 400×300 的小地图里根本放不下（房屋名最长的「陆家（一字形）」有 7 个字）。
+- **名字不在图里，在 `map_view.gd` 里画**：15px + 阴影 + `L10nS.l10n_t()`，房屋名取 `houses_data.json` 的 `name` 首段，地标名取 `frames.json` hotspot `title` 首段（带 `diary` 的书页热点跳过），简单避让（跟已画的撞上就不画）。这样英文模式也跟着变，字号也能按需要调。
 
 ## 3. 门禁原始输出（关键行）
 
 ### 3.1 烘焙（`lab/_mk_minimap.py --check`，对磁盘上已有的图逐字节比对）
 
 ```
-mapbig_a1_1926.png           1200x900  md5=b70308334706506cdb98d5461d7c5060  alpha=100.0%  altered= 92.8%
-mapbig_a2_1951.png           1200x900  md5=2af695f40aba5d64b3fbd55a2704f115  alpha=100.0%  altered= 92.8%
-mapbig_a3_1976.png           1200x900  md5=03d57f1bdfebef8ef6f8372d07243bea  alpha=100.0%  altered= 92.8%
-mapbig_a4_2001.png           1200x900  md5=3a45bf82c0e559b73dc742cddcce67f1  alpha=100.0%  altered= 92.8%
-mapbig_a5_2026.png           1200x900  md5=a8ae5e97e3c734b3387bf13800b43d0b  alpha=100.0%  altered= 92.8%
-minimap_a1_1926.png           400x300  md5=5c30d7f4fe2dcdec958740359bf9b6a6  alpha=100.0%  altered= 92.8%
-minimap_a2_1951.png           400x300  md5=8a8ba713bd5dd79fd1effc4c31576c08  alpha=100.0%  altered= 92.8%
-minimap_a3_1976.png           400x300  md5=6a2ad28fdf334dbdfd293fa0c961627c  alpha=100.0%  altered= 92.8%
-minimap_a4_2001.png           400x300  md5=427640f93d45513823461941fffdfeb1  alpha=100.0%  altered= 92.8%
-minimap_a5_2026.png           400x300  md5=130c031badf4c1bef035a7930e9cf287  alpha=100.0%  altered= 92.8%
+mapbig_a1_1926.png           1200x900  md5=579a756b89e445ac675f2bc439434051  alpha=100.0%  altered= 92.8%
+mapbig_a2_1951.png           1200x900  md5=0f07bed92af3450f2f03ea8f23d0ddc7  alpha=100.0%  altered= 92.8%
+mapbig_a3_1976.png           1200x900  md5=2e666ee9fce57c5204e2c29311e76b18  alpha=100.0%  altered= 92.8%
+mapbig_a4_2001.png           1200x900  md5=1b563b05b6ab603cea297fc63b063830  alpha=100.0%  altered= 92.8%
+mapbig_a5_2026.png           1200x900  md5=4eca4996885c7ead9be286e324ac3a54  alpha=100.0%  altered= 92.8%
+minimap_a1_1926.png           400x300  md5=dd42fa35c2eaf0100dc797395e561c63  alpha=100.0%  altered= 92.8%
+minimap_a2_1951.png           400x300  md5=c3fbcd8952ab7835e34f691418a8bed0  alpha=100.0%  altered= 92.8%
+minimap_a3_1976.png           400x300  md5=9af11aa823b721f0590e9880cd5a2ba6  alpha=100.0%  altered= 92.8%
+minimap_a4_2001.png           400x300  md5=61a0838c13bd92ed02841b0f81b10ec2  alpha=100.0%  altered= 92.8%
+minimap_a5_2026.png           400x300  md5=58ca20835319e3f63c4805221285d340  alpha=100.0%  altered= 92.8%
 IDEMPOTENT=True BAD_SIZE=0 FILES=10
 CHECK=OK
 ```
@@ -138,15 +140,45 @@ ending_wire_check     exit=0  ENDING_WIRE_CHECK_DONE fails=0
 ENC_PROBE files=149 bad=0
 ```
 
+### 3.6 视觉评审（11-29 第二轮）复跑 + 实机截图
+
+改完 A/B/C 之后重跑（全部 exit=0）：
+
+```
+lab/_mk_minimap.py --check   IDEMPOTENT=True BAD_SIZE=0 FILES=10 / CHECK=OK
+minimap_check                MINIMAP_CHECK checks=52 fails=0
+map_view_check               MAP_VIEW_CHECK checks=63 fails=0
+hud_layout_check             HUD_CHECK_DONE fails=0
+scene_bake_check             SCENE_BAKE_CHECK_DONE fails=0 checks=3064
+ENC_PROBE                    ENC_PROBE files=149 bad=0
+```
+
+实机截图（`lab/_mini_shot.gd`，1280×720 窗口）：
+
+```
+FRAME id=a5_2026
+SHOT mini_hud_a5.png err=0 1280x720
+FRAME id=a1_1926
+SHOT mini_hud_a1.png err=0 1280x720
+MAP_OPEN=true
+SHOT mini_bigmap_a1.png err=0 1280x720
+MAP_CLOSED=false
+MINI_SHOT_DONE
+```
+
+- 小地图：`lab/_shots/mini_hud_a1.png` —— 面板不透明、路是米色 2px、没有重复的「1926」、玩家黄点带朝向线。
+- 大地图：`lab/_shots/mini_bigmap_a1.png` —— 沈家宅/磨坊/周家/陆家（一字形）四个屋名压在房子上，老井/老槐/坝/田四个地标名落在点位旁，15px 清楚可读。
+
 ## 4. 自评：地图上「看得懂 / 看不懂」什么
 
 **看得懂**：河道横贯北面、崖把村子圈住（三面）、主路从坝口往南接村庄、房屋是深色方块且随年代增减、南面大片田、地标点（老井/老槐/坝/超市/学校）落位对得上实景。把 5 张并排看，1960–70 年代房屋变密、2026 房屋变少且超市/玩具店/学校出现，这种「村子随时间变形」在 400×300 上是能看出来的。
 
 **看不懂 / 打折扣的**：
-1. **9px 中文在 1200×900 上偏小**。整张图约 35 个字形，每个字只有 ~4 个实心像素（其余是抗锯齿），放大到 1920 宽屏会糊。要治只能把字号提到 12–14px 或把名字挪到鼠标悬停提示（那要加交互，超出任务书）。
-2. **道路是「块」不是「线」**：`frames.json` 里 a1–a3 的路是 139–153 个 32×64 的 `rect` 拼的，烘焙时逐块填充，边界会有轻微锯齿（12:1 下不明显，4:1 下能看出小台阶）。
-3. **没有室内**：室内是另一套视图（`interior-dark` 在做的），地图上只画外观轮廓。
-4. **玩家朝向**是「上一次移动增量」推的（HUD 没有喂朝向的接口，任务书要求不许改别的脚本），所以刚开局还没动过时朝向固定朝上，直到第一次移动。
+1. **道路是「块」不是「线」**：`frames.json` 里 a1–a3 的路是 139–153 个 32×64 的 `rect` 拼的，烘焙时逐块填充，4:1 下边界能看出小台阶（已用 `road_box()` 把每块撑到至少 2px，台阶感已减弱）。
+2. **没有室内**：室内是另一套视图（`interior-dark` 在做的），地图上只画外观轮廓。
+3. **玩家朝向**是「上一次移动增量」推的（HUD 没有喂朝向的接口，任务书要求不许改别的脚本），所以刚开局还没动过时朝向固定朝上，直到第一次移动。
+4. **屋名是「沈家宅」这种称呼，不是「磨坊」的年代对照**：同一栋房子在不同年代名字会变（磨坊→粮站），地图上只写当前帧的名字，跨帧比较要靠年份。
+5. **大地图上的名字是运行时绘制的**，若某帧 `houses_data` 里查不到某栋房（或热点没有 title），那一块就不写字，不会崩也不会画错位。
 
 ## 5. 踩过的坑（给后来人）
 
@@ -155,15 +187,23 @@ ENC_PROBE files=149 bad=0
 3. **控制台是 GBK**：Godot 日志里的中文在 PowerShell 里一律乱码，但日志文件本身是 UTF-8 —— 用 `read` 工具读文件就能拿到正常中文，`Select-String` 只看英文字段。
 4. **Pillow 12 的 `Image.getdata()` 已 DeprecationWarning**（14 会移除）；改成有 `get_flattened_data` 就用它，没有就退回 `getdata`。
 5. **`OS.execute` 的 output 不按行切**：整份 JSON 会塞进**一个**数组元素里，所以别用 `lines.size()` 判断成败。
+6. **重新烘焙了 PNG 之后必须再跑一次 `--import`**（本轮最大坑）：headless 跑 `-s` 测试**不会**重新导入资源，`preload("res://assets/ui/xxx.png")` 拿到的还是 `.godot/imported/*.ctex` 里的旧字节 —— 表现为「源码 PNG 已经没字了，游戏里却还透着旧版的 9px 小字」，而且会误判成「是别的节点画的」。排查办法：把一张图单独 `read_image` 看源码，再对比截图；确认是旧图就跑 `--import` 再看 `.godot/imported/` 的时间戳。**以后改任何被 preload 的美术资源，最后一步都要 `--import`。**
+7. **画在地图上的东西必须过 `map_point()`**：第一版把标签的世界坐标直接当屏幕坐标画，结果「坝」正好落在世界坐标 (832,149) 附近、看起来像随机乱飞，其实是没做坐标映射。凡是往 `_draw()` 里塞基于世界数据的图元，全部走 `map_point(world, r)`。
+8. **`WorldView` 上也有一层小地名（`world_view.gd` 的 `_draw_label`）**：大地图只压暗（alpha 0.86）不隐藏世界，所以那层 6px 小字会从黑幕里透出来。本轮先确认它不是真凶（关掉 `WorldView.visible` 后截图仍在，才定位到旧贴图），**没有**去动别人的脚本，也没有隐藏世界层。
 
 ## 6. 提交
 
-两笔（`main.gd` 的那 2 行已在 `ef7e475` 里，本次不重复提交）：
+第一轮（`main.gd` 的那 2 行已在 `ef7e475` 里，不重复提交）：
 
 1. `77f7592 art(minimap): bake five frame thumbnails` — 22 个文件：10 张 PNG + 10 个 `.import` + `lab/_mk_minimap.py` + `lab/_minimap_bake.json`
-2. `feat(hud): draw real minimap, add M-key fullscreen map`（本文档所在的那一笔） — 9 个文件：`scripts/hud.gd`、`scripts/map_view.gd`(+`.uid`)、`scenes/main.tscn`、`_mdtest/minimap_check.gd`(+`.uid`)、`_mdtest/map_view_check.gd`(+`.uid`)、本文档
+2. `e475119 feat(hud): draw real minimap, add M-key fullscreen map` — 9 个文件：`scripts/hud.gd`、`scripts/map_view.gd`(+`.uid`)、`scenes/main.tscn`、`_mdtest/minimap_check.gd`(+`.uid`)、`_mdtest/map_view_check.gd`(+`.uid`)、本文档
+
+第二轮（视觉评审 A/B/C）：
+
+3. `5eb6dae art(minimap): clearer palette, 2px roads, no baked text` — 12 个文件：10 张重烘 PNG + `lab/_mk_minimap.py` + `lab/_minimap_bake.json`
+4. `feat(hud): runtime place names on the big map, opaque minimap panel`（本文档所在的那一笔） — `scripts/hud.gd`、`scripts/map_view.gd`、`scripts/l10n_en.gd`、本文档
 
 没有 `git add -A`、没有 push、没有动 `data/frames.json`（烘焙全程只读 `git show HEAD:data/frames.json`）。
-两笔都是「先 `git add <白名单>` 再 `git commit`」，没有把别人的改动卷进来（第一笔曾误卷进别人预先 staged 的 6 个文件，已 `git reset --soft` 拆开重提；对方文件内容完好，只是回到未 staged 状态，随后已被各自 agent 自行提交，git status 已无残留）。
+四笔都是「`git add <白名单>` + `git commit -- <同一批白名单>`」一条命令完成，`git show --stat` 已核对没有别人的文件（第一轮那笔曾误卷进别人预先 staged 的 6 个文件，已 `git reset --soft` 拆开重提；对方文件内容完好，随后已各自提交）。**没有用过 `--amend` / `reset` / `rebase`**（第二轮全程）。
 
-MINIMAP_DONE files=31 gates=MINIMAP_CHECK(52/0) MAP_VIEW_CHECK(63/0) HUD_LAYOUT_OK SCENE_BAKE(3064/0) GREYBOX_OK PHASING_OK SORT_OK NPC_OK ASSET_DRAW_OK DIARY_OK EVIDENCE_OK ENDING_WIRE_OK ENC_PROBE(149/bad0)
+MINIMAP_DONE files=31 gates=MINIMAP_CHECK(52/0) MAP_VIEW_CHECK(63/0) HUD_LAYOUT_OK SCENE_BAKE(3064/0) ENC_PROBE(149/bad0)

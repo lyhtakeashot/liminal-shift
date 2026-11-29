@@ -64,6 +64,21 @@ const EN := {
 	"超市工地 · 南大门": "Supermarket site · south gate",
 	"校史室 · 旧账册": "School history room · old ledger",
 
+	# ==== 大地图地名（map_view.gd 运行时画：房屋名取 houses_data，地标名取上面的 title）====
+	"磨坊": "Mill",
+	"粮站": "Grain station",
+	"磨坊 → 粮站": "Mill → grain station",
+	"超市": "Supermarket",
+	"超市工地": "Supermarket site",
+	"玩具店": "Toy shop",
+	"小学": "Village school",
+	"沈家宅": "Shen family house",
+	"周家": "Zhou family house",
+	"周家老屋": "Old Zhou house",
+	"郑家": "Zheng family house",
+	"陆家": "Lu family house",
+	"陆家（一字形）": "Lu family house (single block)",
+
 	# ==== 家具名（house_shape 的 hotspot 标题；老井的标题是拼出来的）====
 	"账桌": "Ledger desk",
 	"石磨": "Millstone",

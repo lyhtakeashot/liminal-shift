@@ -4,11 +4,14 @@ extends Control
 ##
 ## 和 HUD 右上角那张小地图**同源**：底图都是 `lab/_mk_minimap.py` 从
 ## `git show HEAD:data/frames.json` + `_ref/houses/houses_data.json` 烘出来的 PNG。
-## 区别只有分辨率与信息量：
+## 区别只有分辨率：
 ##   · HUD 小地图 400×300（48 世界像素 / 1 图像像素），只有地块 + 河道 + 道路 + 房屋轮廓；
-##   · 这张 1200×900（4 世界像素 / 1 图像像素），**额外烘了房屋名和地标名**。
-## 大图**不是**小图放大：烘焙时同一段矢量绘制跑两遍，线宽按比例取（12:1 → 1px，
-## 4:1 → 2px），所以两张图的细节密度是真的不同。
+##   · 这张 1200×900（4 世界像素 / 1 图像像素），同样的矢量绘制再跑一遍。
+## 大图**不是**小图放大：线宽按比例取（12:1 → 1px，4:1 → 2px），细节密度是真的不同。
+##
+## 文字**不在图里**（2026-11-29 改）：烘进 PNG 的 9px 中文在 660 高的显示尺寸下只剩
+## 约 5px，糊成一团；而且那是中文死字，英文模式下不会变。现在地名全部改成本文件
+## 运行时画：15px + 阴影 + 过 `L10nS.l10n_t()`（数据仍是单一中文源），并且做简单避让。
 ##
 ## 交互（照 diary_view.gd 的姿势）：
 ##   · M 打开 / M 或 Esc 关闭（开和关同一个键，与书本的 E 对称）
@@ -36,6 +39,20 @@ const DOT_COL := Color(0.95, 0.85, 0.60)        # 玩家黄点（与 HUD 小地�
 const TEXT_COL := Color(0.85, 0.81, 0.68)
 const DIM_COL := Color(0.55, 0.53, 0.48)
 
+## 运行时地名标签（见文件头：烘焙里不再写字）
+const LABEL_FS := 15
+const LABEL_COL := Color("#e8dfc4")
+const LABEL_SHADOW := Color(0.0, 0.0, 0.0, 0.75)
+const LABEL_GAP := 2.0          # 两块字的避让间隙
+const LABEL_LIFT := 11.0        # 地标名抬到点位上方多少
+const NAME_SEP := "·"           # houses_data 的 name：「磨坊 · A1 1926 · 加害方根」
+const TITLE_SEP := " · "        # frames.json 的 hotspot title：「老井 · 沥青补丁」
+
+## 数据来源（都**只读**）：frames.json 取帧级热点名，houses_data 取房屋名
+const FRAMES_PATH := "res://data/frames.json"
+const HouseShapeS = preload("res://scripts/house_shape.gd")
+const L10nS = preload("res://scripts/l10n.gd")
+
 const DISPLAY_H := 660.0     # 地图显示高（宽 = H × 4/3 = 880）
 const YEAR_FS := 12
 const HINT_FS := 12
@@ -54,6 +71,10 @@ var player_face := Vector2.UP
 
 ## 合上发生在哪一帧：主流程用 just_closed() 防止「M 关掉又立刻被 M 打开」
 var _close_frame := -1
+
+## 只读缓存：frames.json 的帧字典、以及每帧的标签表（frame id → Array[{text, pos}]）
+var _raw_frames := {}
+var _labels_cache := {}
 
 
 func _ready() -> void:
@@ -161,6 +182,121 @@ func texture() -> Texture2D:
 	return MAPBIG_TEX[MAPBIG_TEX.keys()[0]]
 
 
+## ---- 地名标签（运行时画，见文件头） ------------------------------------------
+
+## 懒加载 frames.json 的原始帧数据（只读）。解析不出来就不画名字，
+## 底图照旧 —— 名字是锦上添花，不能拖垮地图本身。
+func _load_raw_frames() -> void:
+	if not _raw_frames.is_empty():
+		return
+	var f := FileAccess.open(FRAMES_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for fr in (data.get("frames", []) as Array):
+		if typeof(fr) == TYPE_DICTIONARY:
+			_raw_frames[String((fr as Dictionary).get("id", ""))] = fr
+
+
+## 某一帧要画的标签：[{text(中文原文，画的时候再过 l10n), pos(标签中心的世界坐标)}]
+func _labels_for(fid: String) -> Array:
+	if _labels_cache.has(fid):
+		return _labels_cache[fid]
+	_load_raw_frames()
+	var out: Array = []
+	var fr = _raw_frames.get(fid, null)
+	if fr == null:
+		_labels_cache[fid] = out
+		return out
+	var fd: Dictionary = fr
+
+	# 房屋名：houses_data 的 name 只取第一段（「磨坊 · A1 1926 · 加害方根」→「磨坊」）
+	for s in (fd.get("shapes", []) as Array):
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		var sd: Dictionary = s
+		if String(sd.get("type", "")) != "house":
+			continue
+		var h: Dictionary = HouseShapeS.house(String(sd.get("id", "")))
+		var txt := String(h.get("name", "")).split(NAME_SEP)[0].strip_edges()
+		if txt == "":
+			continue
+		out.append({"text": txt, "pos": _house_center(sd, h)})
+
+	# 地标名：帧级热点 title 的第一段（「老井 · 沥青补丁」→「老井」）。
+	# 带 diary 字段的是书页/室内热点，不是地标，跳过。
+	for hs in (fd.get("hotspots", []) as Array):
+		if typeof(hs) != TYPE_DICTIONARY:
+			continue
+		var hd: Dictionary = hs
+		if String(hd.get("diary", "")) != "":
+			continue
+		var t := String(hd.get("title", "")).split(TITLE_SEP)[0].strip_edges()
+		if t == "":
+			continue
+		var pp: Array = hd.get("pos", [0, 0])
+		if pp.size() < 2:
+			continue
+		out.append({"text": t,
+			"pos": Vector2(float(pp[0]), float(pp[1]) - LABEL_LIFT)})
+
+	_labels_cache[fid] = out
+	return out
+
+
+## 房屋在世界里的中心：pos + lot 左上角 × 32，尺寸 = lot 格数 × 32（同 house_shape.gd:462）
+func _house_center(shape_dict: Dictionary, house_dict: Dictionary) -> Vector2:
+	var op: Array = shape_dict.get("pos", [0, 0])
+	var ox := float(op[0]) if op.size() >= 1 else 0.0
+	var oy := float(op[1]) if op.size() >= 2 else 0.0
+	var lot: Array = house_dict.get("lot", [])
+	if lot.size() < 4:
+		return Vector2(ox, oy)
+	var x0 := float(lot[0])
+	var y0 := float(lot[1])
+	var col := float(lot[2]) - x0 + 1.0
+	var row := float(lot[3]) - y0 + 1.0
+	return Vector2(ox + x0 * 32.0 + col * 16.0, oy + y0 * 32.0 + row * 16.0)
+
+
+## 画标签：出框的不画、跟已画的撞上的不画（宁可少一个也不叠成一坨）
+func _draw_labels(r: Rect2) -> void:
+	var labels := _labels_for(frame_id)
+	if labels.is_empty():
+		return
+	var placed: Array[Rect2] = []
+	for item in labels:
+		var d: Dictionary = item
+		var txt := L10nS.l10n_t(String(d.get("text", "")))
+		if txt == "":
+			continue
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FS).x
+		var th := float(LABEL_FS) + 2.0
+		var c := map_point(d.get("pos", Vector2.ZERO), r)
+		var box := Rect2(c.x - tw * 0.5, c.y - th * 0.5, tw, th)
+		# 出框就不画（地图框外是压暗的世界，字压上去反而看不清）
+		if box.position.x < r.position.x or box.end.x > r.end.x:
+			continue
+		if box.position.y < r.position.y or box.end.y > r.end.y:
+			continue
+		var clash := false
+		for other in placed:
+			if other.intersects(box.grow(LABEL_GAP)):
+				clash = true
+				break
+		if clash:
+			continue
+		placed.append(box)
+		var base := Vector2(box.position.x, box.position.y + float(LABEL_FS))
+		draw_string(font, base + Vector2(1.0, 1.0), txt,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FS, LABEL_SHADOW)
+		draw_string(font, base, txt,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FS, LABEL_COL)
+
+
 func _draw() -> void:
 	if not open:
 		return
@@ -174,6 +310,7 @@ func _draw() -> void:
 	if tex != null:
 		draw_texture_rect(tex, r, false)
 	draw_rect(r, FRAME_COL, false, 2.0)
+	_draw_labels(r)
 
 	# 玩家：5px 黄点 + 朝向线（12px）
 	var p := map_point(player_pos, r)
