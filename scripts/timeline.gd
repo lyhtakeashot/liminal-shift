@@ -423,6 +423,15 @@ func _furniture_layers(fi: int) -> Array:
 	return layers
 
 
+## 家具碰撞缓存的唯一作废入口。
+## 为什么需要：「哪些家具存在」不是常量 —— 墙基暗龛这类隐藏家具在玩家收集到
+## 对应线索前不进 `furniture_rects()`，收集成功的那一瞬间它才出现（变成实心）。
+## 缓存不清就会「看得见、走不过去」，直到玩家跳帧或重开。
+## ⚠️ 别改成每帧清：A5 有 346 件家具，`furniture_free()` 单次全量重建实测 158ms。
+func invalidate_furniture_cache() -> void:
+	_furn_layers.clear()
+
+
 ## 空间轴移动。返回实际落点（可能因为撞墙或越界而小于期望位移）。
 func move_space(delta: Vector2) -> Vector2:
 	if delta == Vector2.ZERO:

@@ -166,6 +166,10 @@ func _try_open_diary() -> bool:
 		return false
 	if not bool(diary.call("try_open_at", tl)):
 		return false
+	# 翻开书会顺手入档一份副本 ⇒ 同 _do_inspect：新证据可能让隐藏家具现身，
+	# 家具碰撞缓存得作废，否则看得见走不过去。
+	if tl != null:
+		tl.invalidate_furniture_cache()
 	# 音效与入档都在 try_open_at() 里做过了，这里只补「让开 HUD」
 	_set_hud_hidden(true)
 	return true
@@ -530,6 +534,10 @@ func _collect_evidence(h: Dictionary, f: FrameData) -> void:
 		# 同年代已经记过了 → 什么都不做（去重）。
 		return
 	EvidenceStore.save()
+	# 新证据可能让「隐藏家具」现身（墙基暗龛）⇒ 家具碰撞缓存必须作废，
+	# 否则画面里已经有了、人却走不过去，直到跳帧才恢复。
+	if tl != null:
+		tl.invalidate_furniture_cache()
 	# A1：真正写进档案的那一下响（RESULT_DUPLICATE 上面已经 return，重复检视不响）。
 	Aud.play("collect")
 	if archive != null:
