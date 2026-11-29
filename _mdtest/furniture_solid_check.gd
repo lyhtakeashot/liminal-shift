@@ -13,6 +13,8 @@ extends SceneTree
 ##   ③ 房屋门洞 / 院门可走（全帧全栋，逐格）
 ##   ④ 院子空地可走（每栋至少一格，且与改动前一致）
 ##   ⑤ 随机抽 20 件家具：中心 + 四条边内缩 2px 共 5 点全部不可走
+##      （门洞再外放一格内的采样点除外 —— 2026-11-29 修门时加了 in_door_near 豁免，
+##        这些点改由「门洞一格内家具必须可走」的正向用例断言）
 ## 附加（不改门禁口径，只为交代差额与手感）：
 ##   · standable 改前 / 改后（greybox 同一套扫描网格）+ 差额逐点归因
 ##   · 撞家具的滑动：顶住后横移照常（不能卡死原地抖动）
@@ -261,10 +263,16 @@ func _standable(tl) -> void:
 	var mismatch := 0
 	for i in 400:
 		var p := Vector2(rng.randf_range(40, 4760), rng.randf_range(240, 3560))
-		var want: bool = tl.in_world(p) and tl.frames[2].is_free(p) and tl.furniture_free(p)
+		# 2026-11-29 修门后 solid_free() 多了两级豁免（timeline.gd）：
+		#   墙层：门洞 ±DOOR_SLACK、拆墙残留(demolished) —— in_door_corridor / in_rubble
+		#   家具层：门洞再外放一格（DOOR_FURN_REACH）—— in_door_near
+		# 判据随之改写为实际语义；furniture_free() 本身没动（[1] 的 before/after 口径不受影响）。
+		var wall_ok: bool = tl.frames[2].is_free(p) or tl.in_door_corridor(p) or tl.in_rubble(p)
+		var furn_ok: bool = tl.furniture_free(p) or tl.in_door_near(p)
+		var want: bool = tl.in_world(p) and wall_ok and furn_ok
 		if tl.is_walkable(p) != want:
 			mismatch += 1
-	_ok(mismatch == 0, "is_walkable = 界内 && 墙 free && 家具 free（400 个随机点，不符 %d）" % mismatch)
+	_ok(mismatch == 0, "is_walkable = 界内 && 墙 free(或门洞/拆墙) && 家具 free(或门洞一格内)（400 个随机点，不符 %d）" % mismatch)
 	_reach(tl)
 
 
@@ -546,6 +554,8 @@ func _random_furniture(tl) -> void:
 
 	var bad: Array = []
 	var houses: Dictionary = {}
+	var door_pts: Array = []
+	var door_blocked: Array = []
 	for k in 20:
 		var item: Dictionary = all[int(idx[k])]
 		var rc: Rect2 = item["rect"]
@@ -562,6 +572,18 @@ func _random_furniture(tl) -> void:
 		]
 		var pbad := 0
 		for p in pts:
+			# 2026-11-29 修门：门洞再外放一格内的家具按设计是让路的（timeline.in_door_near），
+			# 这类采样点挪到下面的正向用例里断言「必须可走」，不再要求「必须不可走」。
+			if tl.in_door_near(p):
+				# 只断言「家具层让路」有效；墙层照旧不许穿（有的门洞豁免区会垂进旁边
+				# 另一栋/同一栋的墙体里，那种点本来就该被墙挡住）。
+				var wall_ok_here: bool = tl.frames[int(item["fi"])].is_free(p) \
+					or tl.in_door_corridor(p) or tl.in_rubble(p)
+				if wall_ok_here:
+					door_pts.append(p)
+					if not tl.is_walkable(p):
+						door_blocked.append(p)
+				continue
 			if tl.is_walkable(p):
 				pbad += 1
 		houses[String(item["house"])] = int(houses.get(String(item["house"]), 0)) + 1
@@ -569,8 +591,10 @@ func _random_furniture(tl) -> void:
 			bad.append("%s/%s %s 有 %d/5 点可走" % [
 				tl.frames[int(item["fi"])].id, String(item["house"]),
 				String(item["name"]), pbad])
-	_ok(bad.is_empty(), "20 件 × 5 点 = 100 个采样点全部不可走（可走 %d 件：%s）" % [
-		bad.size(), str(bad)])
+	_ok(bad.is_empty(), "20 件 × 5 点 = %d 个采样点全部不可走（跳过门洞豁免 %d 点，可走 %d 件：%s）" % [
+		100 - door_pts.size(), door_pts.size(), bad.size(), str(bad)])
+	_ok(door_blocked.is_empty(), "正向：门洞一格内、墙层不挡的家具采样点必须可走（%d 点，不可走 %d）" % [
+		door_pts.size(), door_blocked.size()])
 	_note("抽样分布：%s" % str(houses))
 
 
