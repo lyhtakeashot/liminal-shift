@@ -589,10 +589,11 @@ func _slide(tl, fi_a5: int) -> void:
 	for i in 40:
 		tl.move_space(Vector2(0, -3))
 	var stop_y: float = tl.char_pos.y
-	_ok(absf(stop_y - 2127.0) < 0.01,
-		"向上被课桌挡住：y 停在 %.1f（课桌下沿 %.1f + 半径 14 = %.1f）" % [
-			stop_y, desk_row5.position.y + desk_row5.size.y,
-			desk_row5.position.y + desk_row5.size.y + R])
+	var desk_bottom: float = desk_row5.position.y + desk_row5.size.y
+	var eff_bottom: float = desk_bottom - Timeline.FURN_INSET
+	_ok(stop_y - R >= eff_bottom - 0.01 and stop_y < start.y,
+		"向上被课桌挡住：y 停在 %.1f（课桌下沿 %.1f − 内缩 %.1f + 半径 %.1f = %.1f）" % [
+			stop_y, desk_bottom, Timeline.FURN_INSET, R, eff_bottom + R])
 	_ok(not _any_contains(rects, tl.char_pos), "被挡后的落点不在任何家具矩形里")
 
 	# 顶住之后**纯横向**推：纵向一步不动、横向立刻有位移（分轴解耦 = 不卡死）

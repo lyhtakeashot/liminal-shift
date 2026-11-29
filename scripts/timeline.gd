@@ -213,6 +213,10 @@ func solid_free(at: Vector2) -> bool:
 ##      用方框粗筛会把「靠墙那件家具」的碰撞扩散到墙外，门就堵了。
 ##   2) 精筛：只在这栋的家具矩形里逐一求交。
 ## 家具层按帧下标缓存（_furn_layers），同一帧同一栋只展开一次。
+## 家具碰撞矩形向内收缩量（像素）。见 furniture_free() 里的注释。
+const FURN_INSET := 4.0
+
+
 func furniture_free(at: Vector2) -> bool:
 	var layers := _furniture_layers(index)
 	if layers.is_empty():
@@ -225,7 +229,9 @@ func furniture_free(at: Vector2) -> bool:
 		if not lot.has_point(at):
 			continue
 		for rect in ld["rects"]:
-			if (rect as Rect2).intersects(probe):
+			# 家具矩形向内收 4px：否则 32px 行距 - 28px 人身 => 走道只剩 4px，教室几乎无法通行。
+			# 收缩后走道 12px，仍不可能穿过家具中心。
+			if (rect as Rect2).grow(-FURN_INSET).intersects(probe):
 				return false
 	return true
 
