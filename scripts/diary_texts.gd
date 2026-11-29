@@ -105,12 +105,45 @@ static func mill_fake_only() -> Dictionary:
 ##   "mill"      两本对照（A3 起，真本出土之后）      → mill_pair()
 ##   "mill_fake" 只有假本（A1/A2，原稿不在磨坊）      → mill_fake_only()
 ## 数据侧对应 `data/frames.json` 里各帧 hotspots 的 `"diary"` 值。
+## 周有田的往来账（A5 校史室那只木箱里翻出来的）。
+## 两页都是真页：左＝民国十六年那一页，右＝民国三十五年那一页，相隔十九年。
+## 没有"假本/真本"之分，所以标题不用 假本/真本 那套。
+static func zhou_pair() -> Dictionary:
+	return {"fake": ZHOU_EARLY, "raw": ZHOU_LEDGER,
+		"left_title": "民国十六年 · 前页", "right_title": "民国三十五年 · 后页"}
+
+
+static func zhou_evidence(year: int) -> Dictionary:
+	return {
+		"key": "《周有田往来账》",
+		"name": "《周有田往来账》",
+		"source": "学校 · %d" % year,
+		"year": year,
+		"text": "一本没有封皮的旧账。民国十六年那页只记着一行：「陆婶来，取去伍元」。"
+			+ "民国三十五年那页记满四笔：「陆先生来，取去」。"
+			+ "同一双手，记了十九年。",
+	}
+
+
+## 按 book id 取对应证物卡（`diary_view.collect_copy` 用）。
+static func evidence_for(book_id: String, year: int, single: bool) -> Dictionary:
+	match book_id:
+		"zhou_ledger":
+			return zhou_evidence(year)
+		"mill_fake":
+			return mill_fake_evidence(year)
+		_:
+			return mill_fake_evidence(year) if single else mill_evidence(year)
+
+
 static func book(book_id: String) -> Dictionary:
 	match book_id:
 		"mill":
 			return mill_pair()
 		"mill_fake":
 			return mill_fake_only()
+		"zhou_ledger":
+			return zhou_pair()
 		_:
 			return {}
 

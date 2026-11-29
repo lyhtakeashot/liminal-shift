@@ -7515,7 +7515,7 @@
           1
         ],
         "note": "「沈氏捐建」牌匾钉在门厅外墙 · 他什么都不知道",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false,
         "wall_mounted": true
@@ -9522,7 +9522,7 @@
           1
         ],
         "note": "粮仓北口 · 挑粮上仓的木跳板，旁挂入库记数码单牌（拆墙后移来）",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -9684,7 +9684,7 @@
         "name": "水泥封层",
         "short": "封层",
         "rect": [
-          8,
+          9,
           12,
           1,
           1
