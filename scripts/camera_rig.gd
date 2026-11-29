@@ -39,6 +39,17 @@ const BAND_TOP := 516.0
 ## 再留 4px 余量：脚底最高只能到 512（任务书 §5 C1 的 -4px）。
 const SAFE_BOTTOM := BAND_TOP - 4.0
 
+## ── 室内视图（2026-11-29）────────────────────────────────────
+## 玩家在某栋房子屋体里时，镜头夹在**这一栋的 lot 内**（interior_limit 非空才生效）。
+## lot 比视口小 ⇒ 这一栋居中显示、四周纯黑（由 WorldView 的遮罩负责画黑）；
+## lot 比视口大 ⇒ 在 lot 内正常滑动。
+##
+## ⚠️ 放大档只给用户对比用，**默认必须是 1.0**：「1 格 = 32 屏幕像素」是项目底线，
+##    2× 会变成 1 格 = 64px 并和外部视图的像素密度不一致。
+const INTERIOR_ZOOM := 1.0
+
+var interior_limit := Rect2()   # 空 Rect2 = 户外（行为与加入室内视图之前逐字相同）
+
 var world_size := Vector2(1280, 720)
 var offset := Vector2.ZERO          # 当前镜头偏移（世界坐标）
 var frozen_offset := Vector2.ZERO   # 进入时间轴时冻结的视野
@@ -79,6 +90,7 @@ func _process(delta: float) -> void:
 	offset = offset.lerp(target, t)
 	_clamp_offset()
 	_sync_backdrop()
+	_sync_interior_limit()
 	_apply()
 
 
@@ -112,6 +124,9 @@ func _ease_axis(v: float, lo: float, hi: float) -> float:
 ##   ⇒ offset.y ≥ target_pos.y + FOOT_Y - SAFE_BOTTOM。
 ## 世界不够高、卡到南沿也满足不了时，宁可让相机滑出南沿（露边由 _draw 续底色）。
 func _clamp(v: Vector2) -> Vector2:
+	# 室内视图：夹的是「这一栋的 lot」，不夹世界（户外路径下面的代码逐字未变）。
+	if interior_limit.size.x > 0.0 and interior_limit.size.y > 0.0:
+		return _clamp_interior(v)
 	var max_off := (world_size - VIEWPORT).max(Vector2.ZERO)
 	var c := v.clamp(Vector2.ZERO, max_off)
 	# 退化分支：世界高度 ≤ 视口高度时 max_off.y == 0，整幅地图一屏尽收，镜头本来
@@ -129,8 +144,52 @@ func _clamp_offset() -> void:
 	offset = _clamp(offset)
 
 
+## 室内夹取：可见世界矩形 = VIEWPORT / INTERIOR_ZOOM。
+## 某一轴 lot 塞不下视口 ⇒ 该轴居中（`lo + size/2 - view/2`，允许为负：黑边）；
+## 塞得下 ⇒ 正常 clamp 到 [lo, lo + size - view]。
+func _clamp_interior(v: Vector2) -> Vector2:
+	var view: Vector2 = VIEWPORT / INTERIOR_ZOOM
+	var lo := interior_limit.position
+	var sz := interior_limit.size
+	var cx: float = lo.x + sz.x * 0.5 - view.x * 0.5
+	if sz.x > view.x:
+		cx = clampf(v.x, lo.x, lo.x + sz.x - view.x)
+	var cy: float = lo.y + sz.y * 0.5 - view.y * 0.5
+	if sz.y > view.y:
+		cy = clampf(v.y, lo.y, lo.y + sz.y - view.y)
+	return Vector2(cx, cy)
+
+
 func _apply() -> void:
+	# 放大档（INTERIOR_ZOOM ≠ 1）下屏幕坐标 = (世界 + position) * INTERIOR_ZOOM
+	#   ⇒ position = -offset * INTERIOR_ZOOM（**不是** -offset —— 缩放会把位移一起放大，
+	#   少乘一个 zoom 时屏幕会落到世界另一端，实测表现为「整屏一片地面色 + 屋子在画外」）。
+	#   为了像素对齐，先把 offset*zoom 落到整数（它的逆正好让 offset 落在 1/zoom 网格上）。
+	#   1.0 时走下面这条老路径（逐字未变）。
+	if INTERIOR_ZOOM != 1.0 and interior_limit.size.x > 0.0:
+		position = Vector2(
+			-floorf(offset.x * INTERIOR_ZOOM),
+			-floorf(offset.y * INTERIOR_ZOOM))
+		return
 	position = -offset.floor()
+
+
+## 室内视图的开关：只从兄弟节点 WorldView **只读**取「在不在屋里 / 这一栋的 lot」，
+## 与 _sync_backdrop() 同一套写法（不改 WorldView 一个字；world_view 才是判定的唯一主人）。
+## 值真变了才重算一次 —— 户外时 interior_limit 保持空 Rect2，一切走原路径。
+func _sync_interior_limit() -> void:
+	var wv := get_node_or_null("WorldView")
+	var r := Rect2()
+	if wv != null and bool(wv.call("is_interior")):
+		var lr: Variant = wv.call("interior_lot_rect")
+		if lr is Rect2:
+			r = lr
+	if r == interior_limit:
+		return
+	interior_limit = r
+	scale = Vector2(INTERIOR_ZOOM, INTERIOR_ZOOM) if r.size.x > 0.0 else Vector2.ONE
+	_clamp_offset()
+	_apply()
 
 
 ## 露边的底色/瓦片只在「帧 / 时间轴 / 年代色 / 世界尺寸」变化时重算，不每帧重绘。

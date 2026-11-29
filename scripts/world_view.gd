@@ -59,6 +59,21 @@ const EXTRUDE := 32.0
 ## 0.86 是实测的一档：再低屋里就发黑（地板上还有家具/线索框要看清）。
 const FLOOR_DARKEN := 0.86
 
+## ── 室内视图（2026-11-29 用户口径，lead 二次更正：不是半透压暗，是「进屋只看见这一栋」）──
+## 做法：坐标 1:1 不变，照常画完整帧，最后叠一层**不透明黑**，只挖出**当前这一栋的屋体
+## （wings）**：屋里正常亮度，屋外一律纯黑（看不到院子/邻居/树/路/NPC）。
+##   挖空区北沿抬一个 EXTRUDE —— 墙顶面与 base 图的「墙高那一格」都画在 hpos.y − 32，
+##   正好卡在 hpos.y 会把墙顶削掉（见 _draw_house_base / _draw_roof）。
+## 判定只认 _player_inside()（= wings 矩形），与「屋顶让开」同一口径：
+## 站在院子里不算进屋（院子是室外，不该黑屏），走出门口自然退出。
+## 不改绘制顺序、不碰 HUD（HUD 是另一个节点）、不重置玩家坐标。
+## interior_alpha 是 var 不是 const：测试要拿 0.0 当「无遮罩」基线，现场也方便临时关。
+const INTERIOR_FEATHER := 16.0     # 边缘柔化半格（纯黑与屋体之间的过渡，避免锯齿感）
+const INTERIOR_STEPS := 2          # 渐变段数
+const INTERIOR_FADE_TIME := 0.15   # 出入转场时长（秒）⇒ 60fps 下 9 帧
+const INTERIOR_MARGIN := 4096.0    # 纯黑向外画多远（盖住任何视口 + 相机滑出地图的那截）
+var interior_alpha := 1.0
+
 ## base 图里院子草皮的底色 = _ref/art/pixel_lib.py 的 PAL["grass"][1]（#74843f）。
 ## 逐栋的院子配色存在 _gen_shells.py 的 STYLE 表里（grass / dirt），代码里没有第二份，
 ## 所以运行时**读 base 图的像素**判定哪一格是草 —— 见 _cell_is_grass()。
@@ -119,6 +134,23 @@ var _p_walk_phase := 0.0
 var _p_phasing := false
 var _p_time := false
 
+# 室内视图运行状态：_iv_alpha 当前不透明度（0=户外，1=纯黑遮罩已满），
+# _iv_target 目标值，_iv_hole 挖空矩形（世界坐标；进屋那一刻取定，淡出期间保持不跳位）。
+var _iv_alpha := 0.0
+var _iv_target := 0.0
+var _iv_hole := Rect2()
+var _iv_dirty := true
+# 转场：_iv_alpha 从 _iv_from 线性走到 _iv_target（_iv_t 0→1）；_iv_curtain 是盖在最上面的
+# 全屏黑幕，走 0→1→0 的三角波 —— 屋体比视口小的时候相机会「居中」瞬移到一个具体位置，
+# 瞬移发生在黑幕最厚的那一帧，玩家看不到跳切。
+var _iv_from := 0.0
+var _iv_t := 0.0
+var _iv_curtain := 0.0
+var _iv_fading := false
+# 当前处于室内视图的房屋 id / 它的世界锚点（"" = 户外）。纯诊断 + 相机/时间轴要用。
+var interior_house := ""
+var interior_pos := Vector2.ZERO
+
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -138,6 +170,7 @@ func _ready() -> void:
 func show_frame(f: FrameData, is_time: bool) -> void:
 	frame = f
 	time_mode = is_time
+	_iv_dirty = true   # 换帧后 wings 会变 ⇒ 进没进屋要重算
 	queue_redraw()
 
 
@@ -151,6 +184,7 @@ func set_player_pos(p: Vector2) -> void:
 	if p.is_equal_approx(player_pos):
 		return
 	player_pos = p
+	_iv_dirty = true   # 进/出屋只看玩家坐标
 	queue_redraw()
 
 
@@ -159,7 +193,8 @@ func set_player_pos(p: Vector2) -> void:
 ## phasing 在第 5 位（这个位置原本放撞墙后仰量）：虚化的半透明由 player.gd 自己按这个布尔算。
 func set_player_state(p: Vector2, facing: Vector2, walking: bool, walk_phase: float,
 		phasing: bool, is_time: bool) -> void:
-	var changed := (not p.is_equal_approx(player_pos)) \
+	var moved := not p.is_equal_approx(player_pos)
+	var changed := moved \
 		or (not facing.is_equal_approx(_p_facing)) \
 		or (walking != _p_walking) \
 		or (not is_equal_approx(walk_phase, _p_walk_phase)) \
@@ -173,6 +208,8 @@ func set_player_state(p: Vector2, facing: Vector2, walking: bool, walk_phase: fl
 	_p_time = is_time
 	if player_ref != null:
 		player_ref.set("phasing", phasing)
+	if moved:
+		_iv_dirty = true    # 进/出屋只看玩家坐标（朝向/脚步不用重算）
 	if changed:
 		queue_redraw()
 
@@ -200,6 +237,7 @@ func _draw() -> void:
 
 	if not time_mode:
 		_draw_scene(Vector2.ZERO, Color(1, 1, 1, 1), 1.0, false)
+		_draw_interior_view()
 		return
 
 	# 色差：红往左、青往右，各偏 1px，低透明度
@@ -207,6 +245,8 @@ func _draw() -> void:
 	_draw_scene(Vector2(1, 0), Color(0.55, 0.85, 1.0, 1.0), 0.45, true)
 	_draw_scene(Vector2.ZERO, Color(1, 1, 1, 1), 1.0, true)
 
+	# 室内视图的纯黑遮罩压在整帧之上（含三遍色差），暗角再压在它之上。
+	_draw_interior_view()
 	_draw_vignette()
 
 
@@ -1480,3 +1520,163 @@ func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
 	draw_rect(body_r, edge, false, 1.0)
 	draw_circle(head_c, 7.0, body)
 	draw_circle(head_c, 7.0, edge, false, 1.0)
+
+# ── 室内视图（用户 2026-11-29，lead 二次更正定案）────────────────────────────
+#
+# 口径：「进入房子后，外界的内容是要黑掉的」，而且不是压暗，是**只看得见这一栋**。
+# 做法：坐标 1:1 不变（玩家世界坐标一个像素都不动），整帧照常画完之后，在上面叠一层
+# **不透明纯黑**，只挖出当前这栋的**屋体（wings）**。屋里亮度不变，屋外一律看不见
+# ——院子、邻居、树、路、门外的 NPC 全被盖住，不用逐类判断「要不要画」。
+#
+# 触发只认 _player_inside()（= wings 矩形），和「屋顶让开」同一口径：
+#   · 站在院子里（lot 内、wings 外）＝室外，不切室内视图；
+#   · 走出门口 ⇒ 下一帧自动回外部视图；
+#   · 相邻两栋 lot 重叠时只认第一栋真正站进去的。
+#
+# 另外两件事不在本文件里（但都由这一份状态驱动）：
+#   · 相机夹在该栋 lot 内 ⇒ camera_rig.gd 的 _sync_interior_limit() 每帧从这里现读
+#     is_interior() / interior_lot_rect()（与它读 frame/year_tint 是同一套只读取值方式）；
+#   · 室内推时间轴 = 留在室内、坐标一像素不动（main.gd 的 _step_time() 只做「别被吸附走」）；
+#     切到的那一帧这栋房子不存在时，本文件的 refresh_interior() 自然找不到屋体 ⇒
+#     interior_house 置空 ⇒ 相机放开 + 遮罩淡出 = 自动退回外部地图（落点就是同一坐标）。
+#   本文件只负责「知道自己在不在室内」+ 画遮罩。
+#
+# 转场：_iv_alpha 从 _iv_from 线性走到目标，INTERIOR_FADE_TIME(0.15s，60fps 约 9 帧) 走完；
+# 同时叠一层 0→1→0 的全屏黑幕，把相机的「居中」瞬移藏起来。
+# 只有还在过渡时才 queue_redraw()，站定后不再重绘（与 set_player_state 的等值判断同一哲学）。
+
+## 每帧推进转场。player_pos / frame 由 main.gd 灌进来，这里只读。
+func _process(delta: float) -> void:
+	if frame == null:
+		return
+	if _iv_dirty:
+		refresh_interior()
+	if _iv_fading or not is_equal_approx(_iv_alpha, _iv_target):
+		step_interior_fade(delta)
+
+
+## 重算「现在在哪栋屋子里」。逐帧现算，不缓存布尔（wings 随帧变，house-spec §4.8.4）。
+func refresh_interior() -> void:
+	_iv_dirty = false
+	var hole := Rect2()
+	var who := ""
+	var at := Vector2.ZERO
+	if frame != null:
+		for sd in frame.shapes:
+			if String(sd.get("type", "")) != "house":
+				continue
+			var sid := String(sd.get("id", ""))
+			var data := HouseShape.house(sid)
+			if data.is_empty():
+				continue
+			var sp: Array = sd.get("pos", [0, 0])
+			var hpos := Vector2(float(sp[0]), float(sp[1]))
+			if _player_inside(data, hpos):
+				hole = _interior_hole_rect(data, hpos)
+				who = sid
+				at = hpos
+				break
+	if hole.size != Vector2.ZERO:
+		_iv_hole = hole     # 进屋那一刻取定：出门淡出期间洞口不许跳位
+		interior_house = who
+		interior_pos = at
+	else:
+		interior_house = ""
+	# ⚠️ 只有「目标真的变了」才重启转场：_iv_dirty 在走路时每帧都置（看的是玩家坐标），
+	# 每帧重启的话 _iv_t 永远回 0，淡入淡出根本走不完。
+	var nt := interior_alpha if hole.size != Vector2.ZERO else 0.0
+	if not is_equal_approx(nt, _iv_target):
+		_iv_from = _iv_alpha
+		_iv_t = 0.0
+		_iv_fading = true
+	_iv_target = nt
+
+
+## 把不透明度朝目标推进一步（独立成函数：转场帧数可以在测试里直接步进）。
+func step_interior_fade(delta: float) -> void:
+	if not _iv_fading:
+		_iv_from = _iv_alpha
+		_iv_t = 0.0
+		_iv_fading = true
+	_iv_t = minf(1.0, _iv_t + delta / INTERIOR_FADE_TIME)
+	_iv_alpha = lerpf(_iv_from, _iv_target, _iv_t)
+	# 黑幕用 pow(...,0.33)：上升段十几毫秒就压到 0.6 以上，把镜头「居中」的瞬移盖住。
+	_iv_curtain = pow(sin(_iv_t * PI), 0.33)
+	if _iv_t >= 1.0:
+		_iv_fading = false
+		_iv_curtain = 0.0
+		_iv_alpha = _iv_target
+	queue_redraw()
+
+
+## 是否处于室内视图（相机 / 时间轴 / HUD 都用这一个判据，别各判各的）。
+func is_interior() -> bool:
+	return interior_house != ""
+
+
+## 该栋的 lot 矩形（相机夹取用）。不在室内时返回空 Rect2。
+func interior_lot_rect() -> Rect2:
+	if interior_house == "":
+		return Rect2()
+	var data := HouseShape.house(interior_house)
+	if data.is_empty():
+		return Rect2()
+	return HouseShape.lot_rect(data, interior_pos)
+
+
+## 挖空矩形 = 屋体（wings 的并集），北沿再抬一个 EXTRUDE。
+## 为什么要抬：墙顶面与美术 base 图「墙高那一格」都画在 hpos.y − EXTRUDE
+## （见 _draw_house_base / _draw_roof），挖空区北沿压在 hpos.y 会把墙顶削掉。
+## 为什么用 wings 而不是 lot：lot 里是院子，院子是室外 —— 用户要的是「只看见这一栋房子」。
+func _interior_hole_rect(data: Dictionary, hpos: Vector2) -> Rect2:
+	var out := Rect2()
+	var first := true
+	for w in data.get("wings", []):
+		var r := Rect2(hpos + Vector2(float(w[0]), float(w[1])) * HouseShape.TILE,
+			Vector2(float(w[2]), float(w[3])) * HouseShape.TILE)
+		if first:
+			out = r
+			first = false
+		else:
+			out = out.merge(r)
+	if first:
+		return Rect2()
+	return Rect2(out.position - Vector2(0.0, EXTRUDE),
+		out.size + Vector2(0.0, EXTRUDE))
+
+
+## 画室内视图遮罩：挖空区外 INTERIOR_STEPS 圈由浅到纯黑，再外面一律 alpha=1 的纯黑。
+## 每一圈 = 外扩矩形减内扩矩形的「回」字形（4 条 rect 互不重叠 ⇒ alpha 不叠加）。
+func _draw_interior_view() -> void:
+	if _iv_alpha <= 0.002 or _iv_hole.size == Vector2.ZERO:
+		return
+	var step_w := INTERIOR_FEATHER / float(INTERIOR_STEPS)
+	for k in range(1, INTERIOR_STEPS + 1):
+		var inner := _iv_hole.grow(step_w * float(k - 1))
+		var outer := _iv_hole.grow(step_w * float(k))
+		var a := _iv_alpha * float(k) / float(INTERIOR_STEPS)
+		_iv_band(inner, outer, Color(0.0, 0.0, 0.0, a))
+	# 屋外：柔化圈以外一律纯黑（往外画 INTERIOR_MARGIN，足够盖住视口 + 相机滑出地图那截）
+	var far := _iv_hole.grow(INTERIOR_FEATHER + INTERIOR_MARGIN)
+	_iv_band(_iv_hole.grow(INTERIOR_FEATHER), far, Color(0.0, 0.0, 0.0, _iv_alpha))
+	# 转场黑幕：连屋体一起盖住（0→1→0），只在转场那 0.15s 里有值。
+	if _iv_curtain > 0.002:
+		draw_rect(Rect2(-Vector2(INTERIOR_MARGIN, INTERIOR_MARGIN),
+			size + Vector2(INTERIOR_MARGIN, INTERIOR_MARGIN) * 2.0),
+			Color(0.0, 0.0, 0.0, _iv_curtain))
+
+
+## 填「outer 减 inner」这一圈（上下两条整宽 + 左右两条夹在上下之间），4 个 draw_rect。
+func _iv_band(inner: Rect2, outer: Rect2, col: Color) -> void:
+	# 上
+	draw_rect(Rect2(outer.position,
+		Vector2(outer.size.x, inner.position.y - outer.position.y)), col)
+	# 下
+	draw_rect(Rect2(Vector2(outer.position.x, inner.end.y),
+		Vector2(outer.size.x, outer.end.y - inner.end.y)), col)
+	# 左
+	draw_rect(Rect2(Vector2(outer.position.x, inner.position.y),
+		Vector2(inner.position.x - outer.position.x, inner.size.y)), col)
+	# 右
+	draw_rect(Rect2(Vector2(inner.end.x, inner.position.y),
+		Vector2(outer.end.x - inner.end.x, inner.size.y)), col)
