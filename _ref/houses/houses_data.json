@@ -573,7 +573,8 @@
         "note": "墙后(西) · 真《水簿》油布包 A3 出土",
         "clue": true,
         "zone": "house",
-        "yard_building": false
+        "yard_building": false,
+        "hidden_until": "mill::账桌"
       },
       {
         "name": "账桌",
@@ -9426,7 +9427,8 @@
         "note": "墙后(西) · A2 空龛，A3 真《水簿》油布包从这里出土，龛已空",
         "clue": true,
         "zone": "house",
-        "yard_building": false
+        "yard_building": false,
+        "hidden_until": "mill::账桌"
       },
       {
         "name": "账桌",
