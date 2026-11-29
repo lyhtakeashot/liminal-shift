@@ -539,7 +539,23 @@ func _random_furniture(tl) -> void:
 	print("")
 	print("[6] ⑤ 随机 20 件家具：中心 + 四条边内缩 2px 全部不可走")
 	var all := _all_furniture(tl)
-	_ok(all.size() == 719, "全帧家具总数 719（45+52+81+195+346，实际 %d）" % all.size())
+	# 719 是**数据层**总数，必须钉死（防有人手滑删家具）。
+	# 但可见数会因「未揭晓的隐藏家具」少几件（磨坊 A2/A3 的墙基暗龛 = 2 件），
+	# 所以分成两条：数据总数不变 + 隐藏件数恰好等于该有的数量。
+	var raw_total := 0
+	for fi in tl.frames.size():
+		for s in tl.frames[fi].shapes:
+			var sd0: Dictionary = s
+			if String(sd0.get("type", "")) != "house":
+				continue
+			var data0 := HouseShape.house(String(sd0.get("id", "")))
+			if data0.is_empty():
+				continue
+			raw_total += (data0.get("furniture", []) as Array).size()
+	var hidden_n := raw_total - all.size()
+	_ok(raw_total == 719, "全帧家具总数 719（45+52+81+195+346，数据里实际 %d）" % raw_total)
+	_ok(hidden_n == 2, "未揭晓的隐藏家具恰好 2 件（磨坊 A2/A3 墙基暗龛），实际 %d 件；可见 %d" % [
+		hidden_n, all.size()])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261129
 	var idx: Array = []
