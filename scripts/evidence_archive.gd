@@ -1,5 +1,7 @@
 extends Control
 
+const L10nS = preload("res://scripts/l10n.gd")
+
 ## 证物档案界面（逆转裁判式「证物清单」）。
 ##
 ## 挂法：main.gd 动态建一个本节点挂在 Main（根 Control）下 —— 与 HUD 同层，
@@ -187,13 +189,13 @@ func _draw_title(p: Rect2, entries: Array) -> void:
 
 	# ⚠️ ty 已经是绝对 y（相对整屏），不要再加 p.position.y —— 加两次字会被裁到栏外。
 	var ty := p.position.y + 15.0 * UI
-	draw_string(font, Vector2(p.position.x + 10.0 * UI, ty), "证物档案 · 证据清单",
+	draw_string(font, Vector2(p.position.x + 10.0 * UI, ty), L10nS.l10n_t("证物档案 · 证据清单"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.95, 0.82, 0.60))
 
 	var obs_total := 0
 	for e in entries:
 		obs_total += (e as Dictionary).get("observations", []).size()
-	var cnt := "已收集 %d 件 · %d 条观察" % [entries.size(), obs_total]
+	var cnt := L10nS.l10n_t("已收集 %d 件 · %d 条观察") % [entries.size(), obs_total]
 	var cw: float = font.get_string_size(cnt, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 	draw_string(font, Vector2(p.position.x + p.size.x - cw - 10.0 * UI, ty), cnt,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.72, 0.70, 0.63))
@@ -208,8 +210,8 @@ func _draw_list(p: Rect2, entries: Array) -> void:
 	var visible_n := int(maxf(1.0, floor(list_h / card_h)))
 
 	if entries.is_empty():
-		var msg := "尚未收集任何证物。"
-		var msg2 := "靠近场景里的物件按 E 检视，证物会自动入档。"
+		var msg := L10nS.l10n_t("尚未收集任何证物。")
+		var msg2 := L10nS.l10n_t("靠近场景里的物件按 E 检视，证物会自动入档。")
 		draw_string(font, Vector2(p.position.x + 16.0 * UI, list_top + 24.0 * UI), msg,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.82, 0.80, 0.74))
 		draw_string(font, Vector2(p.position.x + 16.0 * UI, list_top + 42.0 * UI), msg2,
@@ -239,7 +241,7 @@ func _draw_list(p: Rect2, entries: Array) -> void:
 			draw_rect(Rect2(x, cy, w, card_h - 2.0 * UI),
 				Color(0.85, 0.68, 0.38, 0.90), false, 1.0 * UI)
 
-		var name := String(e.get("name", ""))
+		var name := _name_en(String(e.get("name", "")))
 		var key := String(e.get("key", ""))
 
 		var nx := x + 8.0 * UI
@@ -278,11 +280,11 @@ func _draw_detail(p: Rect2, entries: Array) -> void:
 	var x := p.position.x + 16.0 * UI
 	var y := p.position.y + TITLE_H * UI + 10.0 * UI
 
-	draw_string(font, Vector2(x, y + 12.0 * UI), String(e.get("name", "")),
+	draw_string(font, Vector2(x, y + 12.0 * UI), _name_en(String(e.get("name", ""))),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_BIG, Color(0.96, 0.86, 0.64))
 
 	var obs := sorted_observations(e)
-	draw_string(font, Vector2(x, y + 28.0 * UI), "已记录 %d 次观察" % obs.size(),
+	draw_string(font, Vector2(x, y + 28.0 * UI), L10nS.l10n_t("已记录 %d 次观察") % obs.size(),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.64, 0.62, 0.56))
 
 	draw_line(Vector2(x, y + 34.0 * UI), Vector2(p.position.x + p.size.x - 16.0 * UI, y + 34.0 * UI),
@@ -482,3 +484,17 @@ func _wrap(text: String, max_w: float) -> Array:
 	if cur != "":
 		out.append(cur)
 	return out
+
+
+## 证物卡名（磨坊 · 12 / 学校 · 31 / 《水簿》这类）按语言换文。
+## 只有「名 + 数字」这种有参数的走正则，其余直接查表；查不到原样返回。
+func _name_en(n: String) -> String:
+	if not L10nS.l10n_is_en():
+		return n
+	var re := RegEx.new()
+	re.compile("^(磨坊|学校) · (\\d+)$")
+	var m := re.search(n)
+	if m != null:
+		var base := L10nS.l10n_t(m.get_string(1) + " · %d")
+		return base % int(m.get_string(2))
+	return L10nS.l10n_t(n)
