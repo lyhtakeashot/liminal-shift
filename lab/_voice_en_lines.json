@@ -19,7 +19,7 @@
   "scene": "a1_bang",
   "i": 2,
   "zh": "甲：仁至义尽。陆家也认了。",
-  "en": "A: They did right by them. The Lus took it.",
+  "en": "A: They did right by them. The Lus accepted.",
   "voice": "英文女生",
   "frame": "a1_1926"
  },
@@ -35,7 +35,7 @@
   "scene": "a2_well",
   "i": 0,
   "zh": "甲：民国十五年那场大水，你还记得？",
-  "en": "A: You remember the great flood, the fifteenth year?",
+  "en": "A: You remember the great flood, the fifteenth year of the Republic?",
   "voice": "英文女生",
   "frame": "a2_1951"
  },
@@ -59,7 +59,7 @@
   "scene": "a2_well",
   "i": 3,
   "zh": "乙：可不就是。水嘛，说来就来。",
-  "en": "B: That's how. Water doesn't knock.",
+  "en": "B: That's how. Water doesn't knock. It just comes.",
   "voice": "英文女生",
   "frame": "a2_1951"
  },
@@ -75,7 +75,7 @@
   "scene": "a2_field",
   "i": 1,
   "zh": "乙：动锄头了？判了几年？",
-  "en": "B: Hoes? Did they get time for it?",
+  "en": "B: Hoes? Did they do time for it?",
   "voice": "英文男声",
   "frame": "a2_1951"
  },
@@ -91,7 +91,7 @@
   "scene": "a2_field",
   "i": 3,
   "zh": "乙：判了三年，当场就判了。人证物证都在。",
-  "en": "B: Three years, sentenced on the spot. Witnesses and all.",
+  "en": "B: Three years, sentenced on the spot. Witnesses and all the evidence.",
   "voice": "英文男声",
   "frame": "a2_1951"
  },
@@ -99,7 +99,7 @@
   "scene": "a3_field",
   "i": 0,
   "zh": "甲：老辈子的事，谁还记得。",
-  "en": "A: Who still remembers the old days.",
+  "en": "A: Who still remembers those days?",
   "voice": "英文女生",
   "frame": "a3_1976"
  },
@@ -115,7 +115,7 @@
   "scene": "a3_field",
   "i": 2,
   "zh": "甲：提什么提。地里的活还没干完。",
-  "en": "A: Said what. The field isn't finished.",
+  "en": "A: Said what about them. The field isn't finished.",
   "voice": "英文女生",
   "frame": "a3_1976"
  },
@@ -123,7 +123,7 @@
   "scene": "a3_field",
   "i": 3,
   "zh": "乙：也是。",
-  "en": "B: Fair enough.",
+  "en": "B: Yeah, fair enough.",
   "voice": "英文女生",
   "frame": "a3_1976"
  },
@@ -139,7 +139,7 @@
   "scene": "a4_site",
   "i": 1,
   "zh": "乙：什么东西？",
-  "en": "B: Something what?",
+  "en": "B: What kind of something?",
   "voice": "英文男声",
   "frame": "a4_2001"
  },
@@ -155,7 +155,7 @@
   "scene": "a4_site",
   "i": 3,
   "zh": "乙：那就别挖了呗。",
-  "en": "B: Then don't dig at all.",
+  "en": "B: Then just don't dig.",
   "voice": "英文男声",
   "frame": "a4_2001"
  },
@@ -179,7 +179,7 @@
   "scene": "a5_road",
   "i": 2,
   "zh": "甲：邪门。",
-  "en": "A: Uncanny.",
+  "en": "A: Cursed.",
   "voice": "英文女生",
   "frame": "a5_2026"
  },
@@ -187,7 +187,7 @@
   "scene": "a5_road",
   "i": 3,
   "zh": "乙：邪门。",
-  "en": "B: Uncanny.",
+  "en": "B: Bad luck.",
   "voice": "英文女生",
   "frame": "a5_2026"
  }

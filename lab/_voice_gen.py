@@ -55,16 +55,21 @@ VOICE_MAP = {
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="只生这些 zone（逗号分隔）")
+    ap.add_argument("--keys", default="", help="只生这些行（`scene_i` 逗号分隔，优先于 --only）")
     ap.add_argument("--dry", action="store_true", help="只打印，不调用 TTS")
     a = ap.parse_args()
 
     only = [s.strip() for s in a.only.split(",") if s.strip()]
+    keys = [s.strip() for s in a.keys.split(",") if s.strip()]
     os.makedirs(OUT_DIR, exist_ok=True)
     lines = json.load(open("lab/_voice_en_lines.json", encoding="utf-8"))
 
     todo, fails = [], []
     for ln in lines:
         scene, i = ln["scene"], int(ln["i"])
+        key = "%s_%d" % (scene, i)
+        if keys and key not in keys:
+            continue
         if only and scene not in only:
             continue
         if scene not in VOICE_MAP:
@@ -72,7 +77,7 @@ def main():
             continue
         voice = VOICE_MAP[scene][0 if i % 2 == 0 else 1]
         text = PREFIX_RE.sub("", ln["en"]).strip()
-        todo.append(("%s_%d" % (scene, i), text, voice))
+        todo.append((key, text, voice))
 
     print("PLAN %d 条" % len(todo))
     for key, text, voice in todo:
