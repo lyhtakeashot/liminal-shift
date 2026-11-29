@@ -21,11 +21,15 @@ extends SceneTree
 const Timeline = preload("res://scripts/timeline.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const AssetDraw = preload("res://scripts/asset_draw.gd")
+const FrameData = preload("res://scripts/frame_data.gd")
 
 const VIEW := Vector2(1280.0, 720.0)
 const UI := 2.0
-const RADIUS := 14.0      # frame_data.gd CHAR_RADIUS / player.gd RADIUS
-const FOOT := 14.0        # 脚底 = 角色中心 y + 14
+## 世界边界采样内缩量 = **碰撞半宽**，从 frame_data.gd 直读（2026-11-29：14 → 11，
+## 身体 28×28 → 22×22）。注意它和下面的 FOOT 不是一回事：FOOT 是精灵脚底偏移，
+## 仍然等于 player.gd 的 RADIUS(14)，那边一行没动，所以这里也不能跟着改 FOOT。
+var RADIUS := FrameData.CHAR_RADIUS
+const FOOT := 14.0        # 脚底 = 角色中心 y + 14（player.gd RADIUS，绘制锚点）
 const SHOT_DIR := "res://lab/_shots"
 
 var fails := 0
