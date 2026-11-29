@@ -43,6 +43,7 @@ const YEAR_TINTS: Array = [
 @onready var hud: Control = $HUD
 
 @onready var display: Node = $DisplayManager
+@onready var map_view: Control = $MapView   # M 键全屏大地图（场景节点，见 scenes/main.tscn）
 
 var tl: Timeline
 var archive: Control = null          # 证物档案界面（代码动态建，挂 Main 下）
@@ -149,7 +150,12 @@ func _make_outro() -> void:
 	hearsay.voice_stopped.connect(_on_hearsay_stop)
 	# H2 · 语音驱动节奏：字幕每帧问一句「这一句还在响吗」，播完才出下一行。
 	# hearsay.gd 里不能写 autoload 名 `Aud`（-s 单测 preload 时它还没注册），所以探针从这里注入。
-	hearsay.call("set_voice_probe", Callable(Aud, "is_voice_playing"))
+	# 注意：这里**不能**写成 Callable(Aud, ...) —— 把 autoload 当值引用，`-s` 单测下
+	# 编译期就报 Identifier not found: Aud（成员调用能过，作为值传参过不了）。
+	# 所以走字符串取节点，运行时才解析。
+	var aud_node := get_node_or_null("/root/Aud")
+	if aud_node != null:
+		hearsay.call("set_voice_probe", Callable(aud_node, "is_voice_playing"))
 
 
 ## 脚下那一格如果是一条「书」热点，就翻开它。返回是否翻开了。
@@ -245,6 +251,7 @@ func _process(delta: float) -> void:
 	# 归档表自己吃 ↑↓←→ / Tab / Enter / Esc / F（见 ending_form.gd 的 _handle_keys）。
 	if (archive != null and archive.is_open()) or (diary != null and diary.is_open()) \
 			or (ending_form != null and ending_form.is_open()) \
+			or (map_view != null and map_view.is_open()) \
 			or (outro != null and bool(outro.call("is_playing"))):
 		player.walking = false
 		_set_hud_hidden(true)
@@ -377,7 +384,7 @@ func _process_time(delta: float) -> void:
 		_step_active = true
 		_repeating = false
 		_hold_time = 0.0
-		tl.step_time(dir)
+		_step_time(dir)
 		_after_time_step()
 		return
 
@@ -387,14 +394,31 @@ func _process_time(delta: float) -> void:
 		if _hold_time >= STEP_DELAY:
 			_repeating = true
 			_hold_time = 0.0
-			tl.step_time(dir)
+			_step_time(dir)
 			_after_time_step()
 		return
 
 	if _hold_time >= STEP_INTERVAL:
 		_hold_time -= STEP_INTERVAL
-		tl.step_time(dir)
+		_step_time(dir)
 		_after_time_step()
+
+
+## 室内推时间轴（2026-11-29 lead 三次定稿）：**留在室内、坐标一像素不动**，只是当前帧变了。
+## 房屋是完整地图的一部分 ⇒ 室内家具/墙体随年份刷新（world_view 每次换帧自己重算）。
+## 这里只做一件事：`tl.step_time()` 换帧后会把 char_pos 吸附到新帧的「就近可站格」，
+## 室内必须原样保留坐标，否则「同一年、同一栋、同一个位置」就不成立了。
+## 兜底（切到的那一帧这栋房子压根不存在）不需要这里写：world_view.refresh_interior()
+## 换帧后找不到屋体 ⇒ interior_house 置空 ⇒ 相机放开、遮罩 150ms 淡出 = 自动回外部地图，
+## 落点本来就是映射后的同一坐标。
+func _step_time(dir: int) -> void:
+	var was_inside: bool = world.is_interior()
+	var keep: Vector2 = tl.char_pos
+	tl.step_time(dir)
+	if was_inside:
+		tl.char_pos = keep
+		player.position = keep
+		camera_rig.set_target(keep)
 
 
 func _after_time_step() -> void:
