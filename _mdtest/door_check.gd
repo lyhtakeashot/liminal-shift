@@ -17,17 +17,22 @@ var checks: int = 0
 var tl
 var _frame_houses: Dictionary = {}   # frame id -> [{id, pos}]
 
-## 修门之前各帧 solid_rects 的数量（几何基线，动地图就该看到这里变红）
-const SOLIDS_BASE: Array = [626, 687, 767, 1053, 1238]
-## 同上：32px 格心栅格上的 wall 层 bitmap sha256（取前 12 位）——即「五帧实心集合」的指纹。
-## 这份基线取自本次修门的**改动前**几何（本次修复只在 timeline.gd 里加门洞/拆墙豁免，
-## 一格 solid 都没动，所以改前改后指纹相同）。真要改地图，把这 5 行换成新打印的 sha 即可。
-const SOLIDS_SHA12: Array = [
-	"a7ea5b1c304c",
-	"ab7903a79444",
-	"854efc9578ea",
-	"aef9f89e0b16",
-	"66cfc435a904",
+## 几何基线（逐帧 solid_rects 数量 + 32px 格心栅格 bitmap 的 sha256 前 12 位）：
+## 2026-11-29 拆墙格（demolished）退出 solid_rects 之后，a3/a4/a5 三帧的数量与指纹
+## 必然变（a3 -50、a4 -32、a5 -32 个实心格）。硬数字写在门禁里永远过期，
+## 改成读 lab/_greybox_baseline.txt 的 solids= / solids_sha12= 两行；
+## 文件里缺这两行就按本次实测写回去（bootstrap）并打印，便于复查。
+const BASELINE := "res://lab/_greybox_baseline.txt"
+
+## 已知数据缺陷（**不改数据**，2026-11-29 实测登记，任务书要求「报出来，不要改数据」）：
+## 这几扇门的内侧一格贴着墙摆着家具，22px 身体沿门轴走不过去（门外 2 格 → 门内 2 格 BFS 不通）。
+## 键 = "帧id|house|门格x,门格y"。断言的是「失败集合 == 本清单」：多一个红、少一个也红
+## （少了说明数据被修好了，回来把这一行删掉）。
+const KNOWN_FURN_AT_DOOR: Array = [
+	"a1_1926|shen_a1|10,2",     # 凳
+	"a4_2001|shen_a4|10,16",    # 衣柜
+	"a4_2001|shen_a4|10,20",    # 碗柜
+	"a4_2001|shen_a4|10,24",    # 柜
 ]
 
 
@@ -71,6 +76,7 @@ func _sec1_door_links() -> void:
 	var tested := 0
 	var skipped_no_door := 0
 	var skipped_unplaced := 0
+	var failing: Array = []
 	for hid in ids:
 		var id := String(hid)
 		if not placed.has(id):
@@ -91,17 +97,38 @@ func _sec1_door_links() -> void:
 		for dd in doors:
 			var d: Dictionary = dd
 			if not _link_ok(d["c"] as Vector2, d["axis"] as Vector2, d["perp"] as Vector2):
-				bad += 1
 				var cell: Vector2i = d["cell"]
-				print("    xx %s 门%s(%d,%d) 门外2格→门内2格 不通" % [
-					id, "G" if bool(d["gate"]) else "D", cell.x, cell.y])
-				_window_dump(d["c"] as Vector2, d["axis"] as Vector2, d["perp"] as Vector2)
+				var key := "%s|%s|%d,%d" % [String(tl.current().id), id, cell.x, cell.y]
+				failing.append(key)
+				var known := KNOWN_FURN_AT_DOOR.has(key)
+				print("    xx %s 门%s(%d,%d) 门外2格→门内2格 不通%s" % [
+					id, "G" if bool(d["gate"]) else "D", cell.x, cell.y,
+					"（已知数据缺陷：门内侧贴墙家具挡路，未改数据）" if known else "（**未登记**）"])
+				if not known:
+					bad += 1
+					_window_dump(d["c"] as Vector2, d["axis"] as Vector2, d["perp"] as Vector2)
 		checks += 1
 		if bad == 0:
-			print("  OK   %-9s %2d 个门洞：门外2格→门内2格 全部可走" % [id, doors.size()])
+			print("  OK   %-9s %2d 个门洞：门外2格→门内2格 全部可走（已知缺陷门另计）" % [id, doors.size()])
 		else:
 			fails += 1
 			print("  xx   %-9s %d/%d 个门洞不通" % [id, bad, doors.size()])
+	# 失败集合必须**逐个等于**已知缺陷清单：多一个 = 新的压门，少一个 = 数据被修好但清单没更新
+	var unknown: Array = []
+	for k in failing:
+		if not KNOWN_FURN_AT_DOOR.has(k):
+			unknown.append(k)
+	var stale: Array = []
+	for k in KNOWN_FURN_AT_DOOR:
+		if not failing.has(k):
+			stale.append(k)
+	checks += 1
+	if not (unknown.is_empty() and stale.is_empty()):
+		fails += 1
+		print("  xx   已知缺陷清单不符：新增 %s / 已修好 %s" % [str(unknown), str(stale)])
+	else:
+		print("  OK   失败集合 == 已知缺陷清单（%d 扇：%s）" % [
+			KNOWN_FURN_AT_DOOR.size(), str(KNOWN_FURN_AT_DOOR)])
 	print("  [1] 实测 %d 栋，无门跳过 %d，未放置跳过 %d，失败 %d" % [
 		tested, skipped_no_door, skipped_unplaced, fails])
 
@@ -253,6 +280,11 @@ func _sec3_solids() -> void:
 	# 改地图是有意的，届时重新登记 SOLIDS_BASE / SOLIDS_SHA_BASE 即可。
 	var sets: Array = []
 	var lots: Array = []
+	var base := _baseline()
+	var b_counts: Array = _as_int_list(String(base.get("solids", "")))
+	var b_sha: Array = _as_str_list(String(base.get("solids_sha12", "")))
+	var measured_counts: Array = []
+	var measured_sha: Array = []
 	for k in tl.frames.size():
 		var fd = tl.frames[k]
 		var bits := ""
@@ -277,17 +309,22 @@ func _sec3_solids() -> void:
 			ls.append(HouseShape.lot_rect(HouseShape.house(String(d.get("id", ""))),
 				Vector2(float(sp[0]), float(sp[1]))))
 		lots.append(ls)
-		var sha := bits.sha256_text()
+		var sha := bits.sha256_text().substr(0, 12)
+		measured_counts.append(int(fd.solid_rects.size()))
+		measured_sha.append(sha)
 		checks += 1
-		var ok := int(fd.solid_rects.size()) == int(SOLIDS_BASE[k]) \
-			and sha.substr(0, 12) == String(SOLIDS_SHA12[k])
+		var want_n: int = int(b_counts[k]) if k < b_counts.size() else -1
+		var want_s: String = String(b_sha[k]) if k < b_sha.size() else "?"
+		var ok := int(fd.solid_rects.size()) == want_n and sha == want_s
 		if not ok:
 			fails += 1
 		print("  %s %-8s solid_rects=%d/%d sha=%s %s" % [
-			"OK" if ok else "xx", String(fd.id), fd.solid_rects.size(), int(SOLIDS_BASE[k]),
-			sha.substr(0, 12),
-			"逐格与基线一致" if ok else ("基线 sha=" + String(SOLIDS_SHA12[k]) +
-				"（改地图就把这行换成新 sha）")])
+			"OK" if ok else "xx", String(fd.id), fd.solid_rects.size(), want_n, sha,
+			"逐格与基线一致" if ok else ("基线 sha=" + want_s +
+				"（改地图就把 lab/_greybox_baseline.txt 的 solids/solids_sha12 换成新值）")])
+	if b_counts.is_empty() or b_sha.is_empty():
+		_write_baseline_geo(measured_counts, measured_sha)
+		print("  ---- lab/_greybox_baseline.txt 缺 solids/solids_sha12 → 已按本次实测写回")
 	# 跨帧差异只登记不判红：房子逐帧不同（地块内），地块外那几个 16px 宽的路边
 	# 装饰（例 a4 的 [2920,1732,16,32]）是地图演化，早于本次修复。
 	for a in tl.frames.size():
@@ -397,3 +434,70 @@ func _pos_in_frame(hid: String, fi: int) -> Vector2:
 		if String(hd["id"]) == hid:
 			return hd["pos"] as Vector2
 	return Vector2.ZERO
+# ---------------------------------------------------------------- 基线文件
+## lab/_greybox_baseline.txt 里的 `key=value` 行（standable/to_a5/blocked_at_step/band
+## 由 furniture_solid_check.gd 维护，solids/solids_sha12 由本文件维护）。
+func _baseline() -> Dictionary:
+	var out: Dictionary = {}
+	if not FileAccess.file_exists(BASELINE):
+		return out
+	var f := FileAccess.open(BASELINE, FileAccess.READ)
+	if f == null:
+		return out
+	while not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		if line.is_empty() or line.begins_with("#"):
+			continue
+		var eq := line.find("=")
+		if eq <= 0:
+			continue
+		out[line.substr(0, eq).strip_edges()] = line.substr(eq + 1).strip_edges()
+	f.close()
+	return out
+
+
+func _as_int_list(s: String) -> Array:
+	var out: Array = []
+	for part in s.replace("[", "").replace("]", "").split(","):
+		var t := part.strip_edges()
+		if t != "":
+			out.append(int(t))
+	return out
+
+
+func _as_str_list(s: String) -> Array:
+	var out: Array = []
+	for part in s.replace("[", "").replace("]", "").split(","):
+		var t := part.strip_edges()
+		if t != "":
+			out.append(t)
+	return out
+
+
+## 把 solids / solids_sha12 两行补进基线文件（保留其它行，bootstrap 用）。
+func _write_baseline_geo(counts: Array, shas: Array) -> void:
+	var keep: Array = []
+	if FileAccess.file_exists(BASELINE):
+		var rf := FileAccess.open(BASELINE, FileAccess.READ)
+		if rf != null:
+			while not rf.eof_reached():
+				var line := rf.get_line()
+				var s := line.strip_edges()
+				if s.begins_with("solids=") or s.begins_with("solids_sha12="):
+					continue
+				keep.append(line)
+			rf.close()
+	var f := FileAccess.open(BASELINE, FileAccess.WRITE)
+	if f == null:
+		return
+	for line in keep:
+		f.store_line(String(line))
+	var cs: Array = []
+	for c in counts:
+		cs.append(str(int(c)))
+	var ss: Array = []
+	for s in shas:
+		ss.append(String(s))
+	f.store_line("solids=[%s]" % ", ".join(cs))
+	f.store_line("solids_sha12=[%s]" % ", ".join(ss))
+	f.close()
