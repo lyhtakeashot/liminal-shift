@@ -253,10 +253,13 @@ mill_a3：furniture_rects 19 → 20（差 1）、hotspots 5 → 6（差 1）
    **这一条我没有端到端跑过**（headless 里没有「边走边捡」的驱动），是读码结论。
 
 2. **任务书 §4 的 N2（`name=="墙基暗龛"`）是恒真断言。**
-   `furniture_rects()` 写的是 `"name": String(fd.get("short", fd.get("name", "")))`，暗龛的 `short`
-   是「暗龛」，所以 `name` 永远不是「墙基暗龛」。改数据**之前**跑一遍就能看到：N2 PASS，而
-   hotspots 里「暗龛」出现 2 次（暗龛明明还在）。我保留 N2 原样（照任务书），另加 **N2b** 用 `short`
-   名「暗龛」做真正会红的检查；`lab/_out_niche.txt` 那份「改数据前」的原始输出留着当证据。
+   `scripts/house_shape.gd:512` 写的是 `"name": String(fd.get("short", fd.get("name", "")))`，
+   暗龛的 `short` 是「暗龛」（manifest 里 `qiangji_ankan_1x4` 的 `short` 也是「暗龛」），
+   所以 `name` 永远不是「墙基暗龛」，N2 恒真。
+   证据：改数据**之前**我跑过一次（16:13:03），当时 `hotspots` 里「暗龛」命中 2 次（暗龛明明还在），
+   N2 却 PASS —— **但那份输出已经被后来的重跑覆盖掉了**（`lab/_out_niche.txt` 现在是终态那次），
+   所以这条靠的是 :512 这行代码，不是我手上还有的日志。我保留 N2 原样（照任务书），
+   另加 **N2b** 用 `short` 名「暗龛」做真正会红的检查。
 
 3. **`l10n_en.gd` 的键与任务书措辞相反**（见 §1.3）。如果将来有人按任务书字面把键改回「加句前的
    中文」，英文模式会静默回落中文，`l10n_check` L1 会立刻报 CJK —— 这也是我加 L1a 顺带覆盖到的唯一
@@ -269,13 +272,14 @@ mill_a3：furniture_rects 19 → 20（差 1）、hotspots 5 → 6（差 1）
    是逐位一致的 —— 见 §2.5。）
 
 5. **`asset_draw_check` 的「命中 176 条」是能对上账的，但不是我亲手拍的「改前」数值。**
-   该套只断言「命中 > 100」这类下限，所以红绿本身说明不了暗龛有没有从命中里消失。
-   我事后查了 manifest：`_ref/art/_assets_a1a3/_a1a3_assets.json` 里有
-   `{"id":"qiangji_ankan_1x4","short":"暗龛","w":1,"h":4,"houses":["mill_a2","mill_a3"]}`，
-   和数据里暗龛的 rect `[1,1,1,4]` 完全对齐 ⇒ 它**改前是能命中贴图的**。
-   而 A1–A3 原始家具数 = 45+52+81 = **178**（furniture_solid_check 打印的分帧数），
+   断言本身是下限：`_mdtest/asset_draw_check.gd:198` `_ok(matched > 100, "A1–A3 家具命中 manifest %d 条" % matched)`，
+   所以红绿本身说明不了暗龛有没有从命中里消失（177 / 176 / 170 都会绿）。
+   我事后查了 manifest：`_ref/art/_assets_a1a3/_a1a3_assets.json` 里有一条
+   `{"id":"qiangji_ankan_1x4","name":"墙基暗龛","short":"暗龛","w":1,"h":4,"houses":["mill_a2","mill_a3"],"path":"assets/village/props/qiangji_ankan_1x4.png"}`
+   —— `short`+`1×4` 和数据里暗龛的 rect `[1,1,1,4]` 完全对齐 ⇒ 它**改前是能命中贴图的**。
+   而 A1–A3 的家具原始数 = 45+52+81 = **178**（`furniture_solid_check` 打印的分帧数），
    现在命中 176 = 178 − 2 ⇒ 走掉的正是两栋磨坊各一件暗龛。
-   **这是我拿 manifest 反推的，不是「改前跑一遍拿到 178」**。
+   **这是我拿 manifest + 分帧数反推的，不是「改前跑一遍拿到 178」**。
 
 6. **`furniture_solid_check` 里 `standable 9665 → 9529 / to_a5 8177 → 7198` 这组诊断差值，我无法
    证明只受暗龛影响。** 它是「只算墙」vs「算墙+全部家具」的口径差（-979 的量级明显来自全部家具，
