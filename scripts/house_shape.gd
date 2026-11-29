@@ -23,6 +23,13 @@ const WALL_HALF := 16.0
 
 const DATA_PATH := "res://_ref/houses/houses_data.json"
 
+## 证物档案（2026-11-29「得知之前不可见」线）。
+## 家具字典带 `hidden_until` 键时，该证物没收集到之前这件家具**整个不存在**：
+## 不画（world_view 只吃 furniture_rects）、不可检视（hotspots）、不挡路
+## （timeline 的家具层也只吃 furniture_rects）。
+## ⚠️ 判据一律走字段，不写死家具名 —— 以后别的隐藏物直接加同样一行即可。
+const EvidenceStore = preload("res://scripts/evidence_store.gd")
+
 # ---- 配色（与 _ref/houses/gen_all_houses.py 的 C 表一致，占位块用）----
 const WALL_COLOR := Color("#8c6b4a")
 const WALL_TOP := Color("#c9a878")
@@ -65,7 +72,7 @@ const CLUE_TEXTS := {
 	},
 	"mill_a2": {
 		"墙基暗龛": "东数第三块砖，灰缝是新的。按了一下，砖往里陷了半分。",
-		"账桌": "同一本账簿，续了二十五年。字还是那么整齐。二月那页多出一行：未告陆家。三月那页夹着半张对折的纸，只剩上半截：……疑非陆万山……今夜去老井……",
+		"账桌": "同一本账簿，续了二十五年。字还是那么整齐。二月那页多出一行：未告陆家。三月那页夹着半张对折的纸，只剩上半截：……疑非陆万山……今夜去老井……西墙那块砖比别处新一截，敲上去是空的。",
 		"石磨": "石磨靠大厅西墙。上磨盘刻着一行字：沈氏丰源。底下一行小字，被谷粒磨得看不太清。",
 		"老井": "院子最南边那块地面比别处低半寸，插着一根界桩。桩上的字新刻的。桩边往下探半尺是空的，喊一声，回声不像一个井。",
 	},
@@ -81,7 +88,7 @@ const CLUE_TEXTS := {
 	},
 	"mill_a3": {
 		"墙基暗龛": "墙基里凿出一个方龛，空的。龛底往下陷了半寸，是一圈油布压出来的印子。",
-		"账桌": "同一本账簿还摊在桌上。纸发脆了，边角卷起来。最后几页空着，一个字也没有。",
+		"账桌": "同一本账簿还摊在桌上。纸发脆了，边角卷起来。最后几页空着，一个字也没有。西墙那块砖比别处新一截，敲上去是空的。",
 		"弃置石磨": "上磨盘卸下来靠在晒谷场角落，边缘凿着一圈字：沈氏丰源·一九五七。底下一行小字磨平了。",
 		"老井": "晒谷场正中那片地面比周围低一点，铺着水泥。边上一道没抹完的缝，能看见底下的石板角。",
 		"水泥封层": "水泥是三层。最上一层颜色新，底下两层缝里嵌着碎石灰。缝隙走向朝着场子西南。村东头别人家刚浇的地基，只有一层。",
@@ -406,6 +413,9 @@ static func hotspots(data: Dictionary, pos: Vector2, year: int = 0) -> Array:
 	var out: Array = []
 	for f in data.get("furniture", []):
 		var fd: Dictionary = f
+		# 条件渲染：hidden_until 指向的证物还没收集 → 这件家具此刻不存在（不可检视）。
+		if fd.has("hidden_until") and not EvidenceStore.is_collected(String(fd["hidden_until"])):
+			continue
 		if not bool(fd.get("clue", false)):
 			continue
 		var r: Array = fd.get("rect", [0, 0, 1, 1])
@@ -491,6 +501,9 @@ static func furniture_rects(data: Dictionary, pos: Vector2) -> Array:
 	var out: Array = []
 	for f in data.get("furniture", []):
 		var fd: Dictionary = f
+		# 条件渲染：hidden_until 指向的证物还没收集 → 不画、也不参与碰撞（不挡路）。
+		if fd.has("hidden_until") and not EvidenceStore.is_collected(String(fd["hidden_until"])):
+			continue
 		var r: Array = fd.get("rect", [0, 0, 1, 1])
 		out.append({
 			"rect": Rect2(
