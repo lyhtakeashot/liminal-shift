@@ -812,7 +812,7 @@
           3
         ],
         "note": "",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -896,7 +896,7 @@
           1
         ],
         "note": "少东房",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -938,7 +938,7 @@
           4
         ],
         "note": "",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -9001,7 +9001,7 @@
           3
         ],
         "note": "没人搬得动，桌面积了一层灰",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -9015,7 +9015,7 @@
           4
         ],
         "note": "砌死在墙里 · 锅早被拿走了",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -11189,7 +11189,7 @@
         "zone": "house",
         "note": "次卧 · 与椅子严格对调位置 · 贴南墙",
         "yard_building": false,
-        "clue": false
+        "clue": true
       },
       {
         "name": "饭桌",
@@ -11287,7 +11287,7 @@
         "zone": "house",
         "note": "客厅彩电 · 让开 (9,5) 卫生间门口",
         "yard_building": false,
-        "clue": false
+        "clue": true
       },
       {
         "name": "立式空调",
@@ -11343,7 +11343,7 @@
         "zone": "house",
         "note": "楼梯间杂物 · 让开 (11,2) 门口",
         "yard_building": false,
-        "clue": false
+        "clue": true
       },
       {
         "name": "坐便器",
@@ -11965,7 +11965,7 @@
           3
         ],
         "note": "长辈房 · 3×3 富家床，床头靠北墙",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -12091,7 +12091,7 @@
           1
         ],
         "note": "中堂 · 先祖牌位，祭祀",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -12203,7 +12203,7 @@
           1
         ],
         "note": "书房 · 写字台",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -12287,7 +12287,7 @@
           2
         ],
         "note": "耳房 · 储酒坛，北墙成排",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },
@@ -12315,7 +12315,7 @@
           2
         ],
         "note": "耳房 · 货架，长边贴西墙",
-        "clue": false,
+        "clue": true,
         "zone": "house",
         "yard_building": false
       },

@@ -315,6 +315,7 @@ func _l1(cases: Array) -> void:
 	_ok(bad_shape.is_empty(), "L1b 英文模式：多行块行数一致、{{}} 标记未被破坏")
 	for b in bad_text:
 		report.append("L1 %s | %s | %s" % [b[0], b[1], b[2]])
+		print("L1 %s | %s | %s" % [b[0], String(b[1]).substr(0, 60), String(b[2]).substr(0, 60)])
 	for b in bad_shape:
 		report.append("L1 %s | %s | %s" % [b[0], b[1], b[2]])
 
