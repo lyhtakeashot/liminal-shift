@@ -19,6 +19,16 @@ const FrameData = preload("res://scripts/frame_data.gd")
 # 走 l10n.gd 的 static 入口，没有 autoload 也能查到同一份表。
 const L10nS = preload("res://scripts/l10n.gd")
 
+# 顶条左上角显示的「年份 · 地点」。**不再显示帧 id**——`a2_1951` 这种内部标识
+# 玩家看不懂，是调试期留下的。缺键就只显示年份，不显示空破折号。
+const ERA_CAPTION := {
+	"a1_1926": "老井 · 坝下",
+	"a2_1951": "老井 · 田边",
+	"a3_1976": "田垄 · 粮站",
+	"a4_2001": "十字路口",
+	"a5_2026": "十字路口 · 小学",
+}
+
 var font: Font = ThemeDB.fallback_font
 
 var time_mode := false
@@ -196,7 +206,9 @@ func _draw_top_bar() -> void:
 	var axis_name := L10nS.l10n_t("空间轴 · SPACE") if not time_mode else L10nS.l10n_t("时间轴 · TIME")
 	var col := Color(0.85, 0.84, 0.78) if not time_mode else Color(0.95, 0.78, 0.62)
 	var ty := 13.0 * UI
-	draw_string(font, Vector2(8.0 * UI, ty), "%d · %s" % [year, frame_id],
+	var place := L10nS.l10n_t(String(ERA_CAPTION.get(frame_id, "")))
+	var stamp := "%d · %s" % [year, place] if place != "" else "%d" % year
+	draw_string(font, Vector2(8.0 * UI, ty), stamp,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(0.80, 0.78, 0.70))
 	# 居中项：按实际字宽居中，不再用写死的 -42 偏移（换字号后偏移量会错）
 	var aw := font.get_string_size(axis_name, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x

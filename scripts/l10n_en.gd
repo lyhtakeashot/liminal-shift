@@ -27,6 +27,12 @@ const EN := {
 	"简体中文": "Simplified Chinese",
 	"English": "English",
 	"返回": "Back",
+	# HUD 左上角「年份 · 地点」（原来显示的是帧 id，见 scripts/hud.gd 的 ERA_CAPTION）
+	"老井 · 坝下": "Old Well - by the dam",
+	"老井 · 田边": "Old Well - field edge",
+	"田垄 · 粮站": "Field ridge - granary",
+	"十字路口": "The crossroads",
+	"十字路口 · 小学": "Crossroads - village school",
 	"时间轴": "TIMELINE",
 	"↑ ↓ 选择 · Enter 确认 · 鼠标点击也可以": "↑ ↓ select · Enter confirm · mouse works too",
 	"↑ ↓ 选择 · Enter 确认 · Esc 返回": "↑ ↓ select · Enter confirm · Esc back",
