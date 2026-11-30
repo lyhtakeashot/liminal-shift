@@ -1537,6 +1537,11 @@ func _draw_vignette() -> void:
 func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
 		alpha_mul: float, grade: bool) -> void:
 	var p: Vector2 = np["pos"]
+	# 脚下接触阴影：与主角同一套观感（压扁椭圆），必须先画——画在身体之后会把脚背压暗。
+	# alpha 跟 alpha_mul 走，虚化/淡出时才不会留下一块实心黑。
+	draw_set_transform(p + offset + Vector2(0.0, 3.0), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, 13.0, Color(0.0, 0.0, 0.0, 0.26 * alpha_mul))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var nid := String(np.get("id", ""))
 	# 缓存 key 必须带帧名，否则 a1 的 w1 会被 a3 的 w1 顶掉。
 	var fid := String(frame.id) if frame != null else ""
