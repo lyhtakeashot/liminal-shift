@@ -11,5 +11,8 @@ blocked_at_step=[145, 118, 768, 397]
 band=240/240
 # 由 _mdtest/door_check.gd 维护：逐帧 solid_rects 数量 + 32px 格心 bitmap sha256 前 12 位。
 # 数量变化 = 实心格被合并/拆开；a3 -50、a4 -32、a5 -32 个实心格正是 demolished 那批。
-solids=[626, 687, 717, 1021, 1206]
-solids_sha12=[a7ea5b1c304c, ab7903a79444, 19437c7bc5b4, 9f6090cbc52e, a7719cc25e94]
+# 2026-11-30「磨坊 a3 两态」那次：合拢态把 x=1,y=1..4 四格封成墙（sealed_walls），
+# 起跑时账桌未入档 ⇒ 默认就是合拢态 ⇒ a3 实心格 717 → 721（+4，与 sealed_walls 数量相等；
+# 这四格两态都被围在屋里，从不计入 standable，故 standable/to_a5/blocked 均不变）。
+solids=[626, 687, 721, 1021, 1206]
+solids_sha12=[a7ea5b1c304c, ab7903a79444, 863ffa7671d3, 9f6090cbc52e, a7719cc25e94]
