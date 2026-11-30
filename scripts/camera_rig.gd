@@ -14,7 +14,11 @@ extends Node2D
 ##     所以 offset.y 还有一条由「玩家不能在字幕带里」决定的下界，**优先级高于
 ##     「相机不超出地图」**——相机允许滑出地图南沿，露出的那条由本节点自己
 ##     用地图底色 + 地面瓦片续上（见 _draw / _sync_backdrop），不会出现黑边。
-##   - 时间轴：进入那一刻冻结 offset，推帧时镜头完全不动（HANDOFF §2.4）。
+##   - **两条轴的取景中心不同（2026-11-30 camera-axis）**：
+##       · 空间轴 = 房屋 / 地图（跟随玩家 + 夹取）；
+##       · 时间轴 = **玩家**（屋内：0.25s 缓动到玩家正中，**不夹取**，允许越出 lot；
+##         时间轴内切帧 / 推帧 offset 逐位不变）；回空间轴时以房屋为中心 0.45s 平移回去。
+##     **户外**进/出时间轴与改前逐位相同（进冻结、出跟随），只改屋内这条路径。
 ##   - 像素对齐（floor）防止亚像素采样让像素画闪烁。
 
 const VIEWPORT := Vector2(1280, 720)
@@ -52,40 +56,35 @@ var interior_limit := Rect2()   # 空 Rect2 = 户外（行为与加入室内视�
 
 var world_size := Vector2(1280, 720)
 var offset := Vector2.ZERO          # 当前镜头偏移（世界坐标）
-var frozen_offset := Vector2.ZERO   # 进入时间轴时冻结的视野
+var frozen_offset := Vector2.ZERO   # 时间轴的取景：屋内 = 玩家正中；户外 = 进入那一刻的 offset
 var time_mode := false
 var target_pos := Vector2.ZERO      # 玩家世界坐标
 
-# ── 落位过渡（2026-11-29 cam-settle）──────────────────────────────
-## 问题：屋内切帧（1976 磨坊 → 2001 …lot 变了）或进屋/出屋时，`_clamp()` 的输入没变、
-## 但夹取矩形变了 ⇒ offset 被**直接搬到另一个值** ⇒ 整屏平移，而玩家世界坐标一格没动。
-## 观感 = 「主角瞬移」，和本作「位置不动、时间在动」的核心表达正面冲突。
+# ── 时间轴取景过渡（2026-11-30 camera-axis）────────────────────────────
+## 两条轴要的中心不一样：
+##   · 空间轴 = 房屋（屋内 `_clamp_interior`、户外 `_edge_ease` 的取景）；
+##   · 时间轴 = **玩家**（`target_pos - VIEWPORT * 0.5`，**不夹取**，允许越出 lot）。
 ##
-## 修法：检测到那两种变化的**同一帧**，offset **逐位保持**切之前那一帧的值（画面纹丝不动、
-## 玩家屏幕坐标零位移），再用 SETTLE_SEC 缓动到「这一栋整体显现」的常规夹取位置
-## （`_clamp(player_centered)`）。起点**不是** `player_centered`：屋内切帧根本没有黑幕
-## （`world_view.gd:1614` 的 `nt := interior_alpha if hole.size != Vector2.ZERO else 0.0`
-## —— 屋里到屋里 `nt` 不变、不重启转场，`_iv_curtain` 恒 0，`INTERIOR_FADE_TIME` 只盖进屋/出屋），
-## 所以切帧那一帧任何位移都是裸的，必须为零。
-## 过渡期间不再调用 `_clamp_offset()`（否则又被搬回瞬时值），只 `_sync_backdrop()` + `_apply()`。
+## 切入时间轴（仅屋内）：0.25s smoothstep 从当下 offset 移到玩家正中，之后**定死**；
+## 时间轴内切帧 / 推帧 offset 逐位不变 —— 「位置不动、时间在动」的直接兑现。
+## 切回空间轴（仅屋内）：0.45s smoothstep 平移回 `_clamp(player_centered)`，再交回跟随；
+## 过渡中玩家一动（>1px）立刻取消（人已经在走了，镜头该跟人走）。
+## **户外**两条路径都不进过渡：进 = 冻结当下 offset，出 = 常规跟随，与改前逐位相同。
 ##
-## ⚠️ 这是**体验参数**：只调这两个数，别的地方不用动（0.45s ≈ 27 帧 @60fps，
-##    够看清「房子整体显现」，又短到不打断「切帧」的干脆感）。
-const SETTLE_SEC := 0.45
+## ⚠️ 这两个时长是**体验参数**：只调 AXIS_IN_SEC / AXIS_OUT_SEC，别处不用动。
+##    0.25s ≈ 15 帧 @60fps：再短就是一帧跳过去，再长「切进时间轴」就拖沓了
+##    （切轴是本作的爽点，0.25s 已是「能看清它滑过去」的下限）。
+##    0.45s ≈ 27 帧：回空间轴要重新看整栋房子，比进屋慢一点才不晕。
+const AXIS_IN_SEC := 0.25
+const AXIS_OUT_SEC := 0.45
 
-## 落差（曼哈顿）小于这么多 px 就不进过渡：省掉一次看不出东西的 0.45s。
-## 典型来源：market 的 a4→a5 两帧 lot 完全相同（1344×896@(2464,320)），落差恒 0。
-const SETTLE_MIN_PX := 3.0
-
-## < 0 = 非过渡态（走原有逻辑，逐字未变）；[0, SETTLE_SEC) = 过渡中；到点收尾并归 -1。
-var settle_t := -1.0
-var settle_from := Vector2.ZERO   # 起点 = 切之前那一帧已经应用的 offset（逐位不变）
-var settle_to := Vector2.ZERO     # 这一栋整体显现的常规位置（= _clamp(player_centered)）
-
-var _settle_anchor := Vector2.ZERO  # 进入过渡时的 target_pos（玩家自己走 >1px 就取消过渡）
-var _settle_fresh := false          # 进入过渡的那一帧：offset 保持切前的值，不步进
-var _last_frame_id := ""            # 上一帧看到的 WorldView.frame.id（自己检测切帧，Main 不通知）
-var _frame_id_known := false
+## < 0 = 没有取景过渡；[0, _axis_dur) = 过渡中，到点收尾归 -1。
+var _axis_t := -1.0
+var _axis_from := Vector2.ZERO      # 过渡起点（= 当前 offset，逐位保留）
+var _axis_to := Vector2.ZERO        # 过渡终点
+var _axis_dur := AXIS_IN_SEC        # 本次过渡时长
+var _axis_out := false              # true = 回空间轴的过渡（只有它会被「玩家动了」取消）
+var _axis_anchor := Vector2.ZERO    # 触发时的玩家坐标，用来判定「玩家动了」
 
 # ── 露边补画（相机滑出地图南沿时用）────────────────────────────
 var _bg_col := Color(0.16, 0.15, 0.12)
@@ -106,91 +105,76 @@ func set_target(pos: Vector2) -> void:
 
 func set_time_mode(is_time: bool) -> void:
 	if is_time and not time_mode:
-		frozen_offset = offset   # 锁在切轴那一刻的视野
+		_sync_interior_limit(false)      # 认下当帧这一栋（切轴那一刻 WorldView 已刷新过）
+		if _is_interior():
+			# 屋内：以玩家为视角中心，0.25s 缓动过去（不夹取，允许越出 lot）。
+			frozen_offset = target_pos - VIEWPORT * 0.5
+			_start_axis_tween(frozen_offset, AXIS_IN_SEC, false)
+		else:
+			# 户外：与改前逐位相同 —— 锁在切轴那一刻的视野。
+			frozen_offset = offset
+	elif not is_time and time_mode:
+		_sync_interior_limit(false)
+		if _is_interior():
+			# 屋内：切回空间轴时以房屋为中心，0.45s 平移回去，之后交回跟随。
+			_start_axis_tween(_clamp(target_pos - VIEWPORT * 0.5), AXIS_OUT_SEC, true)
 	time_mode = is_time
 
 
+## 起一段取景过渡。过渡期间 offset 只由这条缓动决定（不跟随、不夹取）。
+func _start_axis_tween(to: Vector2, dur: float, is_out: bool) -> void:
+	_axis_from = offset
+	_axis_to = to
+	_axis_dur = dur
+	_axis_out = is_out
+	_axis_anchor = target_pos
+	_axis_t = 0.0
+
+
 func _process(delta: float) -> void:
-	# ① 落位过渡：自己检测「屋内切帧 / 进屋出屋」——WorldView 只读，Main 一个字不用改。
-	_detect_settle()
+	# ① 回空间轴的过渡中玩家一动（>1px）⇒ 立刻取消，本帧就交回常规跟随。
+	#    切入时间轴那一段不用这条：时间轴里玩家根本不能走（main.gd 只吃 W/S 推帧）。
+	if _axis_t >= 0.0 and _axis_out and target_pos.distance_to(_axis_anchor) > 1.0:
+		_axis_t = -1.0
 
-	# ② 取消：过渡中玩家自己挪了 >1px ⇒ 玩家在走，镜头该跟着走，立刻交回常规跟随。
-	if settle_t >= 0.0 and target_pos.distance_to(_settle_anchor) > 1.0:
-		settle_t = -1.0
-		_settle_fresh = false
-
-	# ③ 过渡态：offset 由 settle_from → settle_to 缓动，**不调 _clamp_offset()**。
-	if settle_t >= 0.0:
-		if _settle_fresh:
-			# 进入过渡的那一帧：offset 原样保持切之前那一帧的值（= settle_from），画面不动。
-			_settle_fresh = false
-			offset = settle_from
-		else:
-			settle_t += delta
-			var k := clampf(settle_t / SETTLE_SEC, 0.0, 1.0)
-			var e := k * k * (3.0 - 2.0 * k)      # smoothstep
-			offset = settle_from.lerp(settle_to, e)
-			if k >= 1.0:
-				# 收尾：落定在常规位置，交回下面的常规逻辑。
-				offset = settle_to
-				settle_t = -1.0
-				# 时间轴里冻结值也跟着落定，否则下一次 _process 又跳回旧冻结值。
-				if time_mode:
-					frozen_offset = settle_to
+	# ② 取景过渡：offset = from → to 的 smoothstep，**不调 _clamp_offset()**。
+	if _axis_t >= 0.0:
+		_axis_t += delta
+		var k := clampf(_axis_t / _axis_dur, 0.0, 1.0)
+		var e := k * k * (3.0 - 2.0 * k)      # smoothstep
+		offset = _axis_from.lerp(_axis_to, e)
+		if k >= 1.0:
+			offset = _axis_to                  # 收尾逐位落在终点
+			_axis_t = -1.0
 		_sync_backdrop()
+		_sync_interior_limit(false)            # 过渡期只认 lot，不夹取
 		_apply()
 		return
 
-	# ── 常规逻辑：以下每一行都与加入落位过渡之前**逐字等价** ──────────────
-	var target: Vector2
+	# ③ 时间轴：屋内 offset 钉在玩家正中（不夹取、不跟随、切帧逐位不变）；
+	#    户外保持改前的「冻结值 + 常规跟随公式」，两轴行为差只在这一处分支。
 	if time_mode:
-		target = frozen_offset
-	else:
-		target = _edge_ease(target_pos - VIEWPORT * 0.5)
+		if _is_interior():
+			offset = frozen_offset
+			_sync_backdrop()
+			_sync_interior_limit(false)
+		else:
+			var t := clampf(delta * FOLLOW, 0.0, 1.0)
+			offset = offset.lerp(frozen_offset, t)
+			_clamp_offset()
+			_sync_backdrop()
+			_sync_interior_limit(true)
+		_apply()
+		return
 
-	var t := clampf(delta * FOLLOW, 0.0, 1.0)
-	offset = offset.lerp(target, t)
+	# ── 常规空间轴：以下每一行都与加入室内视图之前**逐字等价** ──────────────
+	var target: Vector2 = _edge_ease(target_pos - VIEWPORT * 0.5)
+	var t2 := clampf(delta * FOLLOW, 0.0, 1.0)
+	offset = offset.lerp(target, t2)
 	_clamp_offset()
 	_sync_backdrop()
-	_sync_interior_limit()
+	_sync_interior_limit(true)
 	_apply()
-
-
-## 落位过渡的触发检测（只读 WorldView，不改它一个字）：
-##   ① interior_limit 变化（进屋 / 出屋）；
-##   ② WorldView.frame.id 变化 且 当前在室内（屋内切帧；lot 可能变了，也可能没变）。
-## 两者都只在**进入过渡的那一帧**把起点钉住 = 切之前那一帧已经应用的 `offset`，
-## 于是切帧那一帧 `offset` 逐位不变、玩家屏幕坐标零位移（屋内切帧没有黑幕兜底，见文件头）。
-## 落差（曼哈顿）< SETTLE_MIN_PX 直接不进过渡（`settle_t` 保持 -1，本次一帧都不缓动）；
-## 注意这时新 lot 已经认下来了，后面的常规 `_clamp_offset()` 用的是新 lot —— 正确。
-##
-## 为什么进屋/出屋那一路直接在这里认下新 lot、而不等 `_sync_interior_limit()`：
-## `settle_to` 要按**新的** lot 算；而 `_sync_interior_limit()` 顺带那次 `_clamp_offset()`
-## 正是本任务要修掉的那次瞬移，过渡态里不许发生。两个入口现在走完全相同的起点与落差判定。
-##
-## 还有一帧的时序差要交代：子节点 `_process` 晚于父节点 Main，WorldView 的
-## `refresh_interior()` 又晚于本节点的 `_process`，所以切帧那一帧读到的 `interior_house`
-## 还是上一帧的房子（旧 lot）。下一帧 lot 真变了会再触发一次 —— 两次的 `settle_from`
-## 都是同一个 `offset`（玩家没动、旧 lot 下也不夹取），观感上等于一次过渡，所以这里不做特殊处理。
-func _detect_settle() -> void:
-	var lim := _read_interior_limit()
-	var fid := _read_frame_id()
-	var limit_changed := lim != interior_limit
-	var frame_changed := _frame_id_known and fid != _last_frame_id
-	_frame_id_known = true
-	_last_frame_id = fid
-	if limit_changed:
-		_adopt_interior_limit(lim)
-	if not limit_changed and not (frame_changed and interior_limit.size.x > 0.0):
-		return
-	var centered := target_pos - VIEWPORT * 0.5   # 不夹取（lot 比视口小时允许为负）
-	settle_from = offset                          # ★ 切之前那一帧已经应用的值，逐位不动
-	settle_to = _clamp(centered)
-	if absf(settle_to.x - settle_from.x) + absf(settle_to.y - settle_from.y) < SETTLE_MIN_PX:
-		return                                    # 落差微不足道，不进过渡
-	_settle_anchor = target_pos
-	settle_t = 0.0
-	_settle_fresh = true
 
 
 ## 靠近世界边界时的「让位」：越贴近边界，相机跟得越慢，玩家自然偏离画面中心。
@@ -276,13 +260,22 @@ func _apply() -> void:
 ## 室内视图的开关：只从兄弟节点 WorldView **只读**取「在不在屋里 / 这一栋的 lot」，
 ## 与 _sync_backdrop() 同一套写法（不改 WorldView 一个字；world_view 才是判定的唯一主人）。
 ## 值真变了才重算一次 —— 户外时 interior_limit 保持空 Rect2，一切走原路径。
-func _sync_interior_limit() -> void:
+##
+## `clamp_now = false` 的调用方 = 时间轴 / 取景过渡：那两条路径里 offset 由缓动或
+## 「玩家正中」决定，**不许**在这里被 `_clamp_offset()` 搬走（屋内切帧 lot 会变，
+## 一旦夹取就是一次瞬时整屏平移）。只认 lot、不夹取。
+func _sync_interior_limit(clamp_now: bool = true) -> void:
 	var r := _read_interior_limit()
 	if r == interior_limit:
 		return
 	_adopt_interior_limit(r)
-	_clamp_offset()
-	_apply()
+	if clamp_now:
+		_clamp_offset()
+
+
+## 当前是不是在屋里（= 有 lot）。与 _clamp() 用同一个判据，别处也统一走这里。
+func _is_interior() -> bool:
+	return interior_limit.size.x > 0.0 and interior_limit.size.y > 0.0
 
 
 ## 只读取「当前这一栋的 lot」：不在室内 / 没有 WorldView ⇒ 空 Rect2（户外）。
@@ -294,17 +287,6 @@ func _read_interior_limit() -> Rect2:
 	if lr is Rect2:
 		return lr
 	return Rect2()
-
-
-## 只读取当前帧 id（切帧检测用；与 _sync_backdrop 同一套取法）。
-func _read_frame_id() -> String:
-	var wv := get_node_or_null("WorldView")
-	if wv == null:
-		return ""
-	var f: Variant = wv.get("frame")
-	if f == null:
-		return ""
-	return String(f.get("id"))
 
 
 ## 认下新的 lot（状态部分）。**不夹取**——调用方决定要不要 `_clamp_offset()`。
