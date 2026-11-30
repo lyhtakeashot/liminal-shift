@@ -2503,6 +2503,28 @@ def cmd_report():
             print("UNRESOLVED %s %dx%d" % t)
 
 
+def cmd_detail(only):
+    """给已生成的 props2 png 补「材质细节层」（2026-11-30 furn-art2）。
+
+    ⚠️ 为什么不在这里重画：本文件的 `PAL` 与磁盘上的 props2 png **不是同一套颜色**
+    （png 木系是 `#392A16/#5A4226/#7C5E3B/#997344/#BA9659`，PAL wood 是
+    `#3D2B14/#5F4423/#836038/#A2763F/#E0BD76`；`git log -S'392A16'` 全库无命中，
+    说明这批 png 不是当前版本脚本产出的）。走 `gen` 会把 144 张整体换色，
+    而这次任务只要求「补结构线」，不动色板 —— 所以细节层以磁盘 png 为底图叠加。
+
+    实现全在 `lab/_furn2_detail.py`（材质分派 + 1px 细节）与 `lab/_furn2_regen.py`
+    （批量、幂等、原地写回）。这里只做入口，方便以后 `gen` 之后顺手补一遍。
+    """
+    import importlib.util
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("_furn2_regen",
+                                                  os.path.join(here, "_furn2_regen.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.main(["gen"] + (["--slugs", ",".join(sorted(only))] if only else []))
+
+
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else "report"
@@ -2530,10 +2552,12 @@ def main():
             i += 1
             offset = int(args[i])
         i += 1
-    if cmd in ("gen", "report", "verify"):
+    if cmd in ("gen", "report", "verify", "detail"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if cmd == "gen":
         cmd_gen(only)
+    elif cmd == "detail":
+        cmd_detail(only)
     elif cmd == "sheet":
         cmd_sheet(out, only, scale, 6, chunk, offset)
     elif cmd == "verify":
@@ -2541,7 +2565,7 @@ def main():
     elif cmd == "report":
         cmd_report()
     else:
-        print("usage: gen|sheet|verify|report")
+        print("usage: gen|detail|sheet|verify|report")
 
 
 if __name__ == "__main__":
