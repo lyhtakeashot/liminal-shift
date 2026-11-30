@@ -1438,13 +1438,17 @@ func _build_inside_cells(data: Dictionary) -> Dictionary:
 			var ch := line[i]
 			if ch == "." or ch == "D" or ch == "G":
 				out[Vector2i(lx0 + i, ly0 + j)] = true
-	# 从地皮外沿往里走（只走得过非墙格；地皮边界不是墙，贴边的空地一律算走得到）。
+	# 从地皮外沿往里走（只走 ' ' 空地；'#' 墙、'.'室内、'D' 房门、'G' 院门 全部当墙挡住）。
 	# 走不到的空地 = 被墙围死 = 天井 ⇒ 加进室内。
+	#
+	# 2026-11-30 修正：旧实现把 'D'/'G' 当可通行，于是**院门一开，天井就从院外走得到了**，
+	# 天井被判成户外 ⇒ 玩家在天井里走一步就室内/户外翻转一次，画面抽搐。
+	# 天井的口径是「被墙围出来的空院」，与「门通不通」无关，所以 BFS 必须把门格也挡掉。
 	var seen := {}
 	var queue: Array = []
 	for j in h:
 		for i in w:
-			if (i == 0 or j == 0 or i == w - 1 or j == h - 1) and _ch_of(grid, i, j) != "#":
+			if (i == 0 or j == 0 or i == w - 1 or j == h - 1) and _ch_of(grid, i, j) == " ":
 				var c0 := Vector2i(i, j)
 				if not seen.has(c0):
 					seen[c0] = true
@@ -1455,7 +1459,7 @@ func _build_inside_cells(data: Dictionary) -> Dictionary:
 			var n: Vector2i = c + d
 			if n.x < 0 or n.y < 0 or n.x >= w or n.y >= h:
 				continue
-			if seen.has(n) or _ch_of(grid, n.x, n.y) == "#":
+			if seen.has(n) or _ch_of(grid, n.x, n.y) != " ":
 				continue
 			seen[n] = true
 			queue.append(n)
