@@ -6,13 +6,17 @@
 # 于是 to_a5 8177 → 8237、blocked_at_step [145,155,793,395] → [145,118,768,397]；
 # 身体 28→22 只改探针、不改格心采样，standable 仍是 9665。
 standable=9665
-to_a5=8237
-blocked_at_step=[145, 118, 768, 397]
+to_a5=8239
+blocked_at_step=[145, 118, 768, 395]
 band=240/240
 # 由 _mdtest/door_check.gd 维护：逐帧 solid_rects 数量 + 32px 格心 bitmap sha256 前 12 位。
 # 数量变化 = 实心格被合并/拆开；a3 -50、a4 -32、a5 -32 个实心格正是 demolished 那批。
 # 2026-11-30「磨坊 a3 两态」那次：合拢态把 x=1,y=1..4 四格封成墙（sealed_walls），
 # 起跑时账桌未入档 ⇒ 默认就是合拢态 ⇒ a3 实心格 717 → 721（+4，与 sealed_walls 数量相等；
 # 这四格两态都被围在屋里，从不计入 standable，故 standable/to_a5/blocked 均不变）。
-solids=[626, 687, 721, 1021, 1206]
-solids_sha12=[a7ea5b1c304c, ab7903a79444, 863ffa7671d3, 9f6090cbc52e, a7719cc25e94]
+# 2026-11-30「四合院没有可以进入的路」那次（只改 _ref/houses/houses_data.json）：
+# shen_a5 补 gate(29,33) + door(26,24) 两格 ⇒ a5 墙层实心格 1206 → 1204（-2，正是这两个门洞格），
+# standable 不变（standable 踩 frames[0]，a5 不在第 0 帧）；to_a5 8237 → 8239（+2：这两格在五帧里
+# 都变成可站，原先在第 5 帧被 a5 的墙挡住），blocked_at_step 末项 397 → 395（-2，同上）。
+solids=[626, 687, 721, 1021, 1204]
+solids_sha12=[a7ea5b1c304c, ab7903a79444, 863ffa7671d3, 9f6090cbc52e, 21a7dcfa9bca]
