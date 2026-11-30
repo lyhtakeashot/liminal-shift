@@ -819,10 +819,22 @@ func _draw_art_wall_strips(sid: String, cells: Array, hpos: Vector2,
 	var wx0 := int(round(hpos.x / HouseShape.TILE))
 	var wy0 := int(round(hpos.y / HouseShape.TILE))
 	var kinds: Array = []
+	# 合拢态的封墙格（house-variants §B）：base 图里那几格画的是**暗龛凹槽**，照贴就等于
+	# 把「已封死」画成「有个洞」。这几格不贴自己那一条，改贴**同行东邻真墙格**的砖面
+	# （同一张 base 图、同样 64 高的带）⇒ 看上去就是一整堵墙，不用新美术、不动 PNG。
+	var sealed := {}
+	for sc in HouseShape.sealed_cells(data):
+		sealed[sc] = true
+	var patch: Array = []
 	for c in cells:
 		var cell: Vector2i = (c as Dictionary)["cell"]
 		var wcell := Vector2i(cell.x + wx0, cell.y + wy0)
 		var up := Vector2i(wcell.x, wcell.y - 1)
+		if sealed.has(cell):
+			if not (fl.has(wcell) or yd.has(wcell)):
+				patch.append({"cell": cell, "half": fl.has(up) or yd.has(up)})
+			kinds.append([cell.x, 0])
+			continue
 		var k := 2
 		if fl.has(wcell) or yd.has(wcell):
 			k = 0
@@ -830,6 +842,24 @@ func _draw_art_wall_strips(sid: String, cells: Array, hpos: Vector2,
 			k = 1
 		kinds.append([cell.x, k])
 	kinds.sort()
+	# 封墙格的补墙（逐格贴，不能并进下面的横向合并：源 x 与落点 x 差一格）。
+	for p in patch:
+		var pc: Vector2i = p["cell"]
+		var prows := 1 if bool(p["half"]) else 2
+		# 砖面来自同行**东邻**；东邻越出 lot 时退回西邻。
+		var don := pc.x + 1 if pc.x + 1 <= int(lot[2]) else pc.x - 1
+		var sox := don - x0
+		var dox := pc.x - x0
+		var doy := gy - y0
+		draw_texture_rect_region(tex,
+			Rect2(Vector2(hpos.x + float(dox) * HouseShape.TILE,
+				hpos.y + float(doy) * HouseShape.TILE
+					- HouseShape.TILE * float(prows - 1)) + offset,
+				Vector2(HouseShape.TILE, HouseShape.TILE * float(prows))),
+			Rect2(float(sox) * HouseShape.TILE,
+				float(doy) * HouseShape.TILE + HouseShape.TILE * float(2 - prows),
+				HouseShape.TILE, HouseShape.TILE * float(prows)),
+			tc)
 	var i := 0
 	while i < kinds.size():
 		var start := int((kinds[i] as Array)[0])
@@ -1421,6 +1451,10 @@ func _draw_roof(data: Dictionary, hpos: Vector2, offset: Vector2, tint: Color,
 	var wings: Array = data.get("wings", [])
 	if wings.is_empty():
 		return
+	# 残屋（lu_a3）本来就没有屋顶：站在外面看也不该盖一块屋顶板上去。
+	# 它同时是不触发室内视图的那栋（见 refresh_interior），两处口径必须一致。
+	if HouseShape.is_roofless(data):
+		return
 	# 玩家在 wings 内 → 屋顶整块消失（house-spec §4.8.4，娃娃屋剖视，无渐变）
 	# 2026-11-26：北侧房檐带同样让开 —— 站在房子北面（含檐下、北院）必须看得见室内，
 	# 否则从北侧只能看见一片屋顶，"进去看家具" 这条玩法在北侧完全不可达。
@@ -1595,6 +1629,10 @@ func refresh_interior() -> void:
 			var sid := String(sd.get("id", ""))
 			var data := HouseShape.house(sid)
 			if data.is_empty():
+				continue
+			# 残屋（lu_a3：只剩断墙与墙基）没有室内 ⇒ 走进占地也不进室内视图、不落黑幕。
+			# 墙照旧挡人（solid_rects 不变，见 house_shape.gd 的 D1 约束）。
+			if HouseShape.is_roofless(data):
 				continue
 			var sp: Array = sd.get("pos", [0, 0])
 			var hpos := Vector2(float(sp[0]), float(sp[1]))
