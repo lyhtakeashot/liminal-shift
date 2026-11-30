@@ -90,17 +90,27 @@ func draw_self(offset: Vector2 = Vector2.ZERO) -> void:
 		bob = absf(sin(walk_phase * WALK_FREQ)) * 3.2
 
 	# 美术主角精灵：有贴图就画精灵，没有就回退到圆 + 三角。
+	# 影子必须先画（在地面之上、身体之下）：画在身体之后会把脚背压暗一层。
 	var sheet := _hero_sheet()
+	_draw_contact_shadow(c, base)
+
 	if sheet != null:
 		_draw_hero(c, sheet, base, bob)
 	else:
 		_draw_fallback(c, base, bob)
 
-	# 空间轴模式下的脚下影子，帮玩家判断站立点。
-	# 虚化时影子一起淡掉：人穿在实体里却还有实心影子，看着像 bug。
-	if not time_mode:
-		var sa := 0.16 * (0.35 if phasing else 1.0)
-		c.draw_circle(base + Vector2(0, RADIUS * 0.7), RADIUS * 0.9, Color(0, 0, 0, sa))
+
+## 脚下接触阴影：压扁的椭圆，落在脚底位置。
+## 时间轴也画（浅一档）—— 切到时间轴时人还在原地，少了影子会像贴纸浮在地上。
+## 虚化时一起变淡：人穿在实体里还有实心影子，看着像 bug。
+func _draw_contact_shadow(c: CanvasItem, base: Vector2) -> void:
+	var sa := 0.30 if not time_mode else 0.20
+	if phasing:
+		sa *= 0.5
+	# draw_set_transform 的 scale 是全局的，画完必须复位（否则同一 _draw 里后面的东西全被压扁）。
+	c.draw_set_transform(base + Vector2(0.0, RADIUS * 0.52), 0.0, Vector2(1.0, 0.42))
+	c.draw_circle(Vector2.ZERO, RADIUS * 1.02, Color(0.0, 0.0, 0.0, sa))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## 虚化的调制色：不透明度 + 轻微冷色偏（house-spec §8.3「半透明 + 轻微色差」）。
