@@ -1,2 +1,13 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+
+# ── GitHub 语言统计 ─────────────────────────────────────────────
+# 仓库里有 800+ 个 lab/ 下的美术管线脚本（Python）。它们是工具，不是游戏本体，
+# 不标的话仓库首页会显示「Python」，而这是个 GDScript 项目。
+lab/**            linguist-vendored
+tools/**          linguist-vendored
+_ref/**           linguist-vendored
+*.py              linguist-detectable=false
+*.gd              linguist-language=GDScript
+*.tscn            linguist-detectable=false
+*.json            linguist-detectable=false
