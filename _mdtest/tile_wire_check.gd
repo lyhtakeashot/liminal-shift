@@ -135,7 +135,9 @@ func _check_logic() -> void:
 	_ok(darea < 0.75 * 64.0 * 64.0,
 		"poly_tile_rects 菱形覆盖 %d < bbox 4096 的 75%%（环道不会糊到内岛）" % int(darea))
 
-	# 瓦片表：五帧 × 四类都要有图，且必须是 32×32（C1）
+	# 瓦片表：五帧 × 四类都要有图，尺寸是 32 的整数倍（C1）。
+	# 口径放宽到「32 的整数倍且 ≤128」：地面已换成 96×96 的 3×3 超瓦（同一张 32px 瓦的
+	# D4 变换拼成，四边仍逐像素相同 ⇒ 依然无缝），只为把花纹重复周期从 32px 拉到 96px。
 	var missing: Array = []
 	var wrong_size: Array = []
 	for fid in FRAMES:
@@ -144,10 +146,12 @@ func _check_logic() -> void:
 			if tex == null:
 				missing.append("%s/%s" % [fid, kind])
 				continue
-			if tex.get_width() != 32 or tex.get_height() != 32:
-				wrong_size.append("%s/%s=%dx%d" % [fid, kind, tex.get_width(), tex.get_height()])
+			var tw := int(tex.get_width())
+			var th := int(tex.get_height())
+			if tw != th or tw % 32 != 0 or tw > 128:
+				wrong_size.append("%s/%s=%dx%d" % [fid, kind, tw, th])
 	_ok(missing.is_empty(), "五帧 × ground/road/field/river 瓦片齐全（缺 %s）" % str(missing))
-	_ok(wrong_size.is_empty(), "瓦片全是 32×32（不合 %s）" % str(wrong_size))
+	_ok(wrong_size.is_empty(), "瓦片尺寸是 32 的整数倍（≤128，不合 %s）" % str(wrong_size))
 
 	# 旧整帧图索引语义不许被改：A4 仍无 scene 大图（否则 asset_draw_check:216 会红）
 	_ok(AssetDraw.scene_tex("a4_2001", "river") == null,

@@ -217,8 +217,10 @@ func _check_scene_textures() -> void:
 	# A4/A5 没有场景图 → 回 null（优雅降级）
 	_ok(AssetDraw.scene_tex("a4_2001", "river") == null, "a4_2001 无场景图 → null")
 
-	# L8：五帧的 32px 平铺瓦片齐全（ground/road/field/river），且都是 32×32。
-	# 注意这是**独立通路**（TILE_FILES），不动上面 SCENE_FILES 的语义。
+	# L8：五帧的平铺瓦片齐全（ground/road/field/river）。
+	# 尺寸口径（2026-11-30 放宽）：必须是 32 的整数倍且 ≤128 —— `draw_texture_rect(..., tile=true)`
+	# 按**纹理尺寸**重复，所以 96×96 的「3×3 超瓦」能把花纹重复周期从 32px 拉到 96px，
+	# 这是纯美术手段（消掉草地斜划的方格感），不改任何绘制代码。非 32 整数倍会让平铺错相位。
 	var missing: Array = []
 	var wrong: Array = []
 	for fid in ["a1_1926", "a2_1951", "a3_1976", "a4_2001", "a5_2026"]:
@@ -226,10 +228,13 @@ func _check_scene_textures() -> void:
 			var t := AssetDraw.tile_tex(fid, kind)
 			if t == null:
 				missing.append("%s/%s" % [fid, kind])
-			elif t.get_size() != Vector2(AssetDraw.TILE, AssetDraw.TILE):
-				wrong.append("%s/%s=%s" % [fid, kind, str(t.get_size())])
+			else:
+				var tw := int(t.get_width())
+				var th := int(t.get_height())
+				if tw != th or tw % 32 != 0 or tw > 128:
+					wrong.append("%s/%s=%s" % [fid, kind, str(t.get_size())])
 	_ok(missing.is_empty(), "五帧 × 四类平铺瓦片齐全（缺 %s）" % str(missing))
-	_ok(wrong.is_empty(), "平铺瓦片全是 32×32（不合 %s）" % str(wrong))
+	_ok(wrong.is_empty(), "平铺瓦片尺寸是 32 的整数倍（≤128，不合 %s）" % str(wrong))
 
 
 ## ---------- 4b. A4/A5 房屋接线（2026-11-26 美术已落地，改验「有图 + 尺寸对」） ----------
@@ -398,7 +403,12 @@ func _check_sort_invariant() -> void:
 			bad += 1
 		prev = sy
 	_ok(bad == 0, "前景层 sort_y 单调不减（违反 %d 处）" % bad)
-	# 玩家在 lu_house 门洞里 → 屋顶整块消失
+	# 玩家在 lu_house 门洞里 → 屋顶整块消失。
+	# 2026-11-30：室内判据改成「玩家所在格是这栋房的室内格 / 门洞格」（走 HouseShape.grid_of 的
+	# '.'/'D'/'G' 分类，不再吃 wings 包围盒的四角空白）。原来这里站的 (2512,1104) 是
+	# wings 矩形的**左上角格**，分类是 ' '（既不是墙也不是室内）—— 它能过只因为旧口径按包围盒算。
+	# 真正「站在门洞里」是院门格 (6,10)：hpos(2512,1104) + (6.5,10.5)×32。
+	wv.player_pos = Vector2(2720, 1440)
 	_ok(wv._player_inside(HouseShape.house("lu_house"), Vector2(2512, 1104)),
-		"玩家在 lu_house wings 内")
+		"玩家在 lu_house 门洞格内")
 	wv.queue_free()
