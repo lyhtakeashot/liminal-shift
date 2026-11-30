@@ -65,24 +65,31 @@ var target_pos := Vector2.ZERO      # 玩家世界坐标
 ##   · 空间轴 = 房屋（屋内 `_clamp_interior`、户外 `_edge_ease` 的取景）；
 ##   · 时间轴 = **玩家**（`target_pos - VIEWPORT * 0.5`，**不夹取**，允许越出 lot）。
 ##
-## 切入时间轴（仅屋内）：0.25s smoothstep 从当下 offset 移到玩家正中，之后**定死**；
+## 进 / 出共用同一条时长 `AXIS_SEC`（0.6s，两轴切换只有「一进一出」，进出快慢
+## 本来就该对称 —— 改前 0.25s 进 / 0.45s 出，进屋像被拽、出屋像被拖，中间还夹着
+## 一个说不清的停顿）。缓动换成 **ease-out cubic**：`1 - (1-k)^3`，起步就吃掉
+## 60% 行程、尾巴慢慢收 —— 玩家看到的是「框一下就位、最后一点轻轻落定」，
+## smoothstep 的前 10 帧几乎不动，观感上是「先发呆再滑」。
+## 时间按 **delta 累加**（`_axis_t += delta`），不数帧：掉帧 / 高刷屏都走同一段
+## 世界时间，60fps 只是「0.6s ≈ 36 帧」的备注，不是实现前提。
+##
+## 切入时间轴（仅屋内）：0.6s 从当下 offset 移到玩家正中，之后**定死**；
 ## 时间轴内切帧 / 推帧 offset 逐位不变 —— 「位置不动、时间在动」的直接兑现。
-## 切回空间轴（仅屋内）：0.45s smoothstep 平移回 `_clamp(player_centered)`，再交回跟随；
+## 切回空间轴（仅屋内）：0.6s 平移回 `_clamp(player_centered)`，再交回跟随；
 ## 过渡中玩家一动（>1px）立刻取消（人已经在走了，镜头该跟人走）。
 ## **户外**两条路径都不进过渡：进 = 冻结当下 offset，出 = 常规跟随，与改前逐位相同。
 ##
-## ⚠️ 这两个时长是**体验参数**：只调 AXIS_IN_SEC / AXIS_OUT_SEC，别处不用动。
-##    0.25s ≈ 15 帧 @60fps：再短就是一帧跳过去，再长「切进时间轴」就拖沓了
-##    （切轴是本作的爽点，0.25s 已是「能看清它滑过去」的下限）。
-##    0.45s ≈ 27 帧：回空间轴要重新看整栋房子，比进屋慢一点才不晕。
-const AXIS_IN_SEC := 0.25
-const AXIS_OUT_SEC := 0.45
+## ⚠️ 这两个常量是**体验参数**：只调 AXIS_SEC / AXIS_EASE_POW，别处不用动。
+##    AXIS_SEC 再短（≤0.3s）就是「一帧跳过去」，再长（≥1s）切轴就从爽点变等待。
+##    AXIS_EASE_POW 3.0 = ease-out cubic；调大到 4~5 会更「先冲后磕」。
+const AXIS_SEC := 0.6
+const AXIS_EASE_POW := 3.0
 
 ## < 0 = 没有取景过渡；[0, _axis_dur) = 过渡中，到点收尾归 -1。
 var _axis_t := -1.0
 var _axis_from := Vector2.ZERO      # 过渡起点（= 当前 offset，逐位保留）
 var _axis_to := Vector2.ZERO        # 过渡终点
-var _axis_dur := AXIS_IN_SEC        # 本次过渡时长
+var _axis_dur := AXIS_SEC           # 本次过渡时长
 var _axis_out := false              # true = 回空间轴的过渡（只有它会被「玩家动了」取消）
 var _axis_anchor := Vector2.ZERO    # 触发时的玩家坐标，用来判定「玩家动了」
 
@@ -107,22 +114,23 @@ func set_time_mode(is_time: bool) -> void:
 	if is_time and not time_mode:
 		_sync_interior_limit(false)      # 认下当帧这一栋（切轴那一刻 WorldView 已刷新过）
 		if _is_interior():
-			# 屋内：以玩家为视角中心，0.25s 缓动过去（不夹取，允许越出 lot）。
+			# 屋内：以玩家为视角中心，0.6s ease-out 过去（不夹取，允许越出 lot）。
 			frozen_offset = target_pos - VIEWPORT * 0.5
-			_start_axis_tween(frozen_offset, AXIS_IN_SEC, false)
+			_start_axis_tween(frozen_offset, AXIS_SEC, false)
 		else:
 			# 户外：与改前逐位相同 —— 锁在切轴那一刻的视野。
 			frozen_offset = offset
 	elif not is_time and time_mode:
 		_sync_interior_limit(false)
 		if _is_interior():
-			# 屋内：切回空间轴时以房屋为中心，0.45s 平移回去，之后交回跟随。
-			_start_axis_tween(_clamp(target_pos - VIEWPORT * 0.5), AXIS_OUT_SEC, true)
+			# 屋内：切回空间轴时以房屋为中心，0.6s 平移回去，之后交回跟随。
+			_start_axis_tween(_clamp(target_pos - VIEWPORT * 0.5), AXIS_SEC, true)
 	time_mode = is_time
 
 
 ## 起一段取景过渡。过渡期间 offset 只由这条缓动决定（不跟随、不夹取）。
-func _start_axis_tween(to: Vector2, dur: float, is_out: bool) -> void:
+## dur 缺省 = AXIS_SEC：进 / 出共用一条时长，调用点不必再传。
+func _start_axis_tween(to: Vector2, dur: float = AXIS_SEC, is_out: bool = false) -> void:
 	_axis_from = offset
 	_axis_to = to
 	_axis_dur = dur
@@ -137,11 +145,12 @@ func _process(delta: float) -> void:
 	if _axis_t >= 0.0 and _axis_out and target_pos.distance_to(_axis_anchor) > 1.0:
 		_axis_t = -1.0
 
-	# ② 取景过渡：offset = from → to 的 smoothstep，**不调 _clamp_offset()**。
+	# ② 取景过渡：offset = from → to 的 ease-out cubic，**不调 _clamp_offset()**。
+	#    时间按 delta 累加（不数帧）：0.6s 是真实时间，掉帧 / 高刷都走同一段。
 	if _axis_t >= 0.0:
 		_axis_t += delta
 		var k := clampf(_axis_t / _axis_dur, 0.0, 1.0)
-		var e := k * k * (3.0 - 2.0 * k)      # smoothstep
+		var e := 1.0 - pow(1.0 - k, AXIS_EASE_POW)   # ease-out cubic：先快后慢
 		offset = _axis_from.lerp(_axis_to, e)
 		if k >= 1.0:
 			offset = _axis_to                  # 收尾逐位落在终点

@@ -64,8 +64,9 @@ const FLOOR_DARKEN := 0.86
 ## （wings）**：屋里正常亮度，屋外一律纯黑（看不到院子/邻居/树/路/NPC）。
 ##   挖空区北沿抬一个 EXTRUDE —— 墙顶面与 base 图的「墙高那一格」都画在 hpos.y − 32，
 ##   正好卡在 hpos.y 会把墙顶削掉（见 _draw_house_base / _draw_roof）。
-## 判定只认 _player_inside()（= wings 矩形），与「屋顶让开」同一口径：
-## 站在院子里不算进屋（院子是室外，不该黑屏），走出门口自然退出。
+## 判定只认 _player_inside()（= 玩家所在**格**的 grid_of 分类，见该函数；2026-11-30 起
+## 不再用「wings 矩形」），与「屋顶让开」同一口径：
+## 站在院子里不算进屋（院子是室外，不该黑屏），走出门口自然退出；四合院天井算屋里。
 ## 不改绘制顺序、不碰 HUD（HUD 是另一个节点）、不重置玩家坐标。
 ## interior_alpha 是 var 不是 const：测试要拿 0.0 当「无遮罩」基线，现场也方便临时关。
 const INTERIOR_FEATHER := 16.0     # 边缘柔化半格（纯黑与屋体之间的过渡，避免锯齿感）
@@ -1375,18 +1376,107 @@ func _player_in_roof_apron(data: Dictionary, hpos: Vector2) -> bool:
 	return r.has_point(player_pos)
 
 
-## 玩家是否站在这栋房子的屋体（wings）内。
+## 玩家是否站在这栋房子的**室内**。
 ## 与时间轴无关、精确判定、不做 alpha 渐变 —— 用户 2026-11-21 拍板（house-spec §4.8.4）。
-## 必须拿当前帧的 wings 现算，不能缓存「进屋了」布尔（同一位置换帧后 wings 会变）。
+##
+## 判据（2026-11-30 修 bug，用户反馈「站在房屋外侧四角、没进屋却触发室内镜头」）：
+##   玩家所在**格**必须是这栋房的室内格或门洞格，由 HouseShape.grid_of() 的
+##   '#'墙 / '.'室内 / 'D'房门 / 'G'院门 分类**现算**，而**不是**「落在 wings 包围盒里」。
+##   旧写法用 `Rect2(wings).has_point()`：wings 矩形的四个角按 grid_of() 既不是墙也不是
+##   室内（'#' 只认「四邻有室内格」，墙角格只有对角邻居在室内），于是那 4 个角格是空地，
+##   站在房子外侧的角上照样算「在屋里」⇒ 黑幕 + 相机夹 lot 全被误触发。
+##   探针 lab/_interior_ring_probe.gd 实测：19 栋在场 × 97 个矩形内空地，93 个（全是角格）
+##   在旧判据下 is_interior()==true。
+##
+## 天井（四合院）：被墙四面围死、从地皮外沿走不进来的空地在 grid 里是 ' ' 而不是 '.'
+## （grid_of 只给 wings 内部打 '.'），所以单看字符会把天井判成室外；用户口径是
+## 「这一栋独立地图」⇒ 天井算室内。判定用「能不能从地皮外沿走过来」：走过来的是院子
+## （室外），走不过来的是天井（室内）。墙角缺口不是「走不过来」——它贴着地皮边界或
+## 敞着两个方向，BFS 一定走得到 ⇒ 仍然是室外，与本次修 bug 不冲突。
+##
+## 必须拿当前帧的数据现算，不能缓存「进屋了」布尔（同一位置换帧后 wings 会变）。
+## 缓存的只是**这栋房自己的格集合**（与 HouseShape.wall_render_cells() 同一套 key：
+## 房子 id + 封墙态），房子几何与玩家位置无关，换帧自然不会串味。
+var _inside_cells := {}
+
+
 func _player_inside(data: Dictionary, hpos: Vector2) -> bool:
-	for w in data.get("wings", []):
-		var ww: Array = w
-		var wr := Rect2(
-			hpos + Vector2(float(ww[0]), float(ww[1])) * HouseShape.TILE,
-			Vector2(float(ww[2]), float(ww[3])) * HouseShape.TILE)
-		if wr.has_point(player_pos):
-			return true
-	return false
+	var cells := _inside_cells_of(data)
+	if cells.is_empty():
+		return false
+	var c := Vector2i(
+		int(floor((player_pos.x - hpos.x) / HouseShape.TILE)),
+		int(floor((player_pos.y - hpos.y) / HouseShape.TILE)))
+	return cells.has(c)
+
+
+## 这栋房「算室内」的格子集合（lot 绝对格坐标）。只算一次，之后按 key 复用。
+func _inside_cells_of(data: Dictionary) -> Dictionary:
+	var key := "%s|%d" % [String(data.get("id", "")), HouseShape.sealed_cells(data).size()]
+	if _inside_cells.has(key):
+		return _inside_cells[key]
+	var cells := _build_inside_cells(data)
+	_inside_cells[key] = cells
+	return cells
+
+
+## '.' 室内 / 'D' 房门 / 'G' 院门 = 室内；'#' = 墙；' ' = 空地 —— 其中从地皮外沿
+## 走不进来的空地被墙围死（天井），也算室内。
+func _build_inside_cells(data: Dictionary) -> Dictionary:
+	var lot: Array = data.get("lot", [0, 0, 0, 0])
+	var lx0 := int(lot[0])
+	var ly0 := int(lot[1])
+	var grid: Array = HouseShape.grid_of(data)
+	var h := grid.size()
+	var w := 0
+	for row in grid:
+		w = maxi(w, String(row).length())
+	var out := {}
+	for j in h:
+		var line := String(grid[j])
+		for i in line.length():
+			var ch := line[i]
+			if ch == "." or ch == "D" or ch == "G":
+				out[Vector2i(lx0 + i, ly0 + j)] = true
+	# 从地皮外沿往里走（只走得过非墙格；地皮边界不是墙，贴边的空地一律算走得到）。
+	# 走不到的空地 = 被墙围死 = 天井 ⇒ 加进室内。
+	var seen := {}
+	var queue: Array = []
+	for j in h:
+		for i in w:
+			if (i == 0 or j == 0 or i == w - 1 or j == h - 1) and _ch_of(grid, i, j) != "#":
+				var c0 := Vector2i(i, j)
+				if not seen.has(c0):
+					seen[c0] = true
+					queue.append(c0)
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if n.x < 0 or n.y < 0 or n.x >= w or n.y >= h:
+				continue
+			if seen.has(n) or _ch_of(grid, n.x, n.y) == "#":
+				continue
+			seen[n] = true
+			queue.append(n)
+	for j in h:
+		for i in w:
+			if _ch_of(grid, i, j) != " ":
+				continue
+			if seen.has(Vector2i(i, j)):
+				continue
+			out[Vector2i(lx0 + i, ly0 + j)] = true      # 天井
+	return out
+
+
+## grid 是 lot 范围的字符网格，行列下标从 0 起（与 grid_of 的行号一致）。
+func _ch_of(grid: Array, i: int, j: int) -> String:
+	if j < 0 or j >= grid.size():
+		return "?"
+	var line := String(grid[j])
+	if i < 0 or i >= line.length():
+		return "?"
+	return line[i]
 
 
 ## 墙体伪 3D（**一行**墙一次画完）。
@@ -1594,8 +1684,11 @@ func _draw_npc(np: Dictionary, offset: Vector2, tint: Color,
 # **不透明纯黑**，只挖出当前这栋的**屋体（wings）**。屋里亮度不变，屋外一律看不见
 # ——院子、邻居、树、路、门外的 NPC 全被盖住，不用逐类判断「要不要画」。
 #
-# 触发只认 _player_inside()（= wings 矩形），和「屋顶让开」同一口径：
-#   · 站在院子里（lot 内、wings 外）＝室外，不切室内视图；
+# 触发只认 _player_inside()（= 玩家所在格的 grid_of 分类：'.'室内 / 'D'房门 / 'G'院门 /
+# 被墙围死的天井；2026-11-30 起不是 wings 矩形），和「屋顶让开」同一口径：
+#   · 站在院子里（lot 内、屋体外的空地）＝室外，不切室内视图；
+#   · 站在房屋外侧四角（wings 矩形的角格，本质是空地）＝室外 —— 旧判据在这里是错的；
+#   · 四合院天井（被墙围死、走不进来）＝室内；
 #   · 走出门口 ⇒ 下一帧自动回外部视图；
 #   · 相邻两栋 lot 重叠时只认第一栋真正站进去的。
 #

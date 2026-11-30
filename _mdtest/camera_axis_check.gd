@@ -3,11 +3,15 @@ extends SceneTree
 ## 两条轴「取景中心」门禁 T1–T8（2026-11-30 camera-axis，任务书 docs/PROMPT-camera-axis-exec.md §5）。
 ##
 ## 验的是 camera_rig.gd 里取代 cam-settle 的那套东西：
-##   · 切进时间轴（仅屋内）：0.25s smoothstep 到 `player_centered = target_pos - VIEWPORT/2`，
-##     **不夹取**（允许越出 lot），之后**定死** —— 时间轴内切帧 / 推帧 offset 逐位不变；
-##   · 切回空间轴（仅屋内）：0.45s smoothstep 到 `_clamp(player_centered)`，之后交回原跟随；
+##   · 切进时间轴（仅屋内）：`AXIS_SEC`（0.6s）**ease-out cubic** 到
+##     `player_centered = target_pos - VIEWPORT/2`，**不夹取**（允许越出 lot），之后**定死**
+##     —— 时间轴内切帧 / 推帧 offset 逐位不变；
+##   · 切回空间轴（仅屋内）：同一条 0.6s 平滑到 `_clamp(player_centered)`，之后交回原跟随；
 ##     过渡中玩家一动（>1px）立刻取消；
 ##   · **户外**进/出时间轴与改前逐位相同（进 = 冻结、出 = 常规跟随），只改屋内这条路径。
+##
+## 时长与曲线都从脚本常量读（`AXIS_SEC` / `AXIS_EASE_POW`），断言里的帧数由 `AXIS_SEC`
+## 现算（0.6s ⇒ 36 帧 @60fps），改常量不用再改这里的一堆魔法数。
 ##
 ## 为什么用**真实主场景**而不是裸 CameraRig：
 ##   ① 相机要读兄弟节点 WorldView 的 is_interior() / interior_lot_rect() / frame.id，
@@ -15,8 +19,10 @@ extends SceneTree
 ##   ② T2/T3/T6 的「切帧时 offset 与坐标都不动」必须走 main 的真实入口 `_step_time()`；
 ##   ③ T7 要跟「改前公式」（`_edge_ease` + `_clamp` + FOLLOW）逐位对表，也得有真场景。
 ##
-## 相机自身的 `_process` 关掉，全部按固定 1/60 手动步进：时长只由 AXIS_IN_SEC /
-## AXIS_OUT_SEC 决定，断言不依赖真实帧率（与 camera_band_check 的「真跑 300 帧」同一哲学）。
+## 相机自身的 `_process` 关掉，全部按固定 1/60 手动步进：时长只由 AXIS_SEC 决定，
+## 断言不依赖真实帧率（与 camera_band_check 的「真跑 300 帧」同一哲学）。
+## 缓动走的是 `_axis_t += delta` 累加，所以「第几帧到位」只用来卡 0.6s≈36 帧的边界，
+## 曲线形状交给位移比例采样（0.15s / 0.30s 两个采样点）去卡。
 ##
 ## 跑法（工作目录 = 项目根）：
 ##   cmd /c "\"D:\steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe\" --headless --path . -s res://_mdtest/camera_axis_check.gd"
@@ -48,8 +54,8 @@ var tl
 var cam: Node2D
 var world: Control
 var FOLLOW := 9.0
-var AXIS_IN := 0.0
-var AXIS_OUT := 0.0
+var AXIS_SEC := 0.0
+var AXIS_EASE_POW := 0.0
 
 
 func _initialize() -> void:
@@ -74,10 +80,11 @@ func _initialize() -> void:
 	cam.set_process(false)
 	var cmap: Dictionary = cam.get_script().get_script_constant_map()
 	FOLLOW = float(cmap.get("FOLLOW", -1.0))
-	AXIS_IN = float(cmap.get("AXIS_IN_SEC", -1.0))
-	AXIS_OUT = float(cmap.get("AXIS_OUT_SEC", -1.0))
-	print("AXIS_IN_SEC=%.2f AXIS_OUT_SEC=%.2f FOLLOW=%.1f VIEW=%s WORLD=%s" % [
-		AXIS_IN, AXIS_OUT, FOLLOW, str(VIEW), str(tl.world_size)])
+	AXIS_SEC = float(cmap.get("AXIS_SEC", -1.0))
+	AXIS_EASE_POW = float(cmap.get("AXIS_EASE_POW", -1.0))
+	print("AXIS_SEC=%.2f AXIS_EASE_POW=%.1f FOLLOW=%.1f VIEW=%s WORLD=%s 进=出=%d 帧@60fps" % [
+		AXIS_SEC, AXIS_EASE_POW, FOLLOW, str(VIEW), str(tl.world_size),
+		int(round(AXIS_SEC * 60.0))])
 	# cam-settle 那套必须**整套删干净**：常量、状态、函数一个都不该留。
 	print("CLEAN settle_const=%s settle_state=%s detect_settle=%s read_frame_id=%s" % [
 		str(cmap.has("SETTLE_SEC") or cmap.has("SETTLE_MIN_PX")),
@@ -109,21 +116,42 @@ func _run_t1_t2_t3_t6_t8() -> void:
 	var dur := float(cam.get("_axis_dur"))
 	var in_time := bool(cam.get("time_mode"))
 
-	var dist: Array = []
-	for i in 20:
-		_step(1)
-		dist.append((cam.get("offset") as Vector2) - want)
-	var at15: Vector2 = dist[14]           # 15 帧 = 0.25s
-	var at16: Vector2 = dist[15]
-	var ref: Vector2 = dist[19]
+	var from: Vector2 = cam.get("_axis_from")
+	var to: Vector2 = cam.get("_axis_to")
+	var span := (to - from).length()
+
+	# 逐帧采样到「逐位落在终点」为止：记 0.15s / 0.30s 两个位移比例，卡曲线形状。
+	# ease-out cubic：e = 1-(1-k)^3 ⇒ k=0.25 → 0.578、k=0.50 → 0.875、k=1 → 1（先快后慢）。
+	# （smoothstep 在 k=0.5 才是 0.5，这两个采样点就是用来把两种曲线区分开的。）
+	var landed := -1
+	var r15 := -1.0
+	var r30 := -1.0
 	var stable := true
-	for i in range(15, dist.size()):
-		if (dist[i] as Vector2) != ref:
+	for i in 90:
+		_step(1)
+		var off: Vector2 = cam.get("offset")
+		var r := 0.0 if span <= 0.0 else (off - from).length() / span
+		if i == 8:
+			r15 = r                       # 第 9 帧 ≈ 0.15s（k≈0.25）
+		if i == 17:
+			r30 = r                       # 第 18 帧 ≈ 0.30s（k≈0.50）
+		if landed < 0:
+			if off == to:
+				landed = i + 1
+		elif off != to:
 			stable = false
-	_ck("T1", in_time and t_start == 0.0 and not out_flag and is_equal_approx(dur, AXIS_IN) \
-			and absf(at15.x) <= 0.5 and absf(at15.y) <= 0.5 and stable,
-		"ENTER 0.25s→player_centered space_off=%s want=%s d@0.25s=%s d@16f=%s later_bitwise_stable=%s dur=%.2f" % [
-			str(space_off), str(want), str(at15), str(at16), str(stable), dur])
+	var want_e15 := 1.0 - pow(1.0 - 0.25, AXIS_EASE_POW)
+	var want_e30 := 1.0 - pow(1.0 - 0.50, AXIS_EASE_POW)
+	var frames := int(round(AXIS_SEC * 60.0))
+	var off_end: Vector2 = cam.get("offset")
+	_ck("T1", in_time and t_start == 0.0 and not out_flag and is_equal_approx(dur, AXIS_SEC) \
+			and landed >= frames and landed <= frames + 2 \
+			and absf(off_end.x - want.x) <= 0.5 and absf(off_end.y - want.y) <= 0.5 \
+			and absf(r15 - want_e15) <= 0.03 and absf(r30 - want_e30) <= 0.03 \
+			and r15 < r30 and r30 < 1.0 and stable,
+		"ENTER %.2fs ease-out-cubic space_off=%s want=%s from=%s 到位=%d 帧(%.2fs=%d 帧) r(0.15s)=%.3f/%.3f r(0.30s)=%.3f/%.3f bitwise_stable=%s dur=%.2f pow=%.1f" % [
+			AXIS_SEC, str(space_off), str(want), str(from), landed, AXIS_SEC, frames,
+			r15, want_e15, r30, want_e30, str(stable), dur, AXIS_EASE_POW])
 
 	# ── T8：屋内时间轴的 offset 允许越出 lot（证明「不夹取」而不是被夹回 lot 内）──
 	var off_now: Vector2 = cam.get("offset")
@@ -174,9 +202,10 @@ func _run_t1_t2_t3_t6_t8() -> void:
 			str(pos_ok), drift, str(interior_ok), str(tl.char_pos)])
 
 
-# ───────────────── T4：切回空间轴，0.45s 平移回房屋中心 ─────────────────
+# ───────────────── T4：切回空间轴，0.6s 平移回房屋中心 ─────────────────
 
 ## 承接 T3 的状态（mill 屋内 + 时间轴，a2）。切回 SPACE：目标 = `_clamp(player_centered)`。
+## 与进轴同一条 `AXIS_SEC`（进/出对称），帧数由常量现算，不再写死 27。
 func _run_t4_exit() -> void:
 	var frozen: Vector2 = cam.get("offset")
 	var want: Vector2 = cam.call("_clamp", (tl.char_pos as Vector2) - VIEW * 0.5)
@@ -185,10 +214,11 @@ func _run_t4_exit() -> void:
 	var t_start := float(cam.get("_axis_t"))
 	var is_out := bool(cam.get("_axis_out"))
 	var dur := float(cam.get("_axis_dur"))
+	var frames := int(round(AXIS_SEC * 60.0))
 
 	var ds: Array = []
 	var guard := 0
-	while float(cam.get("_axis_t")) >= 0.0 and guard < 40:
+	while float(cam.get("_axis_t")) >= 0.0 and guard < 90:
 		guard += 1
 		_step(1)
 		ds.append(_sum_abs((cam.get("offset") as Vector2) - want))
@@ -201,13 +231,13 @@ func _run_t4_exit() -> void:
 	var after := 0.0
 	_step(30)                              # 交回常规跟随之后：本 lot 比视口小 ⇒ 仍钉在中心
 	after = _sum_abs((cam.get("offset") as Vector2) - want)
-	_ck("T4", t_start == 0.0 and is_out and is_equal_approx(dur, AXIS_OUT) and mono and closed \
-			and ds.size() <= 28 \
+	_ck("T4", t_start == 0.0 and is_out and is_equal_approx(dur, AXIS_SEC) and mono and closed \
+			and ds.size() >= frames and ds.size() <= frames + 2 \
 			and absf(end_off.x - want.x) <= 0.5 and absf(end_off.y - want.y) <= 0.5 \
 			and float(ds[0]) >= d0 * 0.9 and after <= 0.5,
-		"EXIT 0.45s→clamp(player_centered) from=%s want=%s d0=%.1f 用 %d 帧(0.45s=27) seq[0..3]=%s..%s mono=%s end=%s closed=%s +30f=%.1f dur=%.2f" % [
-			str(frozen), str(want), d0, ds.size(), str(ds[0]), str(ds[3]), str(mono),
-			str(end_off), str(closed), after, dur])
+		"EXIT %.2fs→clamp(player_centered) from=%s want=%s d0=%.1f 用 %d 帧(%.2fs=%d 帧) seq[0..3]=%s..%s mono=%s end=%s closed=%s +30f=%.1f dur=%.2f" % [
+			AXIS_SEC, str(frozen), str(want), d0, ds.size(), AXIS_SEC, frames,
+			str(ds[0]), str(ds[3]), str(mono), str(end_off), str(closed), after, dur])
 
 
 # ───────────────── T5：过渡中玩家一动（>1px）立刻取消 ─────────────────
@@ -217,10 +247,10 @@ func _run_t5_cancel() -> void:
 	_place(3, P_MARKET)                    # market a4（A4 2001）
 	_step(200)
 	tl.toggle_axis()                       # → TIME
-	_step(20)                              # 0.25s 早已走完
+	_step(int(round(AXIS_SEC * 60.0)) + 9)  # 0.6s = 36 帧，多走 9 帧确保入轴过渡已收尾
 	var entry_done := float(cam.get("_axis_t")) < 0.0
 	var in_time_off: Vector2 = cam.get("offset")
-	tl.toggle_axis()                       # → SPACE（0.45s）
+	tl.toggle_axis()                       # → SPACE（同 0.6s）
 	_step(5)
 	var mid_t := float(cam.get("_axis_t"))
 	var mid_off: Vector2 = cam.get("offset")
