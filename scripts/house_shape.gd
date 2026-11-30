@@ -160,8 +160,53 @@ static func load_all() -> Dictionary:
 	return _by_id
 
 
+## 取一栋房子的**当前状态**数据。渲染 / 碰撞 / 检视 / 家具一律从这里拿，别各自判状态。
 static func house(id: String) -> Dictionary:
-	return load_all().get(id, {})
+	var d: Dictionary = load_all().get(id, {})
+	if d.is_empty():
+		return d
+	return _state_variant(d)
+
+
+## 两态房子（磨坊 a3）：数据侧只写「差异」，不复制第二份记录。
+##   "open_when":    "<证据键>"      这条证据收集之后，房子回到数据本来的样子（开放态）
+##   "sealed_walls": [[x,y],...]     证据未收集之前，这几格是**墙**（封死、看不出有洞）
+## ⇒ 未收集：返回副本，多一个 "sealed" 键（= sealed_walls）；已收集：副本里没有 "sealed"。
+## ⚠️ 其余键（wings / lot / rooms / partitions / doors / gate / furniture）两态是**同一份对象**，
+##    唯一的差异就是这几格 —— 所以调用方一律从这里拿数据，不要散着判「证据收没收集」。
+static func _state_variant(d: Dictionary) -> Dictionary:
+	var sealed: Array = d.get("sealed_walls", [])
+	if sealed.is_empty():
+		return d
+	var v := d.duplicate(false)
+	if _sealed_now(d):
+		v["sealed"] = sealed
+	else:
+		v.erase("sealed")
+	return v
+
+
+## 现在是不是「封着」的：open_when 的证据还没收集（没有 sealed_walls 的房子恒 false）。
+static func _sealed_now(d: Dictionary) -> bool:
+	if (d.get("sealed_walls", []) as Array).is_empty():
+		return false
+	var cond := String(d.get("open_when", ""))
+	return cond == "" or not EvidenceStore.is_collected(cond)
+
+
+## 封墙格（**绝对格坐标**，与 wings / lot / demolished 同口径）。开放态返回空数组。
+static func sealed_cells(data: Dictionary) -> Array:
+	var out: Array = []
+	for c in data.get("sealed", []):
+		var ca: Array = c
+		out.append(Vector2i(int(ca[0]), int(ca[1])))
+	return out
+
+
+## 残屋（只剩地基与断墙、没有屋顶）：数据标记 "roofless": true（全库仅 lu_a3）。
+## 占地内**不算室内** ⇒ 不触发室内视图 / 黑幕；墙照旧挡人（solid_rects 不变）。
+static func is_roofless(data: Dictionary) -> bool:
+	return bool(data.get("roofless", false))
 
 
 ## 抄 gen_all_houses.py 的 build_grid()：lot 范围内的字符网格。
@@ -211,6 +256,13 @@ static func grid_of(data: Dictionary) -> Array:
 	var gset := {}
 	for g in data.get("gate", []):
 		gset[Vector2i(int(g[0]), int(g[1]))] = true
+
+	# 合拢态的封墙格（house-variants §B）：按「封死的隔断」处理 ⇒ 这格是 '#'，
+	# 挡人、有碰撞、也进 wall_render_cells（D1「逐格相等」照样成立）。
+	# ⚠️ 只往 part 里塞，**不动 interior 集合**：四周真墙的墙向分类仍按「洞还开着」算，
+	#    两态之间不会出现整排墙由全高翻半高（见 _classify_walls）。
+	for sc in sealed_cells(data):
+		part[sc] = true
 
 	var rows: Array = []
 	for j in range(y0, y1 + 1):
@@ -278,7 +330,7 @@ static func solid_rects(data: Dictionary, pos: Vector2) -> Array:
 ## ⚠️ 分类器不假设矩形：任意 wings 形状、任意 partitions 都吃得住。
 ##
 ## 返回 [{cell: Vector2i, height: float}]（格子坐标 + 该格墙高），按格给，不合并。
-## 结果按房子 id 缓存（拆墙表不会在运行时变）。
+## 结果按「房子 id + 状态」缓存（拆墙表不会在运行时变；封墙格随证据变 ⇒ 键里带状态）。
 static var _wall_cache: Dictionary = {}
 
 const WALL_CLASS_FULL := 1
@@ -288,10 +340,12 @@ const WALL_CLASS_UNKNOWN := 0
 
 static func wall_render_cells(data: Dictionary, pos: Vector2) -> Array:
 	var sid := String(data.get("id", ""))
-	var cells: Array = _wall_cache.get(sid, [])
+	# 缓存键 = id + 封墙格数：磨坊两态的格集合不同（合拢态多那几格），只按 id 缓存会串态。
+	var ck := "%s|%d" % [sid, sealed_cells(data).size()]
+	var cells: Array = _wall_cache.get(ck, [])
 	if cells.is_empty():
 		cells = _classify_walls(data)
-		_wall_cache[sid] = cells
+		_wall_cache[ck] = cells
 	var out: Array = []
 	for c in cells:
 		var cd: Dictionary = c
@@ -333,6 +387,16 @@ static func _classify_walls(data: Dictionary) -> Array:
 		if is_demolished(data, c):
 			walls.erase(c)
 
+	# 封墙格（合拢态）同理先从 walls 里摘出来，但**留下来当「室内」**给邻居判墙向用：
+	# 洞还在 ⇒ 它四周的真墙（西外墙 / 东隔断）分类与开放态逐格相同，不会整排翻半高。
+	# 摘出来的这几格最后单独按「全高」补回 render cell（见函数末尾）。
+	var sealed := sealed_cells(data)
+	var sealed_set := {}
+	for c in sealed:
+		sealed_set[c] = true
+		interior[c] = true
+		walls.erase(c)
+
 	# 第一步：直接判 —— 看这格墙的哪一侧挨着室内
 	var cls := {}
 	for c in walls.keys():
@@ -364,6 +428,12 @@ static func _classify_walls(data: Dictionary) -> Array:
 			"cell": c,
 			"height": WALL_FULL if k == WALL_CLASS_FULL else WALL_HALF,
 		})
+	# 封墙格：一律全高（它是一整堵墙，不是「看得到墙顶」的半高墙），且不参与上面的
+	# 墙向分类 —— 相邻真墙的分类因此与「洞还开着」时逐格相同。
+	for c in sealed:
+		if not sealed_set.has(c):
+			continue
+		out.append({"cell": c, "height": WALL_FULL})
 	return out
 
 
