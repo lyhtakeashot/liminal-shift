@@ -400,4 +400,12 @@ const EN := {
 	"双人床": "Double bed",
 	"酒坛": "Wine jars",
 	"货架": "Shelves",
+	"公告板": "Notice board",
+	"公告板玻璃罩着三张纸。最上面那张是拆迁公告，落款「沈氏物业」，日期是下个月。下头那张被撕掉一半，只剩「补偿」两个字。": "Three notices sit under the glass of the board. The top one is a demolition notice signed Shen Property Management, dated next month. The one below it has been torn in half; all that is left of it are two words: compensation.",
+	"旧挂钟": "Old wall clock",
+	"挂钟停在三点零五分，秒针还在原处抖。钟面玻璃有一道裂纹，裂痕里积着灰。": "The wall clock has stopped at five past three, its second hand still trembling where it stands. A crack runs across the glass, dust gathered in it.",
+	"荣誉榜": "Honour roll",
+	"玻璃柜里贴着历年三好学生名单。最早那张纸已经发黄，字是毛笔写的；最新那张只贴了一半，剩下半张空着。": "Lists of honour students from past years are pasted inside the glass case. The oldest sheet has yellowed, its names written in brush; the newest one is only half pasted up, the rest of it blank.",
+	"课程表": "Timetable",
+	"课程表用图钉按在墙上，边角卷起来。周一到周五排得满，周末两格空着，铅笔写着两个字：「补课」。": "The timetable is pinned to the wall, its corners curling. Monday to Friday are filled in; the two weekend slots are empty, with two words pencilled beside them: extra lessons.",
 }

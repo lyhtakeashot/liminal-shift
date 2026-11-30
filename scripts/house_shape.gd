@@ -86,6 +86,10 @@ const CLUE_TEXTS := {
 	# ---- A3 1976：粮站改建那年。只写看到什么，不写意味着什么 ----
 	"school": {
 		"捐建牌匾": "牌匾四个字：捐资兴学。落款是沈明远。牌子背面有一行被擦掉的铅笔字，压痕还在——由建国经手。",
+		"公告板": "Three notices sit under the glass of the board. The top one is a demolition notice signed Shen Property Management, dated next month. The one below it has been torn in half; all that is left of it are two words: compensation.",
+		"旧挂钟": "The wall clock has stopped at five past three, its second hand still trembling where it stands. A crack runs across the glass, dust gathered in it.",
+		"荣誉榜": "Lists of honour students from past years are pasted inside the glass case. The oldest sheet has yellowed, its names written in brush; the newest one is only half pasted up, the rest of it blank.",
+		"课程表": "The timetable is pinned to the wall, its corners curling. Monday to Friday are filled in; the two weekend slots are empty, with two words pencilled beside them: extra lessons.",
 	},
 	"mill_a3": {
 		"墙基暗龛": "墙基里凿出一个方龛，空的。龛底往下陷了半寸，是一圈油布压出来的印子。",

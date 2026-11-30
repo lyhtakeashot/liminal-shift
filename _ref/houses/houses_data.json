@@ -6496,10 +6496,10 @@
           1
         ],
         "note": "钉在教室北墙的课程表",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
-        "wall_mounted": true
+        "wall_mounted": true,
+        "clue": true
       },
       {
         "name": "图书角",
@@ -6781,10 +6781,10 @@
           3
         ],
         "note": "钉在走廊西墙",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
-        "wall_mounted": true
+        "wall_mounted": true,
+        "clue": true
       },
       {
         "name": "宣传栏",
@@ -6871,7 +6871,6 @@
           1
         ],
         "note": "钉在教室北墙的课程表",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
         "wall_mounted": true
@@ -7171,7 +7170,6 @@
           1
         ],
         "note": "钉在教室三北墙的课程表",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
         "wall_mounted": true
@@ -7456,10 +7454,10 @@
           3
         ],
         "note": "钉在门厅西墙",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
-        "wall_mounted": true
+        "wall_mounted": true,
+        "clue": true
       },
       {
         "name": "旧挂钟",
@@ -7471,10 +7469,10 @@
           1
         ],
         "note": "钉在门厅西墙",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
-        "wall_mounted": true
+        "wall_mounted": true,
+        "clue": true
       },
       {
         "name": "公告板",
@@ -7486,10 +7484,10 @@
           2
         ],
         "note": "钉在门厅西墙",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
-        "wall_mounted": true
+        "wall_mounted": true,
+        "clue": true
       },
       {
         "name": "宣传栏",
@@ -7606,7 +7604,6 @@
           1
         ],
         "note": "钉在教室四北墙的课程表",
-        "clue": false,
         "zone": "house",
         "yard_building": false,
         "wall_mounted": true
