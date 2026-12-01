@@ -121,6 +121,10 @@ var year_tint := Color(1, 1, 1, 1)
 ## NPC 贴图常驻缓存：在 _draw() 里 load() 会让资源在命令提交后被释放 ⇒ 画成白块。
 var _npc_tex_cache := {}
 
+# 本帧「走近的线索家具」矩形（屏幕坐标）。_draw_furniture 只往里收，
+# 由 _draw() 最后统一画，避免被墙体/房顶盖住。
+var _clue_hints: Array = []
+
 # 玩家世界坐标。用来判「玩家是不是站在这栋房子的 wings 里」→ 决定画不画屋顶。
 # 每帧由 main.gd 通过 set_player_state() 灌进来；房间是逐帧数据，不缓存布尔（§4.8.4 陷阱）。
 var player_pos := Vector2.ZERO
@@ -226,6 +230,7 @@ func set_player_ref(p: Node2D) -> void:
 func _draw() -> void:
 	if frame == null:
 		return
+	_clue_hints.clear()
 
 	# 地面：先铺整帧地面色（C4 容错 —— 贴图缺失时不能变成透明），再盖 32px 地面瓦片。
 	# 瓦片**只在主通道画这一遍**，不进 _draw_scene 的三遍色差：
@@ -239,6 +244,7 @@ func _draw() -> void:
 	if not time_mode:
 		_draw_scene(Vector2.ZERO, Color(1, 1, 1, 1), 1.0, false)
 		_draw_interior_view()
+		_draw_clue_hints()
 		return
 
 	# 色差：红往左、青往右，各偏 1px，低透明度
@@ -248,6 +254,7 @@ func _draw() -> void:
 
 	# 室内视图的纯黑遮罩压在整帧之上（含三遍色差），暗角再压在它之上。
 	_draw_interior_view()
+	_draw_clue_hints()
 	_draw_vignette()
 
 
@@ -1221,9 +1228,47 @@ func _draw_furniture(f: Dictionary, offset: Vector2, tint: Color,
 		draw_rect(Rect2(fr.position + offset, fr.size),
 			_shade(fc, tint, alpha_mul, grade), true)
 
+	# 线索物「可以查」的提示（2026-12-01，用户：玩家不知道哪些东西能探索）。
+	# 只在 3 格内出现：远处常亮会让满屏都是标记，反而失去指引作用；
+	# 走近才亮，等于教玩家「走近看看」这条规则（收集状态这里拿不到 house_id，
+	# 所以已查过的也还会亮——那一次点亮仍然有用：线索可以反复复查）。
+	# 只收集、不在这里画：家具先于墙体/房顶绘制，画在这里会被墙顶盖住。
+	if bool(f["clue"]) and alpha_mul >= 0.999:
+		var ctr2 := fr.position + fr.size * 0.5
+		if player_pos.distance_to(ctr2) <= 3.0 * HouseShape.TILE:
+			_clue_hints.append(Rect2(fr.position + offset, fr.size))
+
 	if offset == Vector2.ZERO:
 		_draw_label(String(f["name"]),
 			fr.position + offset + Vector2(2, 10), HouseShape.WALL_COLOR)
+
+
+## 走近线索家具时头顶的小菱形：上下浮动 1px、透明度呼吸。
+## 画的是硬边像素菱形（不旋转、不用圆），与整体像素质感一致。
+## 统一在整帧最后画，避免被墙体/房顶盖住。
+func _draw_clue_hints() -> void:
+	if _clue_hints.is_empty():
+		return
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	var bob := sin(t * 3.2) * 1.2
+	var a := 0.58 + 0.30 * (0.5 + 0.5 * sin(t * 3.2))
+	var dark := Color(0.09, 0.08, 0.06, a * 0.9)
+	var col := Color(1.0, 0.85, 0.48, a)
+	for h in _clue_hints:
+		var r: Rect2 = h
+		var cx := r.position.x + r.size.x * 0.5
+		var cy := r.position.y - 9.0 + bob
+		# 1px 深色外轮廓（先画，略大一圈），保证在草地/砖地/地板三种底上都看得见
+		draw_rect(Rect2(cx - 1.0, cy - 4.0, 3.0, 1.0), dark, true)
+		draw_rect(Rect2(cx - 3.0, cy - 2.0, 7.0, 1.0), dark, true)
+		draw_rect(Rect2(cx - 4.0, cy - 1.0, 9.0, 2.0), dark, true)
+		draw_rect(Rect2(cx - 3.0, cy + 1.0, 7.0, 1.0), dark, true)
+		draw_rect(Rect2(cx - 1.0, cy + 2.0, 3.0, 1.0), dark, true)
+		# 本体：金黄色的实心菱形
+		draw_rect(Rect2(cx, cy - 3.0, 1.0, 1.0), col, true)
+		draw_rect(Rect2(cx - 2.0, cy - 1.0, 5.0, 1.0), col, true)
+		draw_rect(Rect2(cx - 1.0, cy, 3.0, 1.0), col, true)
+		draw_rect(Rect2(cx, cy + 1.0, 1.0, 1.0), col, true)
 
 
 ## 线索家具的四角刻线（L 形，臂长 4px、粗 1px）。
@@ -1398,6 +1443,8 @@ func _player_in_roof_apron(data: Dictionary, hpos: Vector2) -> bool:
 ## 缓存的只是**这栋房自己的格集合**（与 HouseShape.wall_render_cells() 同一套 key：
 ## 房子 id + 封墙态），房子几何与玩家位置无关，换帧自然不会串味。
 var _inside_cells := {}
+## 室内视图口径的格集合（= _inside_cells − 户外房间区），见 _interior_cells_of()。
+var _interior_cells := {}
 
 
 func _player_inside(data: Dictionary, hpos: Vector2) -> bool:
@@ -1420,8 +1467,57 @@ func _inside_cells_of(data: Dictionary) -> Dictionary:
 	return cells
 
 
+## 户外房间 = 不进屋的房间区：天井 / 院子 / 操场（色键 yard、field），以及名字带「廊」的
+## 连廊 / 凹廊 / 走廊 —— `hall` 色键既用于堂屋也用于连廊，只能靠名字区分。
+static func _is_open_room(r: Dictionary) -> bool:
+	if _is_outdoor_key(String(r.get("color_key", ""))):
+		return true
+	return String(r.get("name", "")).contains("廊")
+
+
+## 室内视图口径（`interior_house` / 黑幕 / 相机夹取）：老口径的室内格 − 所有户外房间区的格。
+## 连廊 / 凹廊 / 天井 / 院子 / 操场据此一律算户外；拆墙格与门洞本来就不在老集合里，
+## 「可走却判户外」的洞不会再被两侧室内夹成一道来回翻转的窄缝（天井鬼畜的根因）。
+func _interior_cells_of(data: Dictionary) -> Dictionary:
+	var key := "zone|%s|%d" % [String(data.get("id", "")), HouseShape.sealed_cells(data).size()]
+	if _interior_cells.has(key):
+		return _interior_cells[key]
+	var out := _inside_cells_of(data).duplicate()
+	var lot: Array = data.get("lot", [0, 0, 0, 0])
+	var lx0 := int(lot[0])
+	var ly0 := int(lot[1])
+	for r in HouseShape.room_rects(data, Vector2.ZERO):
+		var room: Dictionary = r
+		if not _is_open_room(room):
+			continue
+		var rr: Rect2 = room["rect"]
+		var x0 := int(round(rr.position.x / HouseShape.TILE))
+		var y0 := int(round(rr.position.y / HouseShape.TILE))
+		var x1 := int(round((rr.position.x + rr.size.x) / HouseShape.TILE)) - 1
+		var y1 := int(round((rr.position.y + rr.size.y) / HouseShape.TILE)) - 1
+		for j in range(y0, y1 + 1):
+			for i in range(x0, x1 + 1):
+				out.erase(Vector2i(lx0 + i, ly0 + j))
+	_interior_cells[key] = out
+	return out
+
+
+## 玩家所在格算不算「在屋里」（严格口径：户外房间不算）。
+func _player_in_room(data: Dictionary, hpos: Vector2) -> bool:
+	var cells := _interior_cells_of(data)
+	if cells.is_empty():
+		return false
+	var c := Vector2i(
+		int(floor((player_pos.x - hpos.x) / HouseShape.TILE)),
+		int(floor((player_pos.y - hpos.y) / HouseShape.TILE)))
+	return cells.has(c)
+
+
 ## '.' 室内 / 'D' 房门 / 'G' 院门 = 室内；'#' = 墙；' ' = 空地 —— 其中从地皮外沿
 ## 走不进来的空地被墙围死（天井），也算室内。
+##
+## ⚠️ 这是「掀不掀屋顶」的口径（`_draw_roof` / `_player_in_roof_apron` 用），**不是**室内视图口径。
+## 室内视图要看 `_interior_cells_of()`（户外房间区还要再剔一遍）。
 func _build_inside_cells(data: Dictionary) -> Dictionary:
 	var lot: Array = data.get("lot", [0, 0, 0, 0])
 	var lx0 := int(lot[0])
@@ -1738,7 +1834,9 @@ func refresh_interior() -> void:
 				continue
 			var sp: Array = sd.get("pos", [0, 0])
 			var hpos := Vector2(float(sp[0]), float(sp[1]))
-			if _player_inside(data, hpos):
+			# 严格口径：只认「室内房间」的格。连廊 / 凹廊 / 天井 / 院子 / 操场算户外，
+			# 站进去不进屋、不落黑幕、不夹相机（房顶照旧被掀，见 _draw_roof 的 _player_inside）。
+			if _player_in_room(data, hpos):
 				hole = _interior_hole_rect(data, hpos)
 				who = sid
 				at = hpos
