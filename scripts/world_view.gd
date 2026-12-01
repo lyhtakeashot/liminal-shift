@@ -1324,6 +1324,15 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 		if tex != null:
 			var tc := _scene_tex_color(tint, alpha_mul, grade)
 			var box := _prop_box(center, rad, tex)
+			# 树贴图自身没有落地阴影（2026-12-01 换成 AI 生成的老槐后更明显），
+			# 补一个压扁椭圆，和玩家/NPC 的接触阴影同口径；否则 192px 的树像 "贴" 在地上。
+			if label.find("槐") >= 0 or label.find("树") >= 0:
+				var sx := box.position.x + offset.x + box.size.x * 0.5
+				var sy := box.position.y + offset.y + box.size.y - 2.0
+				draw_set_transform(Vector2(sx, sy), 0.0, Vector2(1.0, 0.34))
+				draw_circle(Vector2.ZERO, box.size.x * 0.36, Color(0, 0, 0, 0.22 * alpha_mul))
+				# transform 是全局的，必须立刻复位，否则同一次 _draw 后面全被压扁。
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			draw_texture_rect(tex, Rect2(box.position + offset, box.size), false, tc)
 			if label != "" and offset == Vector2.ZERO:
 				_draw_label(label, center + offset + Vector2(rad + 3, 3), c)
