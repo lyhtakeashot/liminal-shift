@@ -54,6 +54,14 @@ const NpcData = preload("res://scripts/npc.gd")
 ## 迟早有人微调成「推时间时房子在呼吸」。
 const EXTRUDE := 32.0
 
+## 树（老槐）的贴图比例与落地阴影（2026-12-01 用户反馈「树看上去是躺在地上的」）。
+## AI 出的老槐冠幅接近正圆：1:1 铺开时宽高比 ≈ 1，读起来是一团贴地的灌木。
+## 横向收到 0.82 ⇒ 高:宽 ≈ 1.25，冠形变竖、树干也跟着细，才立得起来。
+## 阴影只贴树干底、半径取冠宽的 0.22 —— 原来是整冠宽的圆盘（0.36），
+## 那一圈的暗边比树本身还抢眼，把树压成了一张平贴。
+const TREE_WIDTH_K := 0.82
+const TREE_SHADOW_K := 0.22
+
 ## 室内地面压暗系数（2026-11-29 用户反馈「屋里屋外一个色，看不出在屋里」）。
 ## 只乘在**地板瓦**的调制色上：院子草皮和地图地面同色同相位，一点不动。
 ## 0.86 是实测的一档：再低屋里就发黑（地板上还有家具/线索框要看清）。
@@ -1324,13 +1332,20 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 		if tex != null:
 			var tc := _scene_tex_color(tint, alpha_mul, grade)
 			var box := _prop_box(center, rad, tex)
-			# 树贴图自身没有落地阴影（2026-12-01 换成 AI 生成的老槐后更明显），
-			# 补一个压扁椭圆，和玩家/NPC 的接触阴影同口径；否则 192px 的树像 "贴" 在地上。
+			var is_tree_tex := label.find("槐") >= 0
+			# 树按 0.82 横向收窄：AI 生成的老槐冠幅接近正圆，1:1 铺开后比高还宽、
+			# 读起来像「贴在地上的灌木」；收窄后 高:宽 ≈ 1.25，才立得起来（树干也跟着变细）。
+			if is_tree_tex:
+				var nw := box.size.x * TREE_WIDTH_K
+				box = Rect2(Vector2(box.position.x + (box.size.x - nw) * 0.5, box.position.y),
+					Vector2(nw, box.size.y))
+			# 树贴图自身没有落地阴影，补一个**贴着树干底**的窄椭圆（不是整冠宽的圆盘，
+			# 那样会把树压成一张平贴）。和玩家/NPC 的接触阴影同口径。
 			if label.find("槐") >= 0 or label.find("树") >= 0:
 				var sx := box.position.x + offset.x + box.size.x * 0.5
 				var sy := box.position.y + offset.y + box.size.y - 2.0
-				draw_set_transform(Vector2(sx, sy), 0.0, Vector2(1.0, 0.34))
-				draw_circle(Vector2.ZERO, box.size.x * 0.36, Color(0, 0, 0, 0.22 * alpha_mul))
+				draw_set_transform(Vector2(sx, sy), 0.0, Vector2(1.0, 0.30))
+				draw_circle(Vector2.ZERO, box.size.x * TREE_SHADOW_K, Color(0, 0, 0, 0.26 * alpha_mul))
 				# transform 是全局的，必须立刻复位，否则同一次 _draw 后面全被压扁。
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			draw_texture_rect(tex, Rect2(box.position + offset, box.size), false, tc)
