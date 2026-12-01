@@ -111,6 +111,23 @@ var _axis_dur := AXIS_SEC           # 本次过渡时长
 var _axis_out := false              # true = 回空间轴的过渡（只有它会被「玩家动了」取消）
 var _axis_anchor := Vector2.ZERO    # 触发时的玩家坐标，用来判定「玩家动了」
 
+# ── 取景限速（2026-12-01 cam-jitter）──────────────────────────────────
+## 认下 / 交出 lot 的那一帧，旧写法是 `_clamp_offset()` 一帧把 offset 搬到位：
+##   · 学校南门 gate：offset 单帧跳 621px（实测 lab/_jitter_probe.gd）；
+##   · 超市南门 gate：单帧跳 372px，出「施工通道」再跳 154px。
+## 这就是用户报的「进门抽搐」。改成**限速逼近落点**：每帧朝 `_clamp(跟随目标)`
+## 最多走 FRAME_STEP 像素，差值 ≤8px 时逐位落定。逐帧逐轴位移恒 ≤8px ⇒ 不会再有
+## 「一帧整屏搬家」。落点每帧重算（`interior_zoom` 同步缓动、玩家在走），限速 8 >
+## 玩家 5px/帧 ⇒ 追得上。
+## 需求 > FRAME_TELEPORT 的算**传送**（测试里 `_go()` 一帧横跨 1016px、切场景），
+## 直接落位：这种位移本来就是跳的，缓过去只会把逐位断言拖红。
+const FRAME_STEP := 8.0          # 取景修正每帧最大位移（px）
+const FRAME_TELEPORT := 32.0     # 一帧内玩家跳这么多 = 传送（测试 `_go()` / 切场景），不缓
+const FRAME_SNAP := 2000.0       # 需求大得离谱时的兜底：直接落位，别拖着走
+var _hold := false               # 取景修正进行中（限速追落点，别被 `_clamp_offset()` 抢走）
+var _prev_target := Vector2.ZERO # 上一帧玩家坐标（判传送）
+var _teleport := false           # 本帧玩家瞬移了（`_go()` / 切场景）
+
 # ── 露边补画（相机滑出地图南沿时用）────────────────────────────
 var _bg_col := Color(0.16, 0.15, 0.12)
 var _bg_tex: Texture2D = null
@@ -130,7 +147,7 @@ func set_target(pos: Vector2) -> void:
 
 func set_time_mode(is_time: bool) -> void:
 	if is_time and not time_mode:
-		_sync_interior_limit(false)      # 认下当帧这一栋（切轴那一刻 WorldView 已刷新过）
+		_sync_interior_limit()      # 认下当帧这一栋（切轴那一刻 WorldView 已刷新过）
 		if _is_interior():
 			# 屋内：以玩家为视角中心，0.6s ease-out 过去（不夹取，允许越出 lot）。
 			frozen_offset = target_pos - _view_half()
@@ -139,7 +156,7 @@ func set_time_mode(is_time: bool) -> void:
 			# 户外：与改前逐位相同 —— 锁在切轴那一刻的视野。
 			frozen_offset = offset
 	elif not is_time and time_mode:
-		_sync_interior_limit(false)
+		_sync_interior_limit()
 		if _is_interior():
 			# 屋内：切回空间轴时以房屋为中心，0.6s 平移回去，之后交回跟随。
 			_start_axis_tween(_clamp(target_pos - _view_half()), AXIS_SEC, true)
@@ -149,6 +166,7 @@ func set_time_mode(is_time: bool) -> void:
 ## 起一段取景过渡。过渡期间 offset 只由这条缓动决定（不跟随、不夹取）。
 ## dur 缺省 = AXIS_SEC：进 / 出共用一条时长，调用点不必再传。
 func _start_axis_tween(to: Vector2, dur: float = AXIS_SEC, is_out: bool = false) -> void:
+	_hold = false                            # 切轴过渡优先，清掉未走完的取景修正
 	_axis_from = offset
 	_axis_to = to
 	_axis_dur = dur
@@ -158,6 +176,10 @@ func _start_axis_tween(to: Vector2, dur: float = AXIS_SEC, is_out: bool = false)
 
 
 func _process(delta: float) -> void:
+	# 传送检测（见 FRAME_TELEPORT）：这一帧玩家瞬移了 ⇒ 取景修正不做限速，直接落位。
+	_teleport = target_pos.distance_to(_prev_target) > FRAME_TELEPORT
+	_prev_target = target_pos
+
 	# ⓪ 缩放过渡（室内按 lot 自动缩放）：先推一步，下面每条分支都用同一个倍率。
 	_step_zoom(delta)
 
@@ -177,7 +199,7 @@ func _process(delta: float) -> void:
 			offset = _axis_to                  # 收尾逐位落在终点
 			_axis_t = -1.0
 		_sync_backdrop()
-		_sync_interior_limit(false)            # 过渡期只认 lot，不夹取
+		_sync_interior_limit()            # 过渡期只认 lot，不夹取
 		_apply()
 		return
 
@@ -187,23 +209,30 @@ func _process(delta: float) -> void:
 		if _is_interior():
 			offset = frozen_offset
 			_sync_backdrop()
-			_sync_interior_limit(false)
+			_sync_interior_limit()
 		else:
 			var t := clampf(delta * FOLLOW, 0.0, 1.0)
 			offset = offset.lerp(frozen_offset, t)
 			_clamp_offset()
 			_sync_backdrop()
-			_sync_interior_limit(true)
+			_sync_interior_limit()
 		_apply()
 		return
 
-	# ── 常规空间轴：以下每一行都与加入室内视图之前**逐字等价** ──────────────
+	# ── 常规空间轴：户外逐字等价；门内 / 有修正时改走限速逼近落点（见 FRAME_STEP）。
+	#    先认下这一帧的 lot（只认不夹）：交接那一帧的夹取必须在下面的限速里做，
+	#    否则「lerp 5px + 限速 8px」会在同一帧叠成 13px。
+	_sync_interior_limit()
 	var target: Vector2 = _edge_ease(target_pos - VIEWPORT * 0.5)
 	var t2 := clampf(delta * FOLLOW, 0.0, 1.0)
-	offset = offset.lerp(target, t2)
-	_clamp_offset()
+	# 取景修正进行中（刚认下/交出 lot，或缩放正在缓动）：落点每帧都在动，
+	# 这一帧只许限速逼近，**不许**再叠一层 lerp 跟随。
+	if _hold or (_is_interior() and _zoom_t >= 0.0):
+		_track_clamped(target, _teleport)
+	else:
+		offset = offset.lerp(target, t2)
+		_clamp_offset()             # 其余情况与加入室内视图之前**逐字相同**
 	_sync_backdrop()
-	_sync_interior_limit(true)
 	_apply()
 
 
@@ -273,6 +302,20 @@ func _clamp_interior(v: Vector2) -> Vector2:
 	return Vector2(cx, cy)
 
 
+## 限速逼近落点（见 FRAME_STEP 注释）：每帧最多 FRAME_STEP px，差值够小就逐位落定。
+## 落点 = `_clamp(target)`，每帧重算。`teleport` = 玩家这一帧瞬移了（`_go()` / 切场景）：
+## 那种位移本来就是跳的，缓过去只会把逐位断言拖红，直接落位。
+func _track_clamped(target: Vector2, teleport: bool = false) -> void:
+	var want: Vector2 = _clamp(target)
+	var d := want - offset
+	if teleport or d.length() <= FRAME_STEP or d.length() > FRAME_SNAP:
+		offset = want
+		_hold = false
+		return
+	offset += d.normalized() * FRAME_STEP
+	_hold = true
+
+
 func _apply() -> void:
 	# 缩放档（interior_zoom ≠ 1，且确实在屋里）下屏幕坐标 = (世界 + position) * interior_zoom
 	#   ⇒ position = -offset * interior_zoom（**不是** -offset —— 缩放会把位移一起放大，
@@ -298,16 +341,15 @@ func _view_half() -> Vector2:
 ## 与 _sync_backdrop() 同一套写法（不改 WorldView 一个字；world_view 才是判定的唯一主人）。
 ## 值真变了才重算一次 —— 户外时 interior_limit 保持空 Rect2，一切走原路径。
 ##
-## `clamp_now = false` 的调用方 = 时间轴 / 取景过渡：那两条路径里 offset 由缓动或
-## 「玩家正中」决定，**不许**在这里被 `_clamp_offset()` 搬走（屋内切帧 lot 会变，
-## 一旦夹取就是一次瞬时整屏平移）。只认 lot、不夹取。
-func _sync_interior_limit(clamp_now: bool = true) -> void:
+## 交接那一帧**不再**瞬时 `_clamp_offset()`（那是单帧 372~621px 的整屏搬家）：
+## 只置 `_hold`，由下一帧的限速跟随把 offset 连续送到新落点。
+## 时间轴 / 切轴过渡里 offset 由那两条路径自己决定，`_hold` 也会在它们结束后再生效。
+func _sync_interior_limit() -> void:
 	var r := _read_interior_limit()
 	if r == interior_limit:
 		return
 	_adopt_interior_limit(r)
-	if clamp_now:
-		_clamp_offset()
+	_hold = true                        # 从这一帧起走限速逼近（≤ FRAME_STEP/帧）
 
 
 ## 当前是不是在屋里（= 有 lot）。与 _clamp() 用同一个判据，别处也统一走这里。
