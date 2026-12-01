@@ -60,6 +60,11 @@ const EXTRUDE := 32.0
 ## 内容在画布正中居中 —— `_prop_box` 按底边对齐圆的底边、画布是正方形，
 ## 于是冠心正好落在圆的圆心。冠面本身是圆的，所以不再横向收窄（K=1.0）。
 const TREE_WIDTH_K := 1.0
+## 树池土色（环岛中间种树那块，2026-12-01 用户：「为什么不能泥土」）。
+const SOIL_FILL := Color("#6b5a45")
+const SOIL_EDGE := Color("#4a3d2e")
+const SOIL_DARK := Color("#5a4a37")
+const SOIL_LIGHT := Color("#7d6b52")
 
 ## 室内地面压暗系数（2026-11-29 用户反馈「屋里屋外一个色，看不出在屋里」）。
 ## 只乘在**地板瓦**的调制色上：院子草皮和地图地面同色同相位，一点不动。
@@ -930,8 +935,10 @@ static func _circle_sort_y(sd: Dictionary) -> float:
 	var label := String(sd.get("label", ""))
 	var center_y := float(cp[1])
 	if _is_standing_tree(label, rad):
-		# 立着的树：树冠底缘（§2.1 后树冠不抬 ⇒ 冠心 = 圆心）
-		return center_y + rad
+		# 立着的树：深度键取**树干脚下**（圆心稍偏南），不是树冠底缘。
+		# 树冠从俯视看会盖出环道（半径远大于树池），用冠底当深度键会把南边
+		# 整片（含路边的 NPC）都判到「树后面」而被冠盖住。
+		return center_y + rad * 0.15
 	# 贴地圆盘：圆盘底缘
 	return center_y + rad
 
@@ -1330,14 +1337,29 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 		var tex := _prop_tex(frame.id, label, rad)
 		if tex != null:
 			var tc := _scene_tex_color(tint, alpha_mul, grade)
-			var box := _prop_box(center, rad, tex)
 			var is_tree_tex := label.find("槐") >= 0
-			# 树按 0.82 横向收窄：AI 生成的老槐冠幅接近正圆，1:1 铺开后比高还宽、
-			# 读起来像「贴在地上的灌木」；收窄后 高:宽 ≈ 1.25，才立得起来（树干也跟着变细）。
+			var box := _prop_box(center, rad, tex, is_tree_tex)
 			if is_tree_tex:
 				var nw := box.size.x * TREE_WIDTH_K
 				box = Rect2(Vector2(box.position.x + (box.size.x - nw) * 0.5, box.position.y),
 					Vector2(nw, box.size.y))
+				# 树池：环岛中间种树那块是土，不是水泥（2026-12-01 用户反馈）。
+				# 冠面本来就盖住圆心那一圈，所以土床要**比冠面还大**，否则一点都看不见；
+				# 取 1.12 倍 ⇒ 冠沿外露一圈翻过的土，再往里就压到环道了。
+				# 纯色圆面太像一摊水，撒一层确定性的土粒（深两档、浅一档）破掉平面感。
+				var soil := rad * 1.12
+				draw_circle(center + offset, soil + 1.5, _shade(SOIL_EDGE, tint, alpha_mul, grade))
+				draw_circle(center + offset, soil, _shade(SOIL_FILL, tint, alpha_mul, grade))
+				var rs := int(center.x) * 73856093 ^ int(center.y) * 19349663
+				for _i in 46:
+					rs = (rs * 1103515245 + 12345) & 0x7fffffff
+					var ux := float((rs >> 8) % 1000) / 1000.0
+					rs = (rs * 1103515245 + 12345) & 0x7fffffff
+					var uy := float((rs >> 8) % 1000) / 1000.0
+					var gp := center + offset + Vector2(cos(uy * TAU), sin(uy * TAU)) * (sqrt(ux) * (soil - 3.0))
+					var col2 := SOIL_DARK if (rs & 1) == 0 else SOIL_LIGHT
+					draw_rect(Rect2(Vector2(floor(gp.x), floor(gp.y)), Vector2(2, 2)),
+						_shade(col2, tint, alpha_mul, grade))
 			# 树不再补落地阴影：俯视角的树冠就是「地面往上看到的那个面」，
 			# 冠下与地面的接缝看不见。以前那圈压扁的椭圆只在侧视立牌上成立，
 			# 放在俯视图上反而把树压成一张平贴（2026-12-01 用户两次反馈）。
@@ -1406,13 +1428,20 @@ static func _prop_tex(frame_id: String, label: String, rad: float) -> Texture2D:
 	return null
 
 
-## 树/井贴图落点：底边对齐圆的底边，宽度 = 直径（画布按等比缩）。
-static func _prop_box(center: Vector2, rad: float, tex: Texture2D) -> Rect2:
+## 树/井贴图落点。
+## 井（贴地圆盘）：底边对齐圆的底边，宽度 = 直径。
+## 树（立着的）：**以圆心为中心**。俯视角的树冠会盖到环道外面去（2026-12-01 用户：
+## 「树冠一定会覆盖到道路之上」），它的半径远大于中间那块土，再用「底边对齐圆底」
+## 会把整棵树往上顶一个半径；居中之后冠心正好落在环岛圆心。
+static func _prop_box(center: Vector2, rad: float, tex: Texture2D,
+		standing: bool = false) -> Rect2:
 	var ts := tex.get_size()
 	if ts.x <= 0.0 or ts.y <= 0.0:
 		return Rect2(center - Vector2(rad, rad), Vector2(rad * 2.0, rad * 2.0))
 	var h := rad * 2.0
 	var w := h * ts.x / ts.y
+	if standing:
+		return Rect2(center - Vector2(w, h) * 0.5, Vector2(w, h))
 	return Rect2(center.x - w * 0.5, center.y + rad - h, w, h)
 
 

@@ -70,9 +70,9 @@ func _canopy(sd: Dictionary) -> Rect2:
 	return Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
 
 
-## 树干线 = sort_y（world_view._circle_sort_y 同口径）
+## 树干线 = sort_y（world_view._circle_sort_y 同口径：圆心稍偏南，不是树冠底缘）
 func _trunk_y(sd: Dictionary) -> float:
-	return _center_of(sd).y + float(sd.get("radius", 0.0))
+	return _center_of(sd).y + float(sd.get("radius", 0.0)) * 0.15
 
 
 func _check_tree_tex(fid: String) -> void:
@@ -84,26 +84,26 @@ func _check_tree_tex(fid: String) -> void:
 	var rad := float(sd.get("radius", 0.0))
 	var c := _center_of(sd)
 
-	_ok(is_equal_approx(rad, TREE_RAD), "T1 %s 半径 = %.0f（要 %.0f，1:1 配 %.0fpx 贴图）"
-		% [fid, rad, TREE_RAD, TREE_PX])
+	# 2026-12-01：树冠放大到盖住环道（用户要求），半径不再固定 96 —— 只验
+	# 「贴图尺寸 ≈ 直径」与「冠心 = 圆心」，具体数字留在 frames.json 里可调。
+	_ok(rad >= 96.0, "T1 %s 半径 %.0f ≥ 96（树冠至少盖过环岛内圈）" % [fid, rad])
 
 	var tex := WorldView._prop_tex(fid, label, rad)
 	_ok(tex != null, "T1 %s _prop_tex 非 null（label=%s r=%.0f）" % [fid, label, rad])
 	if tex == null:
 		return
-	_ok(tex.resource_path.ends_with("tree_a3.png"),
-		"T1 %s 用的是 tree_a3.png（实际 %s）" % [fid, tex.resource_path])
-	_ok(is_equal_approx(tex.get_width(), TREE_PX) and is_equal_approx(tex.get_height(), TREE_PX),
-		"T1 %s 原生贴图 %.0f×%.0f（要不缩放地 1:1 贴）"
-		% [fid, tex.get_width(), tex.get_height()])
+	var want_px := rad * 2.0
+	_ok(absf(tex.get_width() - want_px) <= 8.0 and absf(tex.get_height() - want_px) <= 8.0,
+		"T1 %s 原生贴图 %.0f×%.0f 与直径 %.0f 相当（±8，1:1 贴不缩放）"
+		% [fid, tex.get_width(), tex.get_height(), want_px])
 
-	var box := WorldView._prop_box(c, rad, tex)
-	_ok(is_equal_approx(box.size.x, TREE_PX) and is_equal_approx(box.size.y, TREE_PX),
+	var box := WorldView._prop_box(c, rad, tex, true)
+	_ok(is_equal_approx(box.size.x, box.size.y) and is_equal_approx(box.size.y, want_px),
 		"T1 %s _prop_box = %.0f×%.0f（要 %.0f×%.0f）"
-		% [fid, box.size.x, box.size.y, TREE_PX, TREE_PX])
-	_ok(is_equal_approx(box.end.y, _trunk_y(sd)) and is_equal_approx(box.position.x, c.x - TREE_PX * 0.5),
-		"T1 %s 贴图盒底边贴树干线（end.y=%.0f 树干线=%.0f）"
-		% [fid, box.end.y, _trunk_y(sd)])
+		% [fid, box.size.x, box.size.y, want_px, want_px])
+	# 树冠居中：冠心 = 环岛圆心（2026-12-01 用户「根不在环岛中心」）
+	_ok(box.get_center().distance_to(c) <= 0.5,
+		"T1 %s 贴图盒中心 = 圆心（盒心 %s / 圆心 %s）" % [fid, box.get_center(), c])
 
 	# 画法对齐：烘焙器（tools/bake_world_scene.gd → WorldSceneSpec.kind_texture）走的是
 	# 同一个 _prop_tex，所以运行期与烘焙产物必须一致 —— 这里直接再验一次 kind 解析。

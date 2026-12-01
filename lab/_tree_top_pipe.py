@@ -23,9 +23,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 from PIL import Image
 
-SIZES = {224: "assets/village/scene/tree_a3.png",
-         256: "assets/village/scene/tree_a4.png",
-         288: "assets/village/scene/tree_a5.png"}
+SIZES = {304: "assets/village/scene/tree_a3.png",
+         368: "assets/village/scene/tree_a4.png",
+         448: "assets/village/scene/tree_a5.png"}
 BG_TOL = 22
 FILL_W = 0.94
 OUTLINE = (26, 23, 20)
