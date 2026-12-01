@@ -731,11 +731,16 @@ func _collect_front() -> Array:
 					"sort_y": _roof_sort_y(data, hpos), "seq": ents.size(),
 				})
 				# ---- 家具：独立物件，和玩家一起排序，才能「绕到桌后被挡」----
+				# 纯地面贴花（跑道等，solid=false）：**永远排在最前面画**（＝压在底下）。
+				# 它们的 sort_y 本来是「占地南沿」，那等于「比站在它上面的玩家更靠前」⇒
+				# 画在玩家身上（用户 2026-12-01 报「操场的图层出现在了玩家之上」）。
+				# 贴花是画在地上的图案，任何时候都该在人和家具之下，所以给最小键。
 				for f in HouseShape.furniture_rects(data, hpos):
 					var fr: Rect2 = f["rect"]
+					var f_decal := not bool((f as Dictionary).get("solid", true))
 					ents.append({
 						"kind": "furniture", "f": f,
-						"sort_y": fr.end.y, "seq": ents.size(),
+						"sort_y": -1.0e9 if f_decal else fr.end.y, "seq": ents.size(),
 					})
 			"circle":
 				var cp: Array = sd.get("center", [0, 0])
@@ -1475,7 +1480,8 @@ static func _is_open_room(r: Dictionary) -> bool:
 	return String(r.get("name", "")).contains("廊")
 
 
-## 室内视图口径（`interior_house` / 黑幕 / 相机夹取）：老口径的室内格 − 所有户外房间区的格。
+## 室内视图口径（`interior_house` / 黑幕 / 相机夹取）：老口径的室内格 − 所有户外房间区的格
+## − 门洞 / 院门格（'D' / 'G'）。
 ## 连廊 / 凹廊 / 天井 / 院子 / 操场据此一律算户外；拆墙格与门洞本来就不在老集合里，
 ## 「可走却判户外」的洞不会再被两侧室内夹成一道来回翻转的窄缝（天井鬼畜的根因）。
 func _interior_cells_of(data: Dictionary) -> Dictionary:
@@ -1486,6 +1492,9 @@ func _interior_cells_of(data: Dictionary) -> Dictionary:
 	var lot: Array = data.get("lot", [0, 0, 0, 0])
 	var lx0 := int(lot[0])
 	var ly0 := int(lot[1])
+	# 户外格（天井 / 院子 / 操场：色键 yard、field）：这一段既要从室内集合里剔掉，
+	# 也是下面判「这道门是不是通向户外」的依据。
+	var outdoor := {}
 	for r in HouseShape.room_rects(data, Vector2.ZERO):
 		var room: Dictionary = r
 		if not _is_open_room(room):
@@ -1495,9 +1504,34 @@ func _interior_cells_of(data: Dictionary) -> Dictionary:
 		var y0 := int(round(rr.position.y / HouseShape.TILE))
 		var x1 := int(round((rr.position.x + rr.size.x) / HouseShape.TILE)) - 1
 		var y1 := int(round((rr.position.y + rr.size.y) / HouseShape.TILE)) - 1
+		var solid := _is_outdoor_key(String(room.get("color_key", "")))
 		for j in range(y0, y1 + 1):
 			for i in range(x0, x1 + 1):
-				out.erase(Vector2i(lx0 + i, ly0 + j))
+				var c := Vector2i(lx0 + i, ly0 + j)
+				out.erase(c)
+				# 只有 yard / field 算「真户外」；连廊 / 走廊（色键 hall）仍按室内看，
+				# 否则教室里那道门会因为贴着连廊被判成户外。
+				if solid:
+					outdoor[c] = true
+	# 通向户外的门格（'D' 门洞 / 'G' 院门）不算室内视图：门是室内外之间的过渡格，
+	# 站上去既不是「进了屋」也不是「在屋外」。学校大门 D(18,18) 正对着操场（field），
+	# 旧口径把大门判成室内 ⇒ 一踏上门格就缩放 + 落黑幕，门外却是户外操场
+	# （2026-12-01 用户实测报的 bug）。**门两侧都是室内**的门（四合院翼角那几道 D）
+	# 仍是室内，站上去照样进屋；跨过门口的过渡格、踏进内侧房间格 ⇒ 立刻进室内。
+	var grid: Array = HouseShape.grid_of(data)
+	var dirs := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+	for j in grid.size():
+		var line := String(grid[j])
+		for i in line.length():
+			var ch := line[i]
+			if ch != "D" and ch != "G":
+				continue
+			var cell := Vector2i(lx0 + i, ly0 + j)
+			for d in dirs:
+				var dd: Vector2i = d
+				if outdoor.has(cell + dd):
+					out.erase(cell)
+					break
 	_interior_cells[key] = out
 	return out
 
@@ -1879,14 +1913,86 @@ func is_interior() -> bool:
 	return interior_house != ""
 
 
-## 该栋的 lot 矩形（相机夹取用）。不在室内时返回空 Rect2。
+## 室内取景框（相机夹取 + 自动缩放的**唯一**口径）：`_interior_cells_of()` 的包围盒，
+## 四周各留 INTERIOR_FRAME_PAD。
+##
+## ⚠️ 不是 lot：学校地皮 38×30 把南边 36×10 的**操场**也圈在里面，按 lot 取景 ⇒ 缩放按
+## 「地皮」算（z≈0.66）、镜头中心被操场拽到南边，而操场明明是户外（2026-12-01 用户实测）。
+## 改成只框室内房间后，学校 36×17 的屋体在 1280×720 里本来就塞得下 ⇒ 不再缩放。
+## 不在室内时返回空 Rect2（相机放开）。
 func interior_lot_rect() -> Rect2:
 	if interior_house == "":
 		return Rect2()
 	var data := HouseShape.house(interior_house)
 	if data.is_empty():
 		return Rect2()
-	return HouseShape.lot_rect(data, interior_pos)
+	return _interior_frame_rect(data, interior_pos)
+
+
+## 取景框留边（世界像素，2 格）：与 `camera_rig.gd` 的 INTERIOR_ZOOM_MARGIN 同值同口径，
+## 让「夹取边界」和「缩放要留的黑边」是同一圈距离，不会出现框贴着墙、镜头却已到边的情况。
+const INTERIOR_FRAME_PAD := 64.0
+
+
+## 室内格的包围盒 → 世界矩形（+ PAD）。玩家在屋里时相机就夹在这个矩形里。
+func _interior_frame_rect(data: Dictionary, hpos: Vector2) -> Rect2:
+	var cells := _interior_cells_of(data)
+	if cells.is_empty():
+		return Rect2()
+	var lot: Array = data.get("lot", [0, 0, 0, 0])
+	var lx0 := int(lot[0])
+	var ly0 := int(lot[1])
+	var x0 := 1 << 30
+	var y0 := 1 << 30
+	var x1 := -(1 << 30)
+	var y1 := -(1 << 30)
+	for c in cells.keys():
+		var cc: Vector2i = c
+		x0 = mini(x0, cc.x)
+		y0 = mini(y0, cc.y)
+		x1 = maxi(x1, cc.x)
+		y1 = maxi(y1, cc.y)
+	var r := Rect2(
+		hpos + Vector2(x0 - lx0, y0 - ly0) * HouseShape.TILE,
+		Vector2(x1 - x0 + 1, y1 - y0 + 1) * HouseShape.TILE)
+	r = r.grow(INTERIOR_FRAME_PAD)
+	return _clip_off_outdoor(r, data, hpos)
+
+
+## 留白（PAD）不许铺进户外房间：学校大门那圈留白往下 64px 正好压进操场第一排，
+## 取景框会把操场边带上（用户口径：学校缩放时应该完全不管操场）。只在户外房间压到
+## 框的**边**上时把那条边收回到房间边上；整个被室内包住的（四合院天井）不动 ——
+## 矩形框没法挖洞，那是取景框的固有限制，不是户外区在起作用。
+func _clip_off_outdoor(r: Rect2, data: Dictionary, hpos: Vector2) -> Rect2:
+	for room_v in HouseShape.room_rects(data, hpos):
+		var room: Dictionary = room_v
+		if not _is_outdoor_key(String(room.get("color_key", ""))):
+			continue
+		var o: Rect2 = room["rect"]
+		if o.size.x <= 0.0 or o.size.y <= 0.0 or r.encloses(o):
+			continue
+		var inter := r.intersection(o)
+		if inter.size.x <= 0.0 or inter.size.y <= 0.0:
+			continue
+		if inter.size.x < inter.size.y:
+			# 压到左右边：收 x
+			if o.position.x + o.size.x * 0.5 > r.position.x + r.size.x * 0.5:
+				r.size.x = o.position.x - r.position.x
+			else:
+				var nx: float = o.position.x + o.size.x
+				r.size.x += r.position.x - nx
+				r.position.x = nx
+		else:
+			# 压到上下边：收 y
+			if o.position.y + o.size.y * 0.5 > r.position.y + r.size.y * 0.5:
+				r.size.y = o.position.y - r.position.y
+			else:
+				var ny: float = o.position.y + o.size.y
+				r.size.y += r.position.y - ny
+				r.position.y = ny
+		if r.size.x <= 0.0 or r.size.y <= 0.0:
+			return r.grow(INTERIOR_FRAME_PAD)
+	return r
 
 
 ## 挖空矩形 = 屋体（wings 的并集），北沿再抬一个 EXTRUDE。
