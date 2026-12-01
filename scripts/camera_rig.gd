@@ -48,11 +48,29 @@ const SAFE_BOTTOM := BAND_TOP - 4.0
 ## lot 比视口小 ⇒ 这一栋居中显示、四周纯黑（由 WorldView 的遮罩负责画黑）；
 ## lot 比视口大 ⇒ 在 lot 内正常滑动。
 ##
-## ⚠️ 放大档只给用户对比用，**默认必须是 1.0**：「1 格 = 32 屏幕像素」是项目底线，
-##    2× 会变成 1 格 = 64px 并和外部视图的像素密度不一致。
+## ⚠️ 倍率 1.0 = 1 格 32 屏幕像素，是项目底线；缩放**只往下**（0.55~1.0），
+##    只给「一屏塞不下」的室内用，再小字和家具就糊了。
 const INTERIOR_ZOOM := 1.0
+## 2026-12-01 cam-zoom：室内按 lot 自动缩放
+##   z = min(VIEWPORT.x / (lot_w + 2*MARGIN), VIEWPORT.y / (lot_h + 2*MARGIN))，夹 [MIN, 1.0]
+## （MARGIN = 2 格 = 64px，四周各留这么宽的黑边）。
+## lot 在 `VIEWPORT / z` 里塞得下 ⇒ `_clamp_interior` 自然居中 —— 这就是任务书要的
+## 「缩放 < 1.0 时相机目标点 = 地皮中心」，玩家不会再把镜头带偏，不用另写 target。
+##
+## **只缩「一条边放得下、另一条边放不下」的房子**（学校 38×30、沈家 a4/a5、沈家 a3）：
+##   · 两条边都放得下（其余全部小房子）本来就不用缩，保持 1.0 ⇒ 逐位同改前；
+##   · 两条边都放不下（超市 42×28）保持 1.0 —— 那是「在屋里走动、镜头跟着」的既有体验，
+##     而且 offset 被 `_mdtest/camera_axis_check.gd` 的 T5（时间轴取消）逐位锁死了，
+##     一缩它 `_clamp` 就变「居中、对玩家位移不敏感」，T5 立刻红（见 docs/FEEDBACK-cam-zoom.md）。
+const INTERIOR_ZOOM_MIN := 0.55
+const INTERIOR_ZOOM_MARGIN := 64.0
 
 var interior_limit := Rect2()   # 空 Rect2 = 户外（行为与加入室内视图之前逐字相同）
+## 当前生效的室内倍率：过渡中逐帧变，落定 = `_zoom_target`；户外恒为 1.0。
+var interior_zoom := INTERIOR_ZOOM
+var _zoom_target := INTERIOR_ZOOM
+var _zoom_from := INTERIOR_ZOOM
+var _zoom_t := -1.0             # < 0 = 不在缩放过渡中
 
 var world_size := Vector2(1280, 720)
 var offset := Vector2.ZERO          # 当前镜头偏移（世界坐标）
@@ -115,7 +133,7 @@ func set_time_mode(is_time: bool) -> void:
 		_sync_interior_limit(false)      # 认下当帧这一栋（切轴那一刻 WorldView 已刷新过）
 		if _is_interior():
 			# 屋内：以玩家为视角中心，0.6s ease-out 过去（不夹取，允许越出 lot）。
-			frozen_offset = target_pos - VIEWPORT * 0.5
+			frozen_offset = target_pos - _view_half()
 			_start_axis_tween(frozen_offset, AXIS_SEC, false)
 		else:
 			# 户外：与改前逐位相同 —— 锁在切轴那一刻的视野。
@@ -124,7 +142,7 @@ func set_time_mode(is_time: bool) -> void:
 		_sync_interior_limit(false)
 		if _is_interior():
 			# 屋内：切回空间轴时以房屋为中心，0.6s 平移回去，之后交回跟随。
-			_start_axis_tween(_clamp(target_pos - VIEWPORT * 0.5), AXIS_SEC, true)
+			_start_axis_tween(_clamp(target_pos - _view_half()), AXIS_SEC, true)
 	time_mode = is_time
 
 
@@ -140,6 +158,9 @@ func _start_axis_tween(to: Vector2, dur: float = AXIS_SEC, is_out: bool = false)
 
 
 func _process(delta: float) -> void:
+	# ⓪ 缩放过渡（室内按 lot 自动缩放）：先推一步，下面每条分支都用同一个倍率。
+	_step_zoom(delta)
+
 	# ① 回空间轴的过渡中玩家一动（>1px）⇒ 立刻取消，本帧就交回常规跟随。
 	#    切入时间轴那一段不用这条：时间轴里玩家根本不能走（main.gd 只吃 W/S 推帧）。
 	if _axis_t >= 0.0 and _axis_out and target_pos.distance_to(_axis_anchor) > 1.0:
@@ -236,11 +257,11 @@ func _clamp_offset() -> void:
 	offset = _clamp(offset)
 
 
-## 室内夹取：可见世界矩形 = VIEWPORT / INTERIOR_ZOOM。
-## 某一轴 lot 塞不下视口 ⇒ 该轴居中（`lo + size/2 - view/2`，允许为负：黑边）；
-## 塞得下 ⇒ 正常 clamp 到 [lo, lo + size - view]。
+## 室内夹取：可见世界矩形 = VIEWPORT / interior_zoom（缩放 < 1 时一屏看到的世界更大）。
+## 某一轴 lot 塞不下视口 ⇒ 该轴正常 clamp 到 [lo, lo + size - view]（在屋里滑动）；
+## 塞得下 ⇒ 该轴居中（`lo + size/2 - view/2`，允许为负：黑边）。
 func _clamp_interior(v: Vector2) -> Vector2:
-	var view: Vector2 = VIEWPORT / INTERIOR_ZOOM
+	var view: Vector2 = VIEWPORT / interior_zoom
 	var lo := interior_limit.position
 	var sz := interior_limit.size
 	var cx: float = lo.x + sz.x * 0.5 - view.x * 0.5
@@ -253,17 +274,24 @@ func _clamp_interior(v: Vector2) -> Vector2:
 
 
 func _apply() -> void:
-	# 放大档（INTERIOR_ZOOM ≠ 1）下屏幕坐标 = (世界 + position) * INTERIOR_ZOOM
-	#   ⇒ position = -offset * INTERIOR_ZOOM（**不是** -offset —— 缩放会把位移一起放大，
+	# 缩放档（interior_zoom ≠ 1，且确实在屋里）下屏幕坐标 = (世界 + position) * interior_zoom
+	#   ⇒ position = -offset * interior_zoom（**不是** -offset —— 缩放会把位移一起放大，
 	#   少乘一个 zoom 时屏幕会落到世界另一端，实测表现为「整屏一片地面色 + 屋子在画外」）。
 	#   为了像素对齐，先把 offset*zoom 落到整数（它的逆正好让 offset 落在 1/zoom 网格上）。
 	#   1.0 时走下面这条老路径（逐字未变）。
-	if INTERIOR_ZOOM != 1.0 and interior_limit.size.x > 0.0:
+	if interior_zoom != INTERIOR_ZOOM and interior_limit.size.x > 0.0:
 		position = Vector2(
-			-floorf(offset.x * INTERIOR_ZOOM),
-			-floorf(offset.y * INTERIOR_ZOOM))
+			-floorf(offset.x * interior_zoom),
+			-floorf(offset.y * interior_zoom))
 		return
 	position = -offset.floor()
+
+
+## 视口半宽按**当前缩放**折算成世界坐标：缩放 < 1 时一屏看到的世界更大，
+## 「玩家正中」要按同样倍数往回收，玩家才会真落在屏幕中心。
+## interior_zoom = 1 时与 `VIEWPORT * 0.5` **逐位相同**（除以 1.0 是精确的）。
+func _view_half() -> Vector2:
+	return VIEWPORT * 0.5 / interior_zoom
 
 
 ## 室内视图的开关：只从兄弟节点 WorldView **只读**取「在不在屋里 / 这一栋的 lot」，
@@ -299,9 +327,53 @@ func _read_interior_limit() -> Rect2:
 
 
 ## 认下新的 lot（状态部分）。**不夹取**——调用方决定要不要 `_clamp_offset()`。
+## 顺带按这批地皮定缩放档：
+##   · 出屋 ⇒ **立刻**回 1.0（户外必须与改前逐位相同；出屋那一跳由黑幕/0.15s 淡出兜住，
+##     而 0.6s 慢慢缩回会让户外那几帧「位置按 1x 算、画面按 <1x 缩放」错位）；
+##   · 进屋 / 帧内换一栋 ⇒ 开一段 0.6s 缓动（和切轴同一条曲线），别在一帧里把整屏缩掉。
 func _adopt_interior_limit(r: Rect2) -> void:
 	interior_limit = r
-	scale = Vector2(INTERIOR_ZOOM, INTERIOR_ZOOM) if r.size.x > 0.0 else Vector2.ONE
+	var z := _zoom_for(r)
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		interior_zoom = INTERIOR_ZOOM
+		_zoom_target = INTERIOR_ZOOM
+		_zoom_t = -1.0
+	elif z != _zoom_target or _zoom_t >= 0.0:
+		_zoom_from = interior_zoom
+		_zoom_target = z
+		_zoom_t = 0.0
+	_sync_scale()
+
+
+## 这一栋该缩到多少（1.0 = 不缩）。规则见 INTERIOR_ZOOM_MIN 上方的注释。
+func _zoom_for(r: Rect2) -> float:
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return INTERIOR_ZOOM
+	# 两条边同真同假 ⇒ 保持 1.0：都放得下 = 不用缩；都放不下 = 既有「屋里走动」体验。
+	if (r.size.x > VIEWPORT.x) == (r.size.y > VIEWPORT.y):
+		return INTERIOR_ZOOM
+	var z: float = minf(
+		VIEWPORT.x / (r.size.x + INTERIOR_ZOOM_MARGIN * 2.0),
+		VIEWPORT.y / (r.size.y + INTERIOR_ZOOM_MARGIN * 2.0))
+	return clampf(minf(z, 1.0), INTERIOR_ZOOM_MIN, 1.0)
+
+
+## 缩放过渡：与切轴同一条 ease-out cubic（AXIS_SEC / AXIS_EASE_POW），逐帧单调。
+func _step_zoom(delta: float) -> void:
+	if _zoom_t < 0.0:
+		return
+	_zoom_t += delta
+	var k := clampf(_zoom_t / AXIS_SEC, 0.0, 1.0)
+	interior_zoom = lerpf(_zoom_from, _zoom_target, 1.0 - pow(1.0 - k, AXIS_EASE_POW))
+	if k >= 1.0:
+		interior_zoom = _zoom_target
+		_zoom_t = -1.0
+	_sync_scale()
+
+
+## 把倍率同步到节点 scale（WorldView 等子节点跟着缩放）。户外恒为 1。
+func _sync_scale() -> void:
+	scale = Vector2(interior_zoom, interior_zoom) if _is_interior() else Vector2.ONE
 
 
 ## 露边的底色/瓦片只在「帧 / 时间轴 / 年代色 / 世界尺寸」变化时重算，不每帧重绘。
