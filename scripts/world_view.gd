@@ -54,13 +54,12 @@ const NpcData = preload("res://scripts/npc.gd")
 ## 迟早有人微调成「推时间时房子在呼吸」。
 const EXTRUDE := 32.0
 
-## 树（老槐）的贴图比例与落地阴影（2026-12-01 用户反馈「树看上去是躺在地上的」）。
-## 第一版是正侧视剪影（看得见树干与根），放在俯视地图上就是一张立牌；现已换成
-## **俯视**贴图（冠面朝上、只露一截树干）。冠面本身是圆的，所以不再横向收窄（K=1.0）；
-## 阴影只贴树干底、半径取冠宽的 0.22 —— 原来是整冠宽的圆盘（0.36），
-## 那一圈暗边比树本身还抢眼，把树压成了一张平贴。
+## 树（老槐）的贴图（2026-12-01 用户两次反馈）。
+## 第一版是正侧视剪影（看得见树干与根），放在俯视地图上就是一张立牌，而且冠底那截
+## 树干把冠往上顶，看起来根不在环岛圆心。现在贴图是**纯冠面俯视**：没有树干、没有根，
+## 内容在画布正中居中 —— `_prop_box` 按底边对齐圆的底边、画布是正方形，
+## 于是冠心正好落在圆的圆心。冠面本身是圆的，所以不再横向收窄（K=1.0）。
 const TREE_WIDTH_K := 1.0
-const TREE_SHADOW_K := 0.22
 
 ## 室内地面压暗系数（2026-11-29 用户反馈「屋里屋外一个色，看不出在屋里」）。
 ## 只乘在**地板瓦**的调制色上：院子草皮和地图地面同色同相位，一点不动。
@@ -1339,15 +1338,9 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 				var nw := box.size.x * TREE_WIDTH_K
 				box = Rect2(Vector2(box.position.x + (box.size.x - nw) * 0.5, box.position.y),
 					Vector2(nw, box.size.y))
-			# 树贴图自身没有落地阴影，补一个**贴着树干底**的窄椭圆（不是整冠宽的圆盘，
-			# 那样会把树压成一张平贴）。和玩家/NPC 的接触阴影同口径。
-			if label.find("槐") >= 0 or label.find("树") >= 0:
-				var sx := box.position.x + offset.x + box.size.x * 0.5
-				var sy := box.position.y + offset.y + box.size.y - 2.0
-				draw_set_transform(Vector2(sx, sy), 0.0, Vector2(1.0, 0.30))
-				draw_circle(Vector2.ZERO, box.size.x * TREE_SHADOW_K, Color(0, 0, 0, 0.26 * alpha_mul))
-				# transform 是全局的，必须立刻复位，否则同一次 _draw 后面全被压扁。
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# 树不再补落地阴影：俯视角的树冠就是「地面往上看到的那个面」，
+			# 冠下与地面的接缝看不见。以前那圈压扁的椭圆只在侧视立牌上成立，
+			# 放在俯视图上反而把树压成一张平贴（2026-12-01 用户两次反馈）。
 			draw_texture_rect(tex, Rect2(box.position + offset, box.size), false, tc)
 			if label != "" and offset == Vector2.ZERO:
 				_draw_label(label, center + offset + Vector2(rad + 3, 3), c)

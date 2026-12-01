@@ -136,11 +136,65 @@ def outline(im, col=OUTLINE):
     return Image.fromarray(a, "RGBA")
 
 
+def drop_trunk(im):
+    """去掉树底下那截树干。
+
+    俯视角下树干在树冠底下、根本看不见；留在图里会变成一根悬空的短棍，
+    还把整个树冠往上顶（贴图按底边对齐圆的底边），于是「根不在环岛中心」。
+    做法：自下而上一行行看宽度，一旦窄于冠宽的 55% 就判为树干，整行切掉。
+    """
+    a = np.asarray(im)
+    al = a[:, :, 3] > 127
+    rows = np.where(al.any(1))[0]
+    if not len(rows):
+        return im
+    w = al.sum(1)
+    wmax = int(w[rows].max())
+    keep = rows[-1]
+    for y in range(int(rows[-1]), int(rows[0]) - 1, -1):
+        if w[y] >= wmax * 0.55:
+            keep = y
+            break
+    return im.crop((0, 0, im.size[0], keep + 1))
+
+
+def erase_trunk_base(im):
+    """树冠底部正中那点棕色是树干露出来的根颈，一并抹掉。
+
+    俯视角看不见树干，留着就是一小块「悬空的木桩」。抹法：这些像素向上找第一个
+    非棕色的不透明像素，复制它的颜色 —— 比填纯色自然，不会留一块死斑。
+    """
+    a = np.asarray(im).astype(np.uint8).copy()
+    h, w = a.shape[0], a.shape[1]
+    rgb, al = a[:, :, :3].astype(np.int16), a[:, :, 3]
+    warm = ((rgb[:, :, 0] > rgb[:, :, 1] + 8) & (rgb[:, :, 1] >= rgb[:, :, 2])
+            & (rgb[:, :, 0] > 55) & (al > 127))
+    y0 = int(h * 0.72)
+    x0, x1 = int(w * 0.50 - w * 0.20), int(w * 0.50 + w * 0.20)
+    sub = warm[y0:, x0:x1]
+    ys, xs = np.where(sub)
+    for y, x in zip(ys, xs):
+        yy, xx = y + y0, x + x0
+        src = None
+        for up in range(1, 24):
+            ty = yy - up
+            if ty < 0:
+                break
+            if al[ty, xx] > 127 and not warm[ty, xx]:
+                src = ty
+                break
+        if src is not None:
+            a[yy, xx, :3] = a[src, xx, :3]
+    return Image.fromarray(a, "RGBA")
+
+
 def convert(src, size):
     im = Image.open(src)
     im = biggest_blob(cut_bg(im))
     bb = im.getbbox()
     im = im.crop(bb)
+    im = erase_trunk_base(drop_trunk(im))
+    im = im.crop(im.getbbox())
     w, h = im.size
     tw = int(round(size * FILL_W))
     th = max(1, int(round(h * tw / w)))
@@ -148,7 +202,9 @@ def convert(src, size):
     im = quantize(im)
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     x = (size - tw) // 2
-    y = size - th - 2
+    # **居中**而不是贴底：贴图版按底边对齐圆的底边（world_view._prop_box），
+    # 冠面居中后冠心才正好落在环岛圆心。
+    y = (size - th) // 2
     canvas.alpha_composite(im, (max(0, x), max(0, y)))
     canvas = outline(canvas)
     return canvas
