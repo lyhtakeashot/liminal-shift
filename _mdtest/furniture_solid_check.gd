@@ -205,6 +205,7 @@ func _all_furniture(tl) -> Array:
 				out.append({
 					"fi": fi, "house": hid,
 					"name": String(fd["name"]), "rect": fd["rect"],
+					"solid": bool(fd.get("solid", true)),
 				})
 	return out
 
@@ -238,10 +239,14 @@ func _cache_and_perf(tl, fi_a5: int) -> void:
 		if String(sd.get("type", "")) != "house":
 			continue
 		var sp: Array = sd.get("pos", [0, 0])
-		expect += HouseShape.furniture_rects(
-			HouseShape.house(String(sd.get("id", ""))),
-			Vector2(float(sp[0]), float(sp[1]))).size()
-	_ok(rect_n == expect, "缓存家具件数 = 数据现算 %d（实际 %d）" % [expect, rect_n])
+		# 只数**实心**家具：2026-12-01 起跑道这类地面贴花照画（furniture_rects 里还在）
+		# 但不进碰撞层，所以缓存件数 = 实心件数，不是矩形总数。
+		for fr in HouseShape.furniture_rects(
+				HouseShape.house(String(sd.get("id", ""))),
+				Vector2(float(sp[0]), float(sp[1]))):
+			if bool((fr as Dictionary).get("solid", true)):
+				expect += 1
+	_ok(rect_n == expect, "缓存家具件数 = 数据现算的实心件数 %d（实际 %d）" % [expect, rect_n])
 
 	# 单次调用耗时（含粗筛 + 精筛）
 	var t0 := Time.get_ticks_usec()
@@ -623,8 +628,15 @@ func _random_furniture(tl) -> void:
 		hidden_n, all.size()])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261129
+	# 抽样只在**实心**家具里洗：跑道（56 件）是地面贴花，本来就该能踩过去
+	# （2026-12-01 操场可走线），拿它验「不可走」是拿错样本；件数口径见上面的 719 / 2。
+	var solid: Array = []
+	for it in all:
+		var itd: Dictionary = it
+		if bool(itd.get("solid", true)):
+			solid.append(itd)
 	var idx: Array = []
-	for i in all.size():
+	for i in solid.size():
 		idx.append(i)
 	# Fisher-Yates（自己洗，别依赖全局 rng 状态）
 	for i in range(idx.size() - 1, 0, -1):
@@ -638,7 +650,7 @@ func _random_furniture(tl) -> void:
 	var door_pts: Array = []
 	var door_blocked: Array = []
 	for k in 20:
-		var item: Dictionary = all[int(idx[k])]
+		var item: Dictionary = solid[int(idx[k])]
 		var rc: Rect2 = item["rect"]
 		_at(tl, int(item["fi"]))
 		var c := rc.get_center()
