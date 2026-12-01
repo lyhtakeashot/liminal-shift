@@ -228,13 +228,33 @@ static func wipe_progress() -> void:
 
 ## 删掉这批路径里真实存在的文件。返回删掉的个数（测试用）。
 ## 不存在的不算失败 —— 本来就没有存档时应当安静通过。
+##
+## 为什么 `res://` 那条要额外处理：导出包里 `res://` 是 pck 内部、不可写，
+## 但受限环境（沙箱 / 家目录只读）下 `save()` 会回退到 `res://`，Godot 在
+## 「嵌入 pck」的导出里会把这次写入落到**exe 所在目录**。那个文件既不在 pck 里、
+## 也不在 user:// 里，`DirAccess.remove_absolute("res://...")` 删不到它 ⇒
+## 重开游戏/重新打包后旧证物还在。所以对 `res://` 开头的路径，额外再按
+## exe 目录算一遍真实路径。
 static func remove_saves(paths: Array) -> int:
 	var n := 0
 	for p in paths:
-		if FileAccess.file_exists(p):
-			if DirAccess.remove_absolute(p) == OK:
+		for real in _real_paths(String(p)):
+			if FileAccess.file_exists(real) and DirAccess.remove_absolute(real) == OK:
 				n += 1
 	return n
+
+
+## 一条存档路径 → 可能要删的真实路径列表。
+## `res://x` ⇒ [res://x, <exe 目录>/x]；其余原样。
+static func _real_paths(p: String) -> Array:
+	var out: Array = [p]
+	if p.begins_with("res://"):
+		var exe_dir := OS.get_executable_path().get_base_dir()
+		if exe_dir != "":
+			var beside := exe_dir.path_join(p.trim_prefix("res://"))
+			if beside != p:
+				out.append(beside)
+	return out
 
 
 # ---- 样式 ------------------------------------------------------------------
