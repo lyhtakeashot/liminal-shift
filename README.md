@@ -150,7 +150,7 @@ git push origin art/你的名字
 - **You cannot change anything.** The village moves around you: a well gets filled, a report gets rewritten, a shop changes its sign.
 - **Everything is marked "unconfirmed".** Clues point you in a direction and refuse to give you the answer.
 
-**Controls** — `WASD`/arrows move · `Shift` enter/leave the timeline · `W`/`S` push time · `E` inspect / read / listen · `I` archive · `M` map · `F11` fullscreen.
+**Controls** — `WASD`/arrows move · `Shift` enter/leave the timeline · `W`/`S` push time · `E` inspect / read / listen · `I` archive · `M` map · `Esc` pause & settings · `F11` fullscreen.
 
 **Running it** — Godot 4.7, open `project.godot`, press F5. UI and voice-over ship in Simplified Chinese and English (title screen → Settings → Language).
 
