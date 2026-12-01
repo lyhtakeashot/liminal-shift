@@ -419,4 +419,12 @@ const EN := {
 	"墙基暗龛里的原稿有四处涂改。两本对照可读。": "The original from the wall niche has four corrections. Read the two together.",
 	"磨坊柜台上的誊清本，字迹整齐得不像日常记账。": "The fair copy on the mill counter, written so neatly it does not look like day-to-day bookkeeping.",
 	"柜上只有这一本，没有别的本子可以对。": "Only this one sits on the counter; there is no other copy to compare it with.",
+
+	# ==== 游戏内暂停 / 设置菜单（Esc，2026-12-01）====
+	# 语言行沿用标题页那条 key（"语言：简体中文 ▼" → "Language: English ▼"），不重复登记。
+	"暂停": "Paused",
+	"继续游戏": "Resume",
+	"返回标题": "Back to Title",
+	"退出游戏": "Quit Game",
+	"↑ ↓ 选择 · Enter 确认 · Esc 继续游戏": "↑ ↓ select · Enter confirm · Esc resume",
 }

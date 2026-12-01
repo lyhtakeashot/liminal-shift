@@ -27,6 +27,7 @@ const Hearsay = preload("res://scripts/hearsay.gd")
 const DiaryTexts = preload("res://scripts/diary_texts.gd")
 const EndingForm = preload("res://scripts/ending_form.gd")
 const EndingOutro = preload("res://scripts/ending_outro.gd")
+const PauseMenu = preload("res://scripts/pause_menu.gd")
 
 # 五个年代的时间轴色偏：越往后越冷、越灰
 const YEAR_TINTS: Array = [
@@ -53,6 +54,10 @@ var ending_form: Control = null      # 归档表（推理—结案，代码动�
 var _ending_g_down := false          # G 键边沿检测（轮询，不用事件）
 var outro: Control = null            # 结局收束层（落定出口后的黑幕，挂 Main 下）
 var hearsay: Control = null          # 旁听字幕（走到某地自动听见两个人说话，挂 Main 下）
+var pause_menu: Control = null       # Esc 暂停 / 设置菜单（代码动态建，建在最后 → 画在最上层）
+
+var _esc_down := false       # Esc 边沿检测（轮询，不用事件）
+var _overlay_prev := false   # 上一帧有浮层开着？（见 _process 里 Esc 那一段的注）
 
 var _step_active := false    # 这一轮按住是否已经推过第一帧
 var _repeating := false      # 是否已经进入连发阶段
@@ -96,6 +101,7 @@ func _ready() -> void:
 	_make_diary()
 	_make_ending_form()
 	_make_outro()
+	_make_pause_menu()
 	# 读回上次存档的证物（跨启动持久化）。读不到就当空档案。
 	EvidenceStore.load()
 	_refresh_all()
@@ -156,6 +162,28 @@ func _make_outro() -> void:
 	var aud_node := get_node_or_null("/root/Aud")
 	if aud_node != null:
 		hearsay.call("set_voice_probe", Callable(aud_node, "is_voice_playing"))
+
+
+## 建暂停 / 设置菜单：动态挂 Main 下（建在最后 → 画在最上层，盖住旁听字幕）。
+## 它自己管暂停（复用 ending_outro.gd 的 _pause_tree 语义），这里只注入两件事：
+## 换语言后的重绘回调（HUD 检视卡缓存了译文）、以及菜单里的「返回标题 / 退出」。
+func _make_pause_menu() -> void:
+	pause_menu = PauseMenu.new()
+	pause_menu.set("on_lang_changed", Callable(self, "_on_lang_changed"))
+	add_child(pause_menu)
+
+
+## 暂停菜单里换了语言：把缓存过译文的地方刷一遍。
+## HUD 的顶条 / 底部提示 / 年份地点都是 _draw 里现取 L10nS 的，重画即可；
+## 检视卡（hotspot_title / hotspot_text）是 show_hotspot() 时缓存好的，
+## 必须拿原始中文字典重灌一次才会重新翻译。
+func _on_lang_changed() -> void:
+	if hud == null:
+		return
+	if not _last_hotspot.is_empty():
+		hud.show_hotspot(_last_hotspot)
+	else:
+		hud.queue_redraw()
 
 
 ## 脚下那一格如果是一条「书」热点，就翻开它。返回是否翻开了。
@@ -253,12 +281,20 @@ func _process(delta: float) -> void:
 	#    否则玩家能一边翻档案一边切时代、顺手把新年代证物也收了。
 	# 书本的「合上」走 DiaryView._input（E / Esc），不吃这一段；
 	# 归档表自己吃 ↑↓←→ / Tab / Enter / Esc / F（见 ending_form.gd 的 _handle_keys）。
-	if (archive != null and archive.is_open()) or (diary != null and diary.is_open()) \
+	# _overlay_prev 记的是「上一帧有没有浮层」：书本 / 地图的 Esc 在 _input 里当帧就关，
+	# 它们关掉的这一帧 _process 才走到这里 —— 没有这个标记，按 Esc 合书会顺手弹出暂停菜单。
+	var overlay_now: bool = (archive != null and archive.is_open()) or (diary != null and diary.is_open()) \
 			or (ending_form != null and ending_form.is_open()) \
 			or (map_view != null and map_view.is_open()) \
-			or (outro != null and bool(outro.call("is_playing"))):
+			or (outro != null and bool(outro.call("is_playing")))
+	var overlay_prev: bool = _overlay_prev
+	_overlay_prev = overlay_now
+	if overlay_now:
 		player.walking = false
 		_set_hud_hidden(true)
+		# 这一帧的 Esc 归浮层：边沿也一起记下来。否则「按住 Esc 关档案 / 关归档表」
+		# （它们自己轮询 Esc）松手之前，浮层关掉的下一帧会直接把暂停菜单弹出来。
+		_esc_down = Input.is_action_pressed("ui_cancel") or Input.is_key_pressed(KEY_ESCAPE)
 		return
 	_set_hud_hidden(false)
 
@@ -295,9 +331,26 @@ func _process(delta: float) -> void:
 			hearsay.call("advance")
 	_left_down = click_now
 
+	# Esc · 暂停 / 设置菜单（P1）。
+	# 位置有讲究：必须在上面那条「停世界」return **之后**（浮层开着时 Esc 归浮层），
+	# 也要在旁听块**之后**（旁听开着时 Esc 先收字幕），还要在移动之前（下面靠它短路）。
+	# 三个「这一帧不能开」的来源：旁听刚开着 → Esc 已用掉；浮层上一帧还开着 →
+	# 那个 Esc 是拿去关浮层的；浮层这一帧刚被 Esc 关掉（diary / map 在 _input 里关）→
+	# just_closed() 挡一下。少了任何一条，「按 Esc 合书」都会顺手弹出暂停菜单。
+	var esc_now := Input.is_action_pressed("ui_cancel") or Input.is_key_pressed(KEY_ESCAPE)
+	var overlay_busy: bool = overlay_prev \
+			or (diary != null and diary.just_closed()) \
+			or (map_view != null and map_view.just_closed())
+	if esc_now and not _esc_down and not h_open and not overlay_busy and pause_menu != null:
+		pause_menu.call("toggle")
+	_esc_down = esc_now
+
 	# 锁移动：`is_open()` 在上面已经算过一遍 —— 若这一帧 advance()/close() 刚收了口，
 	# 这里就立刻放行，不会出现「关掉之后还得走一下才动」的粘滞感（任务书 §4）。
-	var move_locked := hearsay != null and bool(hearsay.call("is_open"))
+	# 暂停菜单开着时 world 已经被 get_tree().paused 冻住了，但它自己也要挡一道：
+	# 菜单的开关走的是轮询，暂停生效前的那一帧还在跑（单测手动 _process 时也走这里）。
+	var move_locked := (hearsay != null and bool(hearsay.call("is_open"))) \
+			or (pause_menu != null and bool(pause_menu.call("is_open")))
 	if move_locked:
 		# 输入直接丢弃，且把「按住 / 连发」状态清零：放开后再按才是新的一次行走。
 		player.walking = false
