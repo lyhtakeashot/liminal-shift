@@ -1486,7 +1486,12 @@ func _inside_cells_of(data: Dictionary) -> Dictionary:
 static func _is_open_room(r: Dictionary) -> bool:
 	if _is_outdoor_key(String(r.get("color_key", ""))):
 		return true
-	return String(r.get("name", "")).contains("廊")
+	# 只认「露天」的廊：连廊（沿院墙一圈）、凹廊（凹进去的过廊）。
+	# **走廊不算** —— 学校 [17,1,19,8] 那道走廊夹在教室一/教室二之间，是有屋顶的室内
+	# 过道；旧口径按「名字含廊」一刀切，把它也判成户外 ⇒ 走过去是户外、推开教室门
+	# 立刻变室内 ⇒ 学校内部每道房门都触发一次镜头缩放（2026-12-01 用户实测报的 bug）。
+	var nm := String(r.get("name", ""))
+	return nm.contains("连廊") or nm.contains("凹廊")
 
 
 ## 室内视图口径（`interior_house` / 黑幕 / 相机夹取）：老口径的室内格 − 所有户外房间区的格

@@ -230,12 +230,16 @@ func _ids() -> Array:
 	return ids
 
 
-## 户外房间：色键 yard/field，或名字带「廊」（连廊/凹廊/走廊；堂屋也是 hall 色键，不能只看键）。
+## 户外房间：色键 yard/field，或露天廊（连廊 / 凹廊）。
+## **走廊不算户外**：学校 [17,1,19,8] 那道走廊夹在两间教室之间、有屋顶，是室内过道；
+## 旧口径按「名字含廊」一刀切把它判成户外，导致学校内部每道房门都触发镜头缩放。
+## 与 `scripts/world_view.gd` 的 `_is_open_room()` 必须同一口径。
 func _is_open(room: Dictionary) -> bool:
 	var ck := String(room.get("color_key", ""))
 	if ck == "yard" or ck == "field":
 		return true
-	return String(room.get("name", "")).contains("廊")
+	var nm := String(room.get("name", ""))
+	return nm.contains("连廊") or nm.contains("凹廊")
 
 
 ## 房间矩形的中心格（lot 局部格坐标 = 数据里的 room 坐标）。

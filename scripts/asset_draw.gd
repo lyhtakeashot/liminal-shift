@@ -41,10 +41,10 @@ const SCENE_FILES := {
 		"tree": "assets/village/scene/tree_a3.png",
 	},
 	"a4_2001": {
-		"tree": "assets/village/scene/tree_a3.png",
+		"tree": "assets/village/scene/tree_a4.png",
 	},
 	"a5_2026": {
-		"tree": "assets/village/scene/tree_a3.png",
+		"tree": "assets/village/scene/tree_a5.png",
 	},
 }
 
