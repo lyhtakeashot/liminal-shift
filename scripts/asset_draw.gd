@@ -69,31 +69,31 @@ const SHARED_SCENE := {
 const TILE_FILES := {
 	"a1_1926": {
 		"ground": "assets/village/scene/ground_a1_tiles.png",
-		"road": "assets/village/scene/road_tiles_l8.png",
+		"road": "assets/village/scene/road_a1_tiles.png",
 		"field": "assets/village/scene/field_tiles_l8.png",
 		"river": "assets/village/scene/river_tiles_l8.png",
 	},
 	"a2_1951": {
 		"ground": "assets/village/scene/ground_a2_tiles.png",
-		"road": "assets/village/scene/road_tiles_l8.png",
+		"road": "assets/village/scene/road_a2_tiles.png",
 		"field": "assets/village/scene/field_tiles_l8.png",
 		"river": "assets/village/scene/river_tiles_l8.png",
 	},
 	"a3_1976": {
 		"ground": "assets/village/scene/ground_a3_tiles.png",
-		"road": "assets/village/scene/road_tiles_l8.png",
+		"road": "assets/village/scene/road_a3_tiles.png",
 		"field": "assets/village/scene/field_tiles_l8.png",
 		"river": "assets/village/scene/river_tiles_l8.png",
 	},
 	"a4_2001": {
 		"ground": "assets/village/scene/ground_a4_tiles_l8.png",
-		"road": "assets/village/scene/road_tiles_l8.png",
+		"road": "assets/village/scene/road_a4_tiles.png",
 		"field": "assets/village/scene/field_tiles_l8.png",
 		"river": "assets/village/scene/river_tiles_l8.png",
 	},
 	"a5_2026": {
 		"ground": "assets/village/scene/ground_a5_tiles_l8.png",
-		"road": "assets/village/scene/road_a5_tiles_l8.png",
+		"road": "assets/village/scene/road_a5_tiles.png",
 		"field": "assets/village/scene/field_tiles_l8.png",
 		"river": "assets/village/scene/river_tiles_l8.png",
 	},
