@@ -1,11 +1,16 @@
-﻿import sys, json
+﻿import sys,re,json
 sys.stdout.reconfigure(encoding="utf-8")
-fr=json.load(open("data/frames.json",encoding="utf-8"))
-tot=0
-for f in fr["frames"]:
-    h=f.get("hearsay")
-    if not h: continue
-    for z in (h if isinstance(h,list) else h.get("zones",[])):
-        tot+=1
-        print(f["id"], z.get("who"), z.get("at"), "radius", z.get("radius"))
-print("total zones", tot)
+s=open("scripts/house_shape.gd",encoding="utf-8").read()
+start=s.index("const CLUE_TEXTS")
+end=s.index("\n}\n", start)
+blk=s[start:end]
+cur=None
+n=0
+for line in blk.split("\n"):
+    m=re.match(r'\t"([^"]+)":\s*\{', line)
+    if m: cur=m.group(1); print("\n["+cur+"]"); continue
+    m=re.match(r'\t\t"([^"]+)":\s*"(.*)",\s*$', line)
+    if m:
+        n+=1
+        print("  ·", m.group(1), "::", m.group(2)[:80])
+print("\nTOTAL CLUE TEXTS:", n)
