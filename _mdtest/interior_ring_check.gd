@@ -14,7 +14,7 @@ extends SceneTree
 ##   B_WING_CORNER_OUTSIDE 每个 wings 矩形的四个角格（本次 bug 的站位）→ false；
 ##   C_GAP_CELLS_OUTSIDE   wings 矩形内分类为 ' ' 的格子（角格 + 矩形内空腔）→ false，
 ##                        例外只有「被墙围死」的天井；
-##   D_COURTYARD_INSIDE    四合院（shen_a4 / shen_a5）天井中心 → true，且归这一栋；
+##   D_COURTYARD_OUTSIDE  四合院（shen_a4 / shen_a5）天井中心 → ""（2026-12-01 起天井算户外：
 ##   E_ROOM_INSIDE         每栋随便取一个 '.' 室内格 → true，且归这一栋；
 ##   F_FRAMES / G_HOUSES   帧数 5、数据 22 栋、五帧共摆出 19 栋（不摆的 3 栋要点名）；
 ##   H_ROOFLESS_OUT        残屋 lu_a3（roofless）⇒ 占地内也不进室内视图。
@@ -165,11 +165,11 @@ func _initialize() -> void:
 						if not is_court:
 							bad_c.append("%s@%s<%s>" % [sid, str(cell), who_c])
 
-			# ── D: 四合院天井中心 ──────────────────────────────────
+			# ── D: 四合院天井中心（2026-12-01 起天井 = 户外 ⇒ 不进屋）──────
 			if COURTYARD_HOUSES.has(sid):
 				var cp := _cell_center(hpos, COURTYARD_CELL)
 				var who_d := _triggered(world, cp)
-				if who_d != sid:
+				if who_d != "":
 					bad_d.append("%s@%s<%s>" % [sid, str(COURTYARD_CELL), who_d])
 
 			# ── E: 一个室内格 '.' 的格心 ───────────────────────────
@@ -198,7 +198,7 @@ func _initialize() -> void:
 		n_b, n_b_out, n_b_in, _tail(bad_b)])
 	_ck("C_GAP_CELLS_OUTSIDE", bad_c.is_empty(), "%d/%d gap cells%s" % [
 		n_c, n_c, _tail(bad_c)])
-	_ck("D_COURTYARD_INSIDE", bad_d.is_empty(), "courtyard center -> own house%s" % _tail(bad_d))
+	_ck("D_COURTYARD_OUTSIDE", bad_d.is_empty(), "courtyard center -> outdoor%s" % _tail(bad_d))
 	_ck("E_ROOM_INSIDE", bad_e.is_empty(), "%d room cells -> own house%s" % [n_e, _tail(bad_e)])
 	_ck("H_ROOFLESS_OUT", bad_h.is_empty(), "lu_a3(roofless) never triggers%s" % _tail(bad_h))
 	_ck("F_FRAMES", nframes == 5, "frames=%d" % nframes)
