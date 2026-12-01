@@ -2,8 +2,9 @@ extends SceneTree
 
 ## 老槐贴图接线专项自检（PROMPT-tree-prop-exec.md 的 T1/T2/T3）
 ##
-##   1. T1：a4/a5 两帧的「槐」命中真贴图 —— `_prop_tex` 非 null、`_prop_box` = 192×192、
-##      原生贴图 192px 不被缩放（radius 96 ⇒ 1:1），贴图底边贴在树干线 center.y+radius
+##   1. T1：a4/a5 两帧的「槐」命中真贴图 —— `_prop_tex` 非 null、`_prop_box_tex` 宽 =
+##      直径、**高 = 原生贴图高**（3/4 视角图非正方）、1:1 不缩放，且**树干底边（贴图
+##      最后一行）压在环岛圆心 center.y**、冠面往北展开（2026-12-01 锚点改动）
 ##   2. T2：a5 的 w3/m3 不被树冠盖住（不在树冠盒里，或脚底 y 在树干线以南 ⇒ 画在树前面），
 ##      旁听 zone 的 at = 两 NPC 中点（H9，≤8px），facing 与改动前一致
 ##   3. T3：a4 的槐也走贴图（不是色块）
@@ -70,9 +71,10 @@ func _canopy(sd: Dictionary) -> Rect2:
 	return Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
 
 
-## 树干线 = sort_y（world_view._circle_sort_y 同口径：圆心稍偏南，不是树冠底缘）
+## 树干线 = 树根所在地 = 环岛圆心（world_view._circle_sort_y 同口径：立着的树取 center.y+1，
+## 因为树干底边钉在圆心，深度基准就是圆心）。旧口径 center.y+radius*0.15 已随锚点改动废弃。
 func _trunk_y(sd: Dictionary) -> float:
-	return _center_of(sd).y + float(sd.get("radius", 0.0)) * 0.15
+	return _center_of(sd).y + 1.0
 
 
 func _check_tree_tex(fid: String) -> void:
@@ -93,17 +95,25 @@ func _check_tree_tex(fid: String) -> void:
 	if tex == null:
 		return
 	var want_px := rad * 2.0
-	_ok(absf(tex.get_width() - want_px) <= 8.0 and absf(tex.get_height() - want_px) <= 8.0,
-		"T1 %s 原生贴图 %.0f×%.0f 与直径 %.0f 相当（±8，1:1 贴不缩放）"
-		% [fid, tex.get_width(), tex.get_height(), want_px])
+	# 2026-12-01 锚点改动（用户：树干底边钉在环心、保留树干）：贴图换成 3/4 视角完整树，
+	# 宽度仍按直径（水平居中于圆心），高度随美术出图变（不再凑成正方），
+	# **底边**贴 center.y —— 所以旧断言「盒是 want_px 正方 / 盒心 = 圆心」必须改。
+	_ok(absf(tex.get_width() - want_px) <= 8.0,
+		"T1 %s 原生贴图宽 %.0f 与直径 %.0f 相当（±8，1:1 贴不缩放）"
+		% [fid, tex.get_width(), want_px])
 
-	var box := WorldView._prop_box(c, rad, tex, true)
-	_ok(is_equal_approx(box.size.x, box.size.y) and is_equal_approx(box.size.y, want_px),
-		"T1 %s _prop_box = %.0f×%.0f（要 %.0f×%.0f）"
-		% [fid, box.size.x, box.size.y, want_px, want_px])
-	# 树冠居中：冠心 = 环岛圆心（2026-12-01 用户「根不在环岛中心」）
-	_ok(box.get_center().distance_to(c) <= 0.5,
-		"T1 %s 贴图盒中心 = 圆心（盒心 %s / 圆心 %s）" % [fid, box.get_center(), c])
+	var box := WorldView._prop_box_tex(c, tex)
+	_ok(is_equal_approx(box.size.x, tex.get_width()) and is_equal_approx(box.size.y, tex.get_height()),
+		"T1 %s _prop_box_tex = %.0f×%.0f（宽高 = 原生贴图，TREE_WIDTH_K=1 不缩放）"
+		% [fid, box.size.x, box.size.y])
+	# 树冠居中：水平对齐圆心；竖直方向锚在**底边**（树干根 = 环岛圆心）
+	_ok(absf(box.get_center().x - c.x) <= 0.5,
+		"T1 %s 贴图水平居中于圆心（盒中 x %.1f / 圆心 x %.1f）" % [fid, box.get_center().x, c.x])
+	_ok(absf(box.position.y + box.size.y - c.y) <= 0.5,
+		"T1 %s 贴图底边 = 环岛圆心 y（底 %.1f / 圆心 %.1f / 深度基准 %.1f）"
+		% [fid, box.position.y + box.size.y, c.y, _trunk_y(sd)])
+	_ok(box.position.y < c.y - box.size.y * 0.5,
+		"T1 %s 冠面在圆心以北（盒顶 %.1f，比圆心高 %.0f）" % [fid, box.position.y, c.y - box.position.y])
 
 	# 画法对齐：烘焙器（tools/bake_world_scene.gd → WorldSceneSpec.kind_texture）走的是
 	# 同一个 _prop_tex，所以运行期与烘焙产物必须一致 —— 这里直接再验一次 kind 解析。

@@ -935,10 +935,11 @@ static func _circle_sort_y(sd: Dictionary) -> float:
 	var label := String(sd.get("label", ""))
 	var center_y := float(cp[1])
 	if _is_standing_tree(label, rad):
-		# 立着的树：深度键取**树干脚下**（圆心稍偏南），不是树冠底缘。
-		# 树冠从俯视看会盖出环道（半径远大于树池），用冠底当深度键会把南边
-		# 整片（含路边的 NPC）都判到「树后面」而被冠盖住。
-		return center_y + rad * 0.15
+		# 立着的树（2026-12-01 第四次返工后）：贴图改成 3/4 视角的完整树，
+		# 树干**底边**钉在圆心 ⇒ 深度键就是圆心本身（+1 避免与脚下物件打平）。
+		# 树冠从此在圆心北侧展开：站在树南边的人会被冠压住（正确），
+		# 站在树北边的人不会被冠盖住（也正确，因为冠在他身后）。
+		return center_y + 1.0
 	# 贴地圆盘：圆盘底缘
 	return center_y + rad
 
@@ -1338,16 +1339,19 @@ func _draw_prop(sd: Dictionary, offset: Vector2, tint: Color,
 		if tex != null:
 			var tc := _scene_tex_color(tint, alpha_mul, grade)
 			var is_tree_tex := label.find("槐") >= 0
-			var box := _prop_box(center, rad, tex, is_tree_tex)
+			# 树：贴图是 3/4 视角的完整树（含树干、主枝）。**树干底边钉在圆心** ——
+			# 圆心就是环岛中心，树长在那儿；冠面自然往北展开。以前按半径居中铺
+			# 是「俯视看见冠面」的口径，用户否掉了（「不还是个球吗」）。
+			var box := _prop_box_tex(center, tex) if is_tree_tex \
+				else _prop_box(center, rad, tex, false)
 			if is_tree_tex:
 				var nw := box.size.x * TREE_WIDTH_K
 				box = Rect2(Vector2(box.position.x + (box.size.x - nw) * 0.5, box.position.y),
 					Vector2(nw, box.size.y))
-				# 树池：环岛中间种树那块是土，不是水泥（2026-12-01 用户反馈）。
-				# 冠面本来就盖住圆心那一圈，所以土床要**比冠面还大**，否则一点都看不见；
-				# 取 1.12 倍 ⇒ 冠沿外露一圈翻过的土，再往里就压到环道了。
-				# 纯色圆面太像一摊水，撒一层确定性的土粒（深两档、浅一档）破掉平面感。
-				var soil := rad * 1.12
+				# 树池：环岛中间种树那块是土。**只留树干周围一小圈** ——
+				# 以前取 1.12 倍半径是想让「俯视的冠面」露一圈土，但树改成 3/4 立绘
+				# 以后冠面不再铺在地上：一个大土圆盘只会把树干和整座环岛糊成一摊泥。
+				var soil := rad * 0.30
 				draw_circle(center + offset, soil + 1.5, _shade(SOIL_EDGE, tint, alpha_mul, grade))
 				draw_circle(center + offset, soil, _shade(SOIL_FILL, tint, alpha_mul, grade))
 				var rs := int(center.x) * 73856093 ^ int(center.y) * 19349663
@@ -1433,6 +1437,14 @@ static func _prop_tex(frame_id: String, label: String, rad: float) -> Texture2D:
 ## 树（立着的）：**以圆心为中心**。俯视角的树冠会盖到环道外面去（2026-12-01 用户：
 ## 「树冠一定会覆盖到道路之上」），它的半径远大于中间那块土，再用「底边对齐圆底」
 ## 会把整棵树往上顶一个半径；居中之后冠心正好落在环岛圆心。
+## 树专用：贴图原尺寸、水平居中于圆心、**底边压在圆心**上。
+## 不按 radius 缩放：radius 现在只负责土床和遮挡半径，贴图本身 1:1 画，
+## 才不会出现「304 的图被拉到 2×152=304 但宽高比被改」这种变形。
+static func _prop_box_tex(center: Vector2, tex: Texture2D) -> Rect2:
+	var ts := tex.get_size()
+	return Rect2(center.x - ts.x * 0.5, center.y - ts.y, ts.x, ts.y)
+
+
 static func _prop_box(center: Vector2, rad: float, tex: Texture2D,
 		standing: bool = false) -> Rect2:
 	var ts := tex.get_size()
