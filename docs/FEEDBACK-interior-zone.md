@@ -182,7 +182,14 @@ interior_zone ALL PASS  fails=0 checks=9
 | interior_frame_switch | — | `fails=0`（F1–F4b ALL PASS） | ✓ |
 | greybox | `standable=9665 to_a5=8241 blocked=[145,118,768,393] band 240/240` | `standable=9665 to_a5=8243 blocked=[145,118,768,391] band 240/240 REACH_OK=true UNEXPLAINED_BLOCKS=0` | 见下 |
 
-greybox 的 ±2 **归因明确**：`_scan_reach()` 从 `x=40` 起每 32px 采样，采样点落在格内偏 +8px；新增的 3 个门让 A5 帧上 **2 个采样点从「被墙顶住」变成「可站」** ⇒ `to_a5 +2`、A5 段 `blocked -2`。方向是**变好**（可达格变多、卡点变少），`band 240/240`、`REACH_OK=true`、`UNEXPLAINED_BLOCKS=0` 均不变。
+greybox 的 ±2 **已用 A/B 实测归因**（只回退那 3 个门、其它不动，各跑一次）：
+
+| | `to_a5` | `blocked_at_step` |
+|---|---|---|
+| 去掉 3 个新门 | `8241` | `[145, 118, 768, 393]` ← 与任务书基线逐位一致 |
+| 加回 3 个新门 | `8243` | `[145, 118, 768, 391]` |
+
+即：`shen_a5` 只在 A5 帧落地（`data/frames.json` 里只有 `a5_2026` 有它），`standable` 统计的是 A1 帧 ⇒ 恒 9665；而 `to_a5` 要求「5 帧都可站」，A5 帧上 3 个新门里 2 个扫描采样点从「被墙顶住」变成「可站」（`_scan_reach()` 从 `x=40`/`y=240` 起每 32px 采样，采样点落在格里偏 +8/+16px，3 个门格并不都含采样点）。方向是**变好**（可达格 +2、卡点 -2），`band 240/240`、`REACH_OK=true`、`UNEXPLAINED_BLOCKS=0` 均不变。
 
 ---
 
