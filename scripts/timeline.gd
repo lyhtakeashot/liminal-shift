@@ -271,6 +271,10 @@ func _furniture_layers(fi: int) -> Array:
 			var rects: Array = []
 			for item in HouseShape.furniture_rects(data, hpos):
 				var fr: Dictionary = item
+				# 纯地面贴花（跑道等，见 HouseShape.FURN_NO_SOLID）只画不挡：
+				# 玩家本来就该踩在跑道上走，不然整个操场就是 56 个实体块。
+				if not bool(fr.get("solid", true)):
+					continue
 				rects.append(fr["rect"])
 			layers.append({
 				"id": hid,

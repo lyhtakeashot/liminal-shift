@@ -614,7 +614,26 @@ static func room_rects(data: Dictionary, pos: Vector2) -> Array:
 	return out
 
 
-## 渲染辅助：家具矩形列表（每项 {rect, name, clue}）。
+## 纯地面贴花：**画在地面上、玩家本来就该踩过去**的家具（2026-12-01 用户实测
+## 「学校操场还是实体，无法穿过」的真因）。
+##
+## 操场房间 [1,19,36,28] 里有 56 件 1×1 的「跑道」贴花（像素格逐格拼出的体育场形跑道），
+## 家具一律参与碰撞 ⇒ 整条跑道变成 56 个实体块，操场走不进去。跑道不是障碍物，
+## 它和「地砖」一样是画上去的图案。
+##
+## ⚠️ 只在这里标记，**不从这里删掉矩形**：furniture_rects() 同时供 world_view 绘制、
+##    hotspots / yard_entry 等只读用途使用；删了贴图就整条消失。碰撞侧
+##    （timeline.gd 的 _furniture_layers）按 solid=false 跳过即可。
+## ⚠️ 键同时匹配 name 与 short（furniture_rects 的 name 取的是 short）。
+## 只收「平铺在地面的图案件」：升旗台 / 旗杆 / 主席台 / 剪彩台 / 花篮 / 标语牌都是立着的
+## 实物，照旧挡人（操场里它们必须还是实体）。
+const FURN_NO_SOLID := {
+	"跑道": true,
+}
+
+
+## 渲染辅助：家具矩形列表（每项 {rect, name, clue, solid}）。
+## solid=false ⇒ 纯地面贴花：照画，但不参与碰撞（见 FURN_NO_SOLID）。
 static func furniture_rects(data: Dictionary, pos: Vector2) -> Array:
 	var out: Array = []
 	for f in data.get("furniture", []):
@@ -623,11 +642,15 @@ static func furniture_rects(data: Dictionary, pos: Vector2) -> Array:
 		if fd.has("hidden_until") and not EvidenceStore.is_collected(String(fd["hidden_until"])):
 			continue
 		var r: Array = fd.get("rect", [0, 0, 1, 1])
+		var nm := String(fd.get("short", fd.get("name", "")))
+		var full := String(fd.get("name", ""))
 		out.append({
 			"rect": Rect2(
 				pos.x + float(r[0]) * TILE, pos.y + float(r[1]) * TILE,
 				float(r[2]) * TILE, float(r[3]) * TILE),
-			"name": String(fd.get("short", fd.get("name", ""))),
+			"name": nm,
 			"clue": bool(fd.get("clue", false)),
+			# 地面贴花（跑道）⇒ false：画得出来、走得过去（timeline 的碰撞层跳过）。
+			"solid": not (FURN_NO_SOLID.has(nm) or FURN_NO_SOLID.has(full)),
 		})
 	return out
