@@ -229,6 +229,10 @@ func _process(delta: float) -> void:
 	# 这一帧只许限速逼近，**不许**再叠一层 lerp 跟随。
 	if _hold or (_is_interior() and _zoom_t >= 0.0):
 		_track_clamped(target, _teleport)
+	elif _teleport:
+		# 传送（切场景 / `_go()` 一帧横跨整幅图）：本来就该一帧落位。走 lerp 会把它
+		# 拖成一帧 180px 的追赶（camera_jitter_check J5 的逐位断言就是这么红的）。
+		offset = _clamp(target)
 	else:
 		offset = offset.lerp(target, t2)
 		_clamp_offset()             # 其余情况与加入室内视图之前**逐字相同**
@@ -391,8 +395,11 @@ func _adopt_interior_limit(r: Rect2) -> void:
 func _zoom_for(r: Rect2) -> float:
 	if r.size.x <= 0.0 or r.size.y <= 0.0:
 		return INTERIOR_ZOOM
-	# 两条边同真同假 ⇒ 保持 1.0：都放得下 = 不用缩；都放不下 = 既有「屋里走动」体验。
-	if (r.size.x > VIEWPORT.x) == (r.size.y > VIEWPORT.y):
+	# 两条边同真 ⇒ 都放不下：保持 1.0（既有「屋里走动」体验，market 的逐轴夹取靠这条）。
+	# 都放得下时**不再**硬回 1.0：仍按 INTERIOR_ZOOM_MARGIN 算一遍，让整块室内 + 四边
+	# 64px 余量正好铺满屏（学校室内 1152×544 ⇒ 0.9），否则取景框会把屋子顶到屏幕边缘
+	# （左右余量 0px）。放得宽松的房子算出来 >1，夹到 1.0，与旧口径逐位相同。
+	if r.size.x > VIEWPORT.x and r.size.y > VIEWPORT.y:
 		return INTERIOR_ZOOM
 	var z: float = minf(
 		VIEWPORT.x / (r.size.x + INTERIOR_ZOOM_MARGIN * 2.0),
