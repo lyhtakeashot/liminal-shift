@@ -28,7 +28,7 @@
 ## 2. Short description（列表页那一行，抄这段）
 
 ```
-An archivist nobody can see. Five eras of one village. Walk, Shift through time, and piece together a family's unfinished story — without ever moving.
+An archivist nobody can see. Five eras of one village. Shift through time, never move.
 ```
 
 ## 3. Screenshots（上传 5 张，1280×720 实机）
@@ -63,16 +63,14 @@ Space stays frozen. Time moves. Walk the same village across **1926, 1951, 1976,
 
 ### Controls
 
-| Key | Action |
-|---|---|
-| `WASD` / arrows | walk |
-| `Shift` | enter / leave the time axis |
-| `W` `S` (on the time axis) | move between eras |
-| `E` | inspect · listen |
-| `I` | evidence archive |
-| `M` | village map |
-| `Esc` | pause · settings · language |
-| `F11` | fullscreen |
+- WASD / arrow keys — walk
+- Shift — enter or leave the time axis
+- W / S (on the time axis) — move between eras
+- E — inspect, read, listen
+- I — evidence archive
+- M — village map
+- Esc — pause, settings, language
+- F11 — fullscreen
 
 ### Notes
 
@@ -83,17 +81,17 @@ Space stays frozen. Time moves. Walk the same village across **1926, 1951, 1976,
 
 ### Credits
 
-- Design, code, writing, world data: the team (2 people).
+- Design, code, writing, world data: the team.
 - Pixel art: hand-drawn and generated in-project from our own palette.
 - Voice: synthesized with a commercial TTS service. No real person's voice was cloned.
-- Audio: synthesized in-project and CC0 sources — see `CREDITS.md` in the download.
+- Audio: synthesized in-project — see `CREDITS.md` inside the download.
 - Font: Noto Sans SC (SIL Open Font License 1.1).
 - Every asset was made during the jam period.
 ```
 
 ## 5. 上传前 8 条清单
 
-- [ ] Windows 包：解压后双击 `shift.exe` 即跑，`shift.pck` 必须与它同级
+- [ ] Windows 包：解压后双击 `shift.exe` 即跑（pck 已内嵌，zip 里还有 `README.md` / `CREDITS.md`）
 - [ ] Web 包：zip，`index.html` 在**根目录**，不是套一层文件夹
 - [ ] 两个包从**同一个 commit** 导出（`git log -1` 记下哈希，写进下载页说明）
 - [ ] `CREDITS.md`、`LICENSE` 与 `README.md` 一起打进 zip
